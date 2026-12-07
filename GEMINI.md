@@ -12,7 +12,7 @@
 1. **Langue & style** : Toujours répondre en **français**, de manière claire, rigoureuse et pédagogique.
 2. **Synchronisation miroir stricte (`FEBONCHEMOI` ↔ `SOLSTICE`)** :
    - Le dossier de travail principal est `C:\Users\cyril.mercier\FEBONCHEMOI`.
-   - Les dossiers `C:\Users\cyril.mercier\FEBONCHEMOI` et `C:\Users\cyril.mercier\SOLSTICE` doivent **toujours** rester strictement identiques octet par octet pour tous les fichiers de l'application (`index.html`, `pieces.html`, `reco.html`, `reco.js`, `engine.js`, `setup.html`, `style.css`, `login.html`, `manifest.json`, `sw.js`, `GEMINI.md`).
+   - Les dossiers `C:\Users\cyril.mercier\FEBONCHEMOI` et `C:\Users\cyril.mercier\SOLSTICE` doivent **toujours** rester strictement identiques octet par octet pour tous les fichiers de l'application (`index.html`, `pieces.html`, `reco.html`, `reco.js`, `engine.js`, `insights.js`, `setup.html`, `style.css`, `login.html`, `manifest.json`, `sw.js`, `GEMINI.md`).
    - Après chaque série de modifications, copier les fichiers modifiés vers `C:\Users\cyril.mercier\SOLSTICE\` et vérifier l'égalité stricte avec `Get-FileHash -Algorithm SHA256`.
    - **Ne pas supprimer** le sous-dossier `C:\Users\cyril.mercier\SOLSTICE\archive_anciennes_versions`.
 3. **Zéro Git en CLI** : Ne **jamais** exécuter `git commit` ou `git push` en ligne de commande (l'utilisateur gère ses commits et push via GitHub Desktop).
@@ -21,12 +21,13 @@
 ---
 
 ## 3. Cartographie des fichiers
-- **`index.html`** : Page de Synthèse globale — coupe architecturale CAD SVG HD, bandeau de notification directe des actions (`#live-action-notification-bar` + pastille `#nav-action-badge`), panneau unifié *« Diagnostic & évolution thermique de votre maison »* (synthèse narrative, Tendance actuelle en `°C/h` + Watts au survol, Effort de chauffe sur 24h, Réveil demain 07h, cartes pratiques Volets / Séchage / Tenue).
-- **`pieces.html`** : Page dédiée au détail par pièce et capteurs (tableau/cartes par pièce accessible depuis `index.html` et `reco.html`).
-- **`reco.html` & `reco.js`** : Page Plan d'Action & pilotage des équipements — Centre de Notification Direct (`#live-reco-notification-hub`), minuteurs d'ouverture de fenêtre avec alerte sonore et notification navigateur, **Carte d'Arbitrage Court Terme vs Long Terme**, cartes visuelles d'actionnables groupées avec pilules Confort/Économie/Preuve physique, HUD (Maîtrise Confort, PMV mesuré vs simulé, Économies & Cagnotte, Éco-Score XP).
-- **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7 (débit naturel d'ouverture des fenêtres), ISO 6946 (température de surface vitrée), potentiel de séchage (vent + HR + crépuscule/nuit/rosée), éphéméride solaire astronomique réel, synchronisation Supabase.
-- **`setup.html`** : Console de configuration BEM par pièce (usages, géométrie, matériaux/isolations, adjacences, fenêtres détaillées, équipements chauffage/clim/VMC/brassage, source d'énergie, saison de chauffe).
-- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase, styles globaux et service worker PWA.
+- **`index.html`** : Page de Synthèse globale épurée à lecture progressive — modes maison (`Normal`, `Absence`, `Canicule`, `Grand froid`), coupe architecturale CAD SVG HD, bandeau d'autonomie thermique & duo `Jardin`/`Rue`, bandeau de notification directe des actions, panneau diagnostic (`Tendance`, `Effort de chauffe 24h`, `Réveil demain 07h`), et tiroirs repliables `<details>` (Synthèse détaillée/repères pratiques, Frise 24h–48h, Apprentissage IA & Bilans).
+- **`pieces.html`** : Page dédiée au détail par pièce et capteurs (tableau/cartes avec filtres rapides, badges condensation/passoire/forteresse) et tiroirs repliables Santé du bâti (ISO 13788, Sommeil) & Simulateur de travaux 2R2C « Et si... ? ».
+- **`reco.html` & `reco.js`** : Page Plan d'Action & pilotage des équipements — Centre de Notification Direct, minuteurs d'ouverture/VMC/volets avec ajustement de durée IA, badge de mode/bâtiment, tiroir repliable par carte pour la Preuve physique 2R2C et l'Arbitrage Court Terme vs Long Terme, tiroir des actions effectuées avec preuves Avant/Après, HUD.
+- **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — modes contextuels & profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil, simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
+- **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
+- **`setup.html`** : Console de configuration BEM par pièce et globale — profil bâtiment (`Nom`, `Type`, jours et heures d'occupation), intervalle d'auto-scan, URL passerelle capteurs directe sans Make.com, bloc SQL `solstice_history` & réinitialisation de l'apprentissage IA.
+- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.20`).
 
 ---
 
@@ -77,17 +78,22 @@
   - Remplacement de la carte d'arbitrage globale par l'arbitrage **Vision Court Terme (< 1h)** vs **Vision Long Terme (24h–48h)** intégré directement dans chaque carte d'action (`buildActionArbitrageHtml`) et validation V8 sur 12 scénarios (`ALL_TESTS_PASSED`).
 - **2026-12-07 (Définition de la feuille de route & orientation UX)** :
   - Cadrage des prochaines phases d'évolution : priorité à l'allègement visuel (`index.html`, `reco.html`), suivi d'historique et apprentissage par pièce (preuve avant/après, IA sur capteurs), santé du bâti (ISO 13788, simulateur de travaux), outils quotidiens et préparation multi-bâtiments/changement de capteurs.
+- **2026-12-07 (Déploiement complet des Phases 1 à 4 & module `insights.js`)** :
+  - **Phase 1 (Allègement visuel & UX rapide)** : repliage progressif `<details>` sur `index.html` (synthèse détaillée, repères pratiques, frise 48h, bilans IA) et `reco.html` (arbitrage/preuve 2R2C par action et actions effectuées + preuves) ; ajout des filtres rapides sur `pieces.html` et du lien « Mot de passe oublié ? » sur `login.html`.
+  - **Phase 2 (Santé du bâti & Outils du quotidien)** : création de `insights.js` intégrant le radar condensation/moisissures (ISO 13788), l'indice `passoire`/`forteresse`, le confort de sommeil en chambres, le simulateur de travaux « Et si... ? » sur 2R2C, la frise horaire 24h–48h, le duo `Jardin`/`Rue` (soleil capté en W/kWh et alerte gel/givre), le compte à rebours d'autonomie thermique et les 4 modes contextuels (`normal`, `absence`, `canicule`, `grand_froid`).
+  - **Phase 3 (Historique, IA hybride & Preuves Avant/Après)** : enregistrement périodique local + table SQL `solstice_history` (Supabase), estimation nocturne du $\tau$ réel et calibration dynamique dans `engine.js` lorsque la confiance atteint $\ge 25\,\%$, mesure Avant/Après réelle des actions avec ajustement automatique de la durée des minuteurs par pièce/action, et bilans 30 jours / annuel.
+  - **Phase 4 (Multi-bâtiments, Auto-Scan & Capteurs magnétiques)** : configuration du profil bâtiment (`logement`/`ecole`/`bureau`), horaires/jours d'occupation, auto-scan périodique et passerelle capteurs directe sans Make.com dans `setup.html`/`engine.js`/`reco.js`, plus prise en compte optionnelle de l'état réel via capteurs magnétiques (`actualShutterClosed` / `actualWindowOpen`). Mise à jour `sw.js` (`solstice-v7.20`) et validation V8 complète sur 18 scénarios + 13 contrôles syntaxiques (`ALL_TESTS_PASSED`).
 
 ---
 
-## 7. Feuille de route produit validée & Orientations UX
-- **Principe UX impératif — Allègement visuel** : `index.html` (Synthèse) et `reco.html` (Plan d'Action) affichent actuellement trop d'informations simultanément. Tout développement futur doit privilégier une interface épurée à lecture progressive (vue essentielle immédiatement lisible + détails techniques/statistiques dans des blocs dépliables ou onglets/pages dédiés).
+## 7. Feuille de route produit validée & Orientations UX (État actuel)
+- **Principe UX impératif — Allègement visuel (Appliqué)** : `index.html` (Synthèse) et `reco.html` (Plan d'Action) privilégient une vue essentielle immédiatement lisible et déportent les détails techniques/statistiques dans des tiroirs `<details>` repliables ou sur `pieces.html`.
 - **Éléments explicitement exclus** :
   - Aucune calibration ou contrainte basée sur les factures/dépenses énergétiques réelles des habitants.
   - Aucun bouton manuel d'état des volets ni passerelle domotique d'actionnement.
-- **Fonctionnalités retenues (à planifier par phases)** :
-  - **Historique, Apprentissage & IA sur capteurs** : enregistrement périodique dans Supabase pour apprendre le comportement thermique réel de chaque pièce au fil des saisons ; preuve « Avant / Après » des actions pour optimiser leur durée selon l'efficacité mesurée ; bilans mensuel et annuel ; apprentissage IA sur données capteurs pour orienter l'aide à la décision et les remontées utilisateur pertinentes.
-  - **Santé du bâti & Diagnostic** : radar risque condensation et moisissures (ISO 13788) ; décomposition des pertes par pièce (classement « pièce passoire » vs « pièce forteresse ») ; simulateur de travaux « Et si... ? » sur le modèle 2R2C.
-  - **Outils du quotidien** : frise horaire 24h–48h, indice confort de sommeil (chambres), exploitation avancée du duo `Jardin` / `Rue` (soleil capté, alerte gel/givre), compte à rebours d'autonomie thermique, modes contextuels (Absence/Vacances, Canicule/Vague de froid).
-  - **Architecture, Capteurs & Confort d'usage** : scan automatique (avec évolution prévue vers de nouveaux capteurs sans Make.com) ; lien « Mot de passe oublié ? » sur `login.html` ; filtres rapides sur `pieces.html` ; préparation du mode multi-bâtiments (écoles, bureaux, etc.).
-- **Piste lointaine à garder compatible (sans engagement)** : capteurs magnétiques d'ouverture sur ouvrants et fermetures (garder le modèle prêt à consommer un état ouvert/fermé réel si installé ultérieurement).
+- **Fonctionnalités déployées (Phases 1 à 4)** :
+  - **Historique, Apprentissage & IA sur capteurs** : actif dans `insights.js` + `engine.js` + `reco.js`, avec schéma SQL `solstice_history` prêt à créer dans Supabase (`setup.html`) pour persistance cloud long terme.
+  - **Santé du bâti & Diagnostic** : radar ISO 13788, `passoire` vs `forteresse`, confort sommeil et simulateur de travaux 2R2C intégrés dans `pieces.html`.
+  - **Outils du quotidien** : modes contextuels, autonomie passive, duo `Jardin`/`Rue` et frise 24h–48h intégrés dans `index.html`.
+  - **Architecture & Multi-bâtiments** : auto-scan configurable, URL passerelle capteurs directe (pour transition hors Make.com) et profils `logement`/`ecole`/`bureau` dans `setup.html`.
+- **Compatibilité capteurs magnétiques** : `engine.js` et `reco.js` consomment déjà `actualShutterClosed` et `actualWindowOpen` s'ils sont fournis par un capteur magnétique, sans obligation matérielle immédiate.

@@ -523,6 +523,7 @@
             </div>
             <div style="font-size: 0.82rem; color: #475569; font-weight: 700; display: flex; align-items: center; gap: 6px; background: #f1f5f9; padding: 5px 12px; border-radius: 20px;">
                 <span>🌐 Toutes les pièces analysées</span>
+                <span id="reco-mode-badge" style="margin-left:4px; padding:2px 8px; border-radius:12px; background:#e2e8f0; color:#334155; font-size:0.75rem;">🏠 Normal</span>
             </div>
         </div>
 
@@ -629,8 +630,16 @@
         </section>
 
         <section class="completed-section">
-            <h2 class="section-title">✅ Actions Effectuées</h2>
-            <div id="container-completed" class="reco-group"></div>
+            <details class="completed-drawer" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.65rem 1rem;">
+                <summary style="cursor: pointer; font-weight: 800; font-size: 0.95rem; color: #334155; list-style: none; display: flex; align-items: center; justify-content: space-between;">
+                    <span>✅ Actions Effectuées & Preuves Avant/Après</span>
+                    <span style="font-size: 0.78rem; font-weight: 600; color: #64748b;">Cliquer pour déplier ▾</span>
+                </summary>
+                <div style="margin-top: 0.85rem;">
+                    <div id="container-completed" class="reco-group"></div>
+                    <div id="reco-proofs-container" style="margin-top: 0.85rem;"></div>
+                </div>
+            </details>
         </section>
 
         <footer style="margin-top: 40px; text-align: center; margin-bottom: 30px;">
@@ -639,6 +648,7 @@
 
     </main>
 
+    <script src="insights.js"></script>
     <script src="engine.js"></script>
     <script src="reco.js"></script>
 </body>

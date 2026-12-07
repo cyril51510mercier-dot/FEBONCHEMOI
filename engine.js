@@ -501,6 +501,16 @@ window.addEventListener('load', async () => {
             }
         }
     }
+
+    // Auto-scan périodique configuré (Phase 4 - préparation autonomie capteurs)
+    const bProfile = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
+    if (bProfile && bProfile.autoScanIntervalMin > 0) {
+        setInterval(() => {
+            if (typeof window.synchroniserTouteLaMaison === 'function') {
+                window.synchroniserTouteLaMaison();
+            }
+        }, bProfile.autoScanIntervalMin * 60 * 1000);
+    }
 });
 
 function genererSelecteurPieces() {
@@ -774,7 +784,11 @@ function getDailyOutdoorTemp() {
 }
 
 function getBaseCloAndMet(zoneConfig) {
-    let met = 1.2; 
+    let met = 1.2;
+    const bProfile = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
+    if (bProfile && bProfile.buildingType === 'ecole') met = 1.25;
+    else if (bProfile && bProfile.buildingType === 'bureau') met = 1.15;
+
     const currentHour = new Date().getHours();
     
     let tRefClo = outdoorTemp;
@@ -1328,32 +1342,36 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     const hasVmcSys = vmcSys === 'marche_forcee' || vmcSys === 'trappe';
     const isWetRoom = Array.isArray(zoneConfig?.usages) && (zoneConfig.usages.includes('kitchen') || zoneConfig.usages.includes('bath'));
 
-    // État présumé des volets (Fermés entre coucher et lever+2h, Ouverts le reste du jour + mémoire du jour)
+    // État présumé des volets (surchargé si capteur magnétique réel installé, sinon cycle solaire + mémoire du jour)
     let assumedShutterClosed = (currentH >= sunsetH || currentH < (sunriseH + 2));
     const zoneKey = Object.keys(GLOBAL_HOUSE_CONFIG || {}).find(k => GLOBAL_HOUSE_CONFIG[k]?.name === nomPiece)
                  || nomPiece.toLowerCase().replace(/[^a-z0-9]/g, '_');
-    try {
-        const rawLifecycle = localStorage.getItem('SOLSTICE_RECO_LIFECYCLE');
-        if (rawLifecycle) {
-            const lState = JSON.parse(rawLifecycle);
-            const todayStr = new Date().toISOString().slice(0, 10);
-            if (lState.lastDate === todayStr && lState.recos) {
-                const roomDone = Object.values(lState.recos)
-                    .filter(it => it.status === 'completed' && ((it.zoneId && it.zoneId.toLowerCase() === zoneKey.toLowerCase()) || (it.zoneName && it.zoneName.toLowerCase() === nomPiece.toLowerCase())))
-                    .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-                for (const it of roomDone) {
-                    if (['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'].includes(it.actionKey)) {
-                        assumedShutterClosed = true;
-                        break;
-                    }
-                    if (['sun_heat', 'shutter_reopen_shade', 'shutter_open_night'].includes(it.actionKey)) {
-                        assumedShutterClosed = false;
-                        break;
+    if (typeof roomData?.actualShutterClosed === 'boolean') {
+        assumedShutterClosed = roomData.actualShutterClosed;
+    } else {
+        try {
+            const rawLifecycle = localStorage.getItem('SOLSTICE_RECO_LIFECYCLE');
+            if (rawLifecycle) {
+                const lState = JSON.parse(rawLifecycle);
+                const todayStr = new Date().toISOString().slice(0, 10);
+                if (lState.lastDate === todayStr && lState.recos) {
+                    const roomDone = Object.values(lState.recos)
+                        .filter(it => it.status === 'completed' && ((it.zoneId && it.zoneId.toLowerCase() === zoneKey.toLowerCase()) || (it.zoneName && it.zoneName.toLowerCase() === nomPiece.toLowerCase())))
+                        .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+                    for (const it of roomDone) {
+                        if (['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'].includes(it.actionKey)) {
+                            assumedShutterClosed = true;
+                            break;
+                        }
+                        if (['sun_heat', 'shutter_reopen_shade', 'shutter_open_night'].includes(it.actionKey)) {
+                            assumedShutterClosed = false;
+                            break;
+                        }
                     }
                 }
             }
-        }
-    } catch (e) {}
+        } catch (e) {}
+    }
 
     const safeCondHeat = (vent.dewPointExt < tStruct - 1.5) && (vent.eqRhExtAtTa <= 65);
     const safeCondCool = (vent.dewPointExt < tStruct - 1.0) && (vent.eqRhExtAtTa <= 70);
@@ -1369,21 +1387,25 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     const isNeutralPmv = !isColdPmv && !isHotPmv;
     const isBuffer = isBufferZone(nomPiece, zoneConfig);
 
-    // Espace tampon non chauffé (Cave, Garage, Cellier) : aucune action confort PMV ni volet,
-    // uniquement alerte hygrométrique sévère si réellement équipé d'ouvrant ou VMC pilotable.
-    if (isBuffer) {
+    const houseMode = window.SolsticeInsights?.getHouseMode ? window.SolsticeInsights.getHouseMode() : 'normal';
+    const bProfileNudge = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
+    const isUnoccupiedBuilding = (houseMode === 'absence') || (bProfileNudge && !bProfileNudge.isOccupiedNow());
+
+    // Espace tampon non chauffé (Cave, Garage, Cellier) OU bâtiment inoccupé (Absence / École-Bureau fermé) :
+    // aucune action confort PMV ni volet ; uniquement alerte hygrométrique sévère ou hors-gel.
+    if (isBuffer || isUnoccupiedBuilding) {
         if (rh > 68 && vent.deltaAh >= 0.4) {
             if (canOpenWin) {
                 badgeIcon = "🪟";
                 badgeLabel = `Aérer ${vent.optimalDurationMin} min`;
                 badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
-                tooltip = `💧 Zone tampon très humide (${rh}%, HA ext. plus sèche) : purge flash ${vent.optimalDurationMin} min.`;
+                tooltip = `💧 Zone très humide (${rh}%, HA ext. plus sèche) : purge flash ${vent.optimalDurationMin} min.`;
                 actionKey = 'open_win_humidity';
             } else if (hasVmcSys) {
                 badgeIcon = "🌀";
                 badgeLabel = "Boost VMC";
                 badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
-                tooltip = `💧 Zone tampon très humide (${rh}%) : activer VMC.`;
+                tooltip = `💧 Zone très humide (${rh}%) : activer VMC.`;
                 actionKey = 'vmc_boost';
             }
         }
@@ -1858,7 +1880,17 @@ function calculateZone2R2CParams(zoneConfig) {
     else if (ins.includes('old')) rMoyen = 1.8;
     else if (ins === 'none') rMoyen = 0.6;
 
-    const tauHours = Math.max(8.0, Math.min(72.0, parseFloat(((cmPerM2 * rMoyen) / 4.0).toFixed(1))));
+    let tauHours = Math.max(8.0, Math.min(72.0, parseFloat(((cmPerM2 * rMoyen) / 4.0).toFixed(1))));
+    let aiCalibrated = false;
+    let learnedLossFactor = 1.0;
+    const learnedInfo = (window.SolsticeInsights?.getLearnedRoomFactors && zoneConfig?.name)
+        ? window.SolsticeInsights.getLearnedRoomFactors(zoneConfig.name)
+        : null;
+    if (learnedInfo && learnedInfo.confidencePct >= 25 && typeof learnedInfo.learnedTauFactor === 'number') {
+        tauHours = Math.max(8.0, Math.min(72.0, parseFloat((tauHours * learnedInfo.learnedTauFactor).toFixed(1))));
+        learnedLossFactor = learnedInfo.learnedLossFactor || 1.0;
+        aiCalibrated = true;
+    }
 
     return {
         area,
@@ -1877,7 +1909,9 @@ function calculateZone2R2CParams(zoneConfig) {
         cMassWhPerK: parseFloat(cMassWhPerK.toFixed(1)),
         tauHours,
         fSolAir: parseFloat(fSolAir.toFixed(2)),
-        fSolMass: parseFloat(fSolMass.toFixed(2))
+        fSolMass: parseFloat(fSolMass.toFixed(2)),
+        aiCalibrated,
+        learnedLossFactor
     };
 }
 
@@ -2809,6 +2843,23 @@ function mettreAJourTuile(nomPiece) {
             sun_status: sunshineStatus
         });
         actionEl.innerHTML = nudge.html;
+    }
+
+    // Attributs de filtrage rapide & indicateur Santé du Bâti sur pieces.html
+    const rowEl = document.querySelector(`tr[data-room-name="${nomPiece.replace(/"/g, '\\"')}"]`);
+    if (rowEl && window.SolsticeInsights) {
+        const effOut = getEffectiveOutdoorAir();
+        const cond = window.SolsticeInsights.calculateCondensationRisk(zoneConfig, data.ta, data.rh, effOut.tAir, tStruct);
+        const prof = window.SolsticeInsights.calculateRoomThermalProfile(zoneConfig, data.ta, effOut.tAir);
+        const sleep = window.SolsticeInsights.calculateSleepComfort(zoneConfig, data.ta, data.rh, tr, effOut.tAir - 3);
+        rowEl.setAttribute('data-pmv', pmv.toFixed(2));
+        rowEl.setAttribute('data-condensation-risk', cond.status);
+        rowEl.setAttribute('data-thermal-class', prof.classification);
+        rowEl.setAttribute('data-is-bedroom', sleep ? '1' : '0');
+        rowEl.setAttribute('data-sleep-score', sleep ? String(sleep.score) : '');
+        if (tStructEl && cond.status !== 'sain') {
+            tStructEl.innerHTML = `${tStruct.toFixed(1)} °C <span title="${cond.label} (HR surface ${cond.rhSurfacePct}%)" style="font-size:0.78rem;">💧</span>`;
+        }
     }
 }
 
@@ -3984,7 +4035,49 @@ function recalculerToutLeDashboard() {
     } 
     actualiserCockpitGlobal();
     updateHeatingSeasonDisplay();
+
+    if (window.SolsticeInsights) {
+        const effOut = getEffectiveOutdoorAir();
+        const envPayload = {
+            t_ext: effOut.tAir,
+            rh_ext: effOut.rhAir,
+            sun_status: effOut.hasDirectSun ? 'Clear' : sunshineStatus,
+            t_ext_garden: effOut.gardenSensor?.ta,
+            rh_ext_garden: effOut.gardenSensor?.rh,
+            t_ext_street: effOut.streetSensor?.ta,
+            delta_t_sun: effOut.deltaSun
+        };
+        window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayload, GLOBAL_HOUSE_CONFIG, supabaseClient);
+        window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
+        const metrics = calculateGlobalHabitatMetrics();
+        window.SolsticeInsights.renderIndexInsights(metrics, envPayload, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
+        window.SolsticeInsights.renderPiecesInsights(GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayload);
+    }
 }
+
+window.applyPiecesFilter = function(filterKey) {
+    const rows = document.querySelectorAll('#dashboard-table-body tr[data-room-name]');
+    rows.forEach(row => {
+        const pmv = parseFloat(row.getAttribute('data-pmv') || '0');
+        const cond = row.getAttribute('data-condensation-risk') || 'sain';
+        const tClass = row.getAttribute('data-thermal-class') || '';
+        const isBed = row.getAttribute('data-is-bedroom') === '1';
+
+        let show = true;
+        if (filterKey === 'pmv_alert') show = (pmv < -0.25 || pmv > 0.30);
+        else if (filterKey === 'condensation') show = (cond !== 'sain');
+        else if (filterKey === 'passoire') show = (tClass === 'passoire');
+        else if (filterKey === 'bedroom') show = isBed;
+
+        row.style.display = show ? '' : 'none';
+    });
+    document.querySelectorAll('[data-pieces-filter]').forEach(btn => {
+        const active = btn.getAttribute('data-pieces-filter') === filterKey;
+        btn.style.background = active ? '#0F172A' : '#F1F5F9';
+        btn.style.color = active ? '#FFFFFF' : '#334155';
+        btn.style.borderColor = active ? '#0F172A' : '#CBD5E1';
+    });
+};
 
 window.adjustClothing = function(amount) { 
     manualCloAdjustment += amount; 
@@ -4347,8 +4440,12 @@ window.synchroniserTouteLaMaison = async function(event) {
     }
 
     try {
-        const response = await fetch('https://hook.eu1.make.com/0jz9xnz6phk3nmn5pdwkijlylowdxosd');
-        if (!response.ok) throw new Error("Erreur Serveur Make (HTTP " + response.status + ")");
+        const bProfileScan = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
+        const scanUrl = (bProfileScan && bProfileScan.directSensorsEndpoint)
+            ? bProfileScan.directSensorsEndpoint
+            : 'https://hook.eu1.make.com/0jz9xnz6phk3nmn5pdwkijlylowdxosd';
+        const response = await fetch(scanUrl);
+        if (!response.ok) throw new Error("Erreur Serveur Capteurs (HTTP " + response.status + ")");
         
         const rawData = await response.json();
         const dataPack = Array.isArray(rawData) ? rawData : (rawData.data || rawData.sensors || []);
@@ -4367,6 +4464,12 @@ window.synchroniserTouteLaMaison = async function(event) {
                 
                 DONNEES_HABITAT[nomPiece].ta = parseFloat(capteur.temperature);
                 DONNEES_HABITAT[nomPiece].rh = parseFloat(capteur.humidity);
+                if (typeof capteur.actualShutterClosed === 'boolean') {
+                    DONNEES_HABITAT[nomPiece].actualShutterClosed = capteur.actualShutterClosed;
+                }
+                if (typeof capteur.actualWindowOpen === 'boolean') {
+                    DONNEES_HABITAT[nomPiece].actualWindowOpen = capteur.actualWindowOpen;
+                }
 
                 updateStructureTemperature(nomPiece, DONNEES_HABITAT[nomPiece].ta);
 

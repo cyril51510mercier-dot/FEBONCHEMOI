@@ -375,6 +375,13 @@ document.addEventListener('DOMContentLoaded', function() {
             const tonightSlots = normalized.slice(0, 16).filter(s => s.hour >= sunsetHour || s.hour <= sunriseHour + 1);
             const tExtMinTonight = tonightSlots.length ? Math.min(...tonightSlots.map(s => s.temp)) : tExtMin24h;
 
+            const currentHouseMode = (window.SolsticeInsights && typeof window.SolsticeInsights.getHouseMode === 'function')
+                ? window.SolsticeInsights.getHouseMode()
+                : 'normal';
+            const buildingProfile = (window.SolsticeInsights && typeof window.SolsticeInsights.getBuildingProfile === 'function')
+                ? window.SolsticeInsights.getBuildingProfile(houseConfig)
+                : { buildingType: 'logement', isOccupiedNow: () => true };
+
             return {
                 slots24,
                 slots48,
@@ -383,8 +390,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 tExtMax48h,
                 tExtMin48h,
                 tExtMinTonight,
-                isHeatwaveAhead48h: tExtMax48h >= 27.0,
-                isColdSnapAhead48h: tExtMin48h <= 6.0,
+                isHeatwaveAhead48h: tExtMax48h >= (currentHouseMode === 'canicule' ? 25.0 : 27.0),
+                isColdSnapAhead48h: tExtMin48h <= (currentHouseMode === 'grand_froid' ? 9.0 : 6.0),
                 findNextSlotBelow(tempThreshold, maxHours = 24) {
                     const lim = Math.min(maxHours, normalized.length - 1);
                     for (let i = 1; i <= lim; i++) {
@@ -413,7 +420,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // État présumé des volets : Fermés entre coucher et lever+2h, Ouverts entre lever+2h et coucher,
         // surchargé par la dernière action volet/rideau validée par l'occupant aujourd'hui.
-        function getAssumedShutterState(zoneId, zoneName) {
+        function getAssumedShutterState(zoneId, zoneName, roomDataOpt) {
+            if (roomDataOpt && typeof roomDataOpt.actualShutterClosed === 'boolean') {
+                return {
+                    state: roomDataOpt.actualShutterClosed ? 'closed' : 'open',
+                    source: 'magnetic_sensor',
+                    lastActionKey: null
+                };
+            }
             const defaultClosed = (currentHour >= sunsetHour || currentHour < (sunriseHour + 2));
             let state = defaultClosed ? 'closed' : 'open';
             let source = 'solar_schedule';
@@ -689,7 +703,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const hasInteriorCurtains = shutterCaps.hasInterior;
             const hasSolarProtection = shutterCaps.hasSolarProtection;
             const hasNightInsulation = shutterCaps.hasNightInsulation;
-            const assumedShutter = getAssumedShutterState(zoneId, zoneName);
+            const assumedShutter = getAssumedShutterState(zoneId, zoneName, roomData);
 
             const protName = shutterCaps.hasIsolatingExt
                 ? (hasInteriorCurtains ? 'les volets et rideaux' : 'les volets')
@@ -1046,6 +1060,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 const unitImpact = computeUnitImpactForAction(recData.actionKey);
                 const visualMeta = getActionableVisualMeta(recData.actionKey);
 
+                const rawDurMin = recData.timerDurationMin || recData.ventDurationMin || 0;
+                const durFactor = (rawDurMin > 0 && window.SolsticeInsights && typeof window.SolsticeInsights.getLearnedDurationFactor === 'function')
+                    ? window.SolsticeInsights.getLearnedDurationFactor(zoneName, recData.actionKey)
+                    : 1.0;
+                const scaledDurMin = rawDurMin > 0 ? Math.max(3, Math.round(rawDurMin * durFactor)) : 0;
+
                 let appearedAt = Date.now();
                 if (lifecycleState.recos[finalId]) {
                     appearedAt = lifecycleState.recos[finalId].appearedAt || appearedAt;
@@ -1053,8 +1073,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     lifecycleState.recos[finalId].visualMeta = visualMeta;
                     lifecycleState.recos[finalId].title = displayTitle;
                     lifecycleState.recos[finalId].text = recData.text;
-                    lifecycleState.recos[finalId].ventDurationMin = recData.ventDurationMin || recData.timerDurationMin || lifecycleState.recos[finalId].ventDurationMin || 0;
-                    lifecycleState.recos[finalId].timerDurationMin = recData.timerDurationMin || recData.ventDurationMin || lifecycleState.recos[finalId].timerDurationMin || 0;
+                    lifecycleState.recos[finalId].ventDurationMin = scaledDurMin || lifecycleState.recos[finalId].ventDurationMin || 0;
+                    lifecycleState.recos[finalId].timerDurationMin = scaledDurMin || lifecycleState.recos[finalId].timerDurationMin || 0;
                 } else {
                     lifecycleState.recos[finalId] = {
                         id: finalId,
@@ -1073,8 +1093,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         completedAt: null,
                         status: 'active',
                         nbVerres: recData.nbVerres || 0,
-                        ventDurationMin: recData.ventDurationMin || recData.timerDurationMin || 0,
-                        timerDurationMin: recData.timerDurationMin || recData.ventDurationMin || 0,
+                        ventDurationMin: scaledDurMin,
+                        timerDurationMin: scaledDurMin,
                         unitImpact: unitImpact,
                         visualMeta: visualMeta
                     };
@@ -1091,7 +1111,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     appearedAt: appearedAt,
                     timeInfo: timeInfo,
                     unitImpact: unitImpact,
-                    visualMeta: visualMeta
+                    visualMeta: visualMeta,
+                    ventDurationMin: scaledDurMin,
+                    timerDurationMin: scaledDurMin
                 });
             }
 
@@ -1210,6 +1232,72 @@ document.addEventListener('DOMContentLoaded', function() {
                             ventDurationMin: vmcDurMin
                         });
                     }
+                }
+            }
+            // =========================================================================
+            // MODE ABSENCE / BÂTIMENT INOCCUPÉ (Écoles/Bureaux hors horaires ou Vacances)
+            // Uniquement alertes de protection bâtiment (hygro sévère, gel, canicule extrême)
+            // =========================================================================
+            else if (
+                (window.SolsticeInsights && window.SolsticeInsights.getHouseMode && window.SolsticeInsights.getHouseMode() === 'absence') ||
+                (window.SolsticeInsights && window.SolsticeInsights.getBuildingProfile && !window.SolsticeInsights.getBuildingProfile(houseConfig).isOccupiedNow())
+            ) {
+                if (rh > 68 && deltaAh >= 0.4) {
+                    if (canOpenWindows) {
+                        winImmediateEmitted = true;
+                        const nWin = Math.max(1, openableWinCount);
+                        const durPurge = Math.min(15, Math.max(3, ventDurationMin));
+                        pushRec({
+                            id: `${zoneId}_open_win_humidity`,
+                            level: 1,
+                            actionKey: 'open_win_humidity',
+                            zoneId,
+                            zoneName,
+                            timing: 'immediate',
+                            type: 'type-air',
+                            title: `Ouvrir ${winLabel(nWin)} ${durPurge} min — Purge humidité (${effectiveVerresTxt})`,
+                            text: `Pièce inoccupée très humide (${rh} %, HA ext. plus sèche : ${ahExt.toFixed(1)} < ${ahInt.toFixed(1)} g/m³). Aération sanitaire recommandée.`,
+                            impactWeight: 16,
+                            nbVerres: effectiveNbVerres,
+                            mEau: effectiveMEau,
+                            timerDurationMin: durPurge,
+                            ventDurationMin: durPurge
+                        });
+                    } else if (hasActionableVmc) {
+                        vmcEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_vmc_boost`,
+                            level: 1,
+                            actionKey: 'vmc_boost',
+                            zoneId,
+                            zoneName,
+                            timing: 'immediate',
+                            type: 'type-air',
+                            title: `${vmcActionLabel} (${vmcDurMin} min — Inoccupation ${rh} %)`,
+                            text: `Humidité critique (${rh} %) en période d'inoccupation : extrayez l'excès d'eau (${effectiveVerresTxt}) via la VMC.`,
+                            impactWeight: 16,
+                            nbVerres: effectiveNbVerres,
+                            mEau: effectiveMEau,
+                            timerDurationMin: vmcDurMin,
+                            ventDurationMin: vmcDurMin
+                        });
+                    }
+                } else if (ta < 10.0 && hasNightInsulation && assumedShutter.state === 'open') {
+                    emitNightShutterClose(false);
+                } else if (forecast48h.tExtMax48h >= 30.0 && hasSolarProtection && assumedShutter.state === 'open') {
+                    shutterPlannedEmitted = true;
+                    pushRec({
+                        id: `${zoneId}_anticipate_sun`,
+                        level: 3,
+                        actionKey: 'anticipate_sun',
+                        zoneId,
+                        zoneName,
+                        timing: 'strategic',
+                        type: 'type-cool',
+                        title: `Anticiper la canicule (Inoccupation) : fermer ${protName}`,
+                        text: `Forte chaleur annoncée (${forecast48h.tExtMax48h.toFixed(0)} °C) en période d'inoccupation : fermez ${protName} avant le pic pour garder le bâtiment frais.`,
+                        impactWeight: 16
+                    });
                 }
             }
             // =========================================================================
@@ -2049,6 +2137,20 @@ document.addEventListener('DOMContentLoaded', function() {
             completedItems.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
             renderCompletedCards(completedItems, containerCompleted, "Aucune action réalisée pour le moment.");
 
+            const proofsEl = document.getElementById('reco-proofs-container');
+            if (proofsEl && window.SolsticeInsights && typeof window.SolsticeInsights.renderCompletedProofsHtml === 'function') {
+                proofsEl.innerHTML = window.SolsticeInsights.renderCompletedProofsHtml();
+            }
+
+            const modeBadgeEl = document.getElementById('reco-mode-badge');
+            if (modeBadgeEl && window.SolsticeInsights && typeof window.SolsticeInsights.getHouseMode === 'function') {
+                const m = window.SolsticeInsights.getHouseMode();
+                const bp = window.SolsticeInsights.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(houseConfig) : { buildingType: 'logement', isOccupiedNow: () => true };
+                const modeLabels = { normal: '🏠 Normal', absence: '🧳 Absence', canicule: '🔥 Canicule', grand_froid: '❄️ Grand froid' };
+                const bTypeBadge = (bp.buildingType && bp.buildingType !== 'logement') ? ` • ${bp.buildingType === 'ecole' ? '🏫 École' : '🏢 Bureau'}${bp.isOccupiedNow() ? ' (Ouvert)' : ' (Fermé)'}` : '';
+                modeBadgeEl.textContent = (modeLabels[m] || '🏠 Normal') + bTypeBadge;
+            }
+
             renderActiveWindowTimers();
             renderNotificationHub(pendingRecs);
             renderArbitrageCard(recs);
@@ -2235,6 +2337,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     item.reactivityPercent = timeInfo.percent;
                     item.elapsedMin = timeInfo.elapsedMin;
                     item.elapsedMs = timeInfo.elapsedMs;
+                    if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                        window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                    }
                     startWindowCloseTimerForItem(item);
                 }
             });
@@ -2374,9 +2479,6 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (effKwhNum < -0.01) {
                 pills.push(`<span class="impact-pill-eur-neg" title="Coût énergétique de cet appoint actif (déduit de la cagnotte du jour)${proofTip}">⚡ Coût appoint (déduit cagnotte) : -${Math.abs(effEurNum).toFixed(2).replace('.', ',')} € (-${Math.abs(effKwhNum).toFixed(2)} kWh)</span>`);
             }
-            if (unitImpact.physicsProof) {
-                pills.push(`<span style="font-size: 0.72rem; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 4px;" title="Formule physique 2R2C appliquée aux paramètres réels de cette pièce">📐 ${unitImpact.physicsProof}</span>`);
-            }
             return pills.join('');
         }
 
@@ -2446,7 +2548,15 @@ document.addEventListener('DOMContentLoaded', function() {
                             <div class="impact-pills-row">
                                 ${gainPills}
                             </div>
-                            ${buildActionArbitrageHtml(item.actionKey, uImp, tInfo.factor, item)}
+                            <details class="action-details-drawer" onclick="event.stopPropagation()" style="margin-top: 8px;">
+                                <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #64748b; user-select: none;">
+                                    ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
+                                </summary>
+                                <div style="margin-top: 6px;">
+                                    ${uImp?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px;">📐 ${uImp.physicsProof}</div>` : ''}
+                                    ${buildActionArbitrageHtml(item.actionKey, uImp, tInfo.factor, item)}
+                                </div>
+                            </details>
                         </div>
                     `;
 
@@ -2586,7 +2696,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div class="impact-pills-row" style="margin-bottom: 0.65rem;">
                             ${groupGainPills}
                         </div>
-                        ${buildActionArbitrageHtml(group.actionKey, { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur }, 1.0, group.items[0])}
+                        <details class="action-details-drawer" style="margin-bottom: 0.65rem;">
+                            <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #64748b; user-select: none;">
+                                ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
+                            </summary>
+                            <div style="margin-top: 6px;">
+                                ${group.items[0]?.unitImpact?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px;">📐 ${group.items[0].unitImpact.physicsProof}</div>` : ''}
+                                ${buildActionArbitrageHtml(group.actionKey, { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur }, 1.0, group.items[0])}
+                            </div>
+                        </details>
 
                         <div class="room-chips-container">
                             ${group.items.map(item => {
@@ -2944,6 +3062,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 item.reactivityPercent = timeInfo.percent;
                 item.elapsedMin = timeInfo.elapsedMin;
                 item.elapsedMs = timeInfo.elapsedMs;
+                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                }
                 startWindowCloseTimerForItem(item);
             }
 
@@ -2993,6 +3114,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     item.reactivityPercent = timeInfo.percent;
                     item.elapsedMin = timeInfo.elapsedMin;
                     item.elapsedMs = timeInfo.elapsedMs;
+                    if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                        window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                    }
                     startWindowCloseTimerForItem(item);
                 } else {
                     item.status = 'active';

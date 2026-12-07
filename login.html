@@ -27,6 +27,12 @@
                 Se connecter
             </button>
         </form>
+        <div style="text-align: center; margin-top: 10px;">
+            <button type="button" id="btn-forgot-password" style="background: none; border: none; color: #3b82f6; font-size: 0.82rem; font-weight: 600; cursor: pointer; text-decoration: underline;">
+                Mot de passe oublié ?
+            </button>
+        </div>
+        <div id="reset-feedback-msg" style="font-size: 0.82rem; margin-top: 8px; text-align: center; display: none;"></div>
         <div id="error-msg" style="color: #EF4444; font-size: 0.85rem; margin-top: 12px; text-align: center; display: none;"></div>
     </div>
 
@@ -54,6 +60,29 @@
             } else {
                 window.location.href = 'index.html';
             }
+        });
+
+        document.getElementById('btn-forgot-password').addEventListener('click', async () => {
+            const emailEl = document.getElementById('email');
+            const feedbackEl = document.getElementById('reset-feedback-msg');
+            const email = (emailEl?.value || '').trim();
+            if (!email) {
+                feedbackEl.style.color = '#ef4444';
+                feedbackEl.textContent = "Saisissez d'abord votre adresse email ci-dessus.";
+                feedbackEl.style.display = 'block';
+                return;
+            }
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin + '/login.html'
+            });
+            if (error) {
+                feedbackEl.style.color = '#ef4444';
+                feedbackEl.textContent = "Impossible d'envoyer l'email de réinitialisation : " + error.message;
+            } else {
+                feedbackEl.style.color = '#16a34a';
+                feedbackEl.textContent = "Email de réinitialisation envoyé à " + email + " !";
+            }
+            feedbackEl.style.display = 'block';
         });
     </script>
 </body>

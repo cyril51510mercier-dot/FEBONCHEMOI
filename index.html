@@ -122,8 +122,16 @@
                     <span id="summary-weather-inline" style="display: none;"></span>
                 </div>
 
-                <!-- Bloc B : Repères Pièces (PMV) & Pièces Tampons -->
+                <!-- Bloc B : Modes Maison, Repères Pièces (PMV) & Pièces Tampons -->
                 <div class="flex flex-wrap items-center gap-2">
+                    <div id="house-mode-selector" class="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-0.5 text-[10px] sm:text-[11px]" title="Mode contextuel de l'habitat">
+                        <button type="button" data-house-mode="normal" onclick="window.SolsticeInsights?.selectHouseMode('normal')" class="px-2 py-0.5 rounded-lg font-bold bg-amber-500 text-slate-950 cursor-pointer transition">🏠 Normal</button>
+                        <button type="button" data-house-mode="absence" onclick="window.SolsticeInsights?.selectHouseMode('absence')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">🧳 Absence</button>
+                        <button type="button" data-house-mode="canicule" onclick="window.SolsticeInsights?.selectHouseMode('canicule')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">🔥 Canicule</button>
+                        <button type="button" data-house-mode="grand_froid" onclick="window.SolsticeInsights?.selectHouseMode('grand_froid')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">❄️ Grand froid</button>
+                    </div>
+                    <span id="building-profile-badge" style="display:none;" class="px-2 py-1 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-indigo-200 text-[10px] font-bold"></span>
+
                     <div id="box-room-extremes" class="flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
                         <span id="badge-best-room" class="px-2.5 py-1 rounded-xl bg-emerald-950/75 border border-emerald-500/35 text-emerald-200 font-bold">
                             🏆 Top confort : --
@@ -591,22 +599,22 @@
             <!-- ============================================================== -->
             <div class="bg-gradient-to-b from-slate-900/95 to-slate-950/95 border border-slate-800 rounded-2xl p-3.5 sm:p-5 flex flex-col gap-4 shadow-inner">
                 
-                <!-- 4.1 En-tête narratif global -->
-                <div class="flex items-start gap-3">
-                    <span class="text-xl sm:text-2xl mt-0.5 shrink-0">🧭</span>
-                    <div class="flex-1 min-w-0">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-                            <strong class="text-sm sm:text-base text-white font-extrabold tracking-tight">
-                                Diagnostic & évolution thermique de votre maison
-                            </strong>
-                            <a href="pieces.html" class="px-2.5 py-0.5 rounded-full bg-sky-950/90 hover:bg-sky-900 border border-sky-400/40 text-sky-200 text-[11px] font-bold no-underline transition flex items-center gap-1">
-                                <span>🏡</span> <span>Voir le détail par pièce →</span>
-                            </a>
-                        </div>
-                        <p class="text-slate-300 leading-relaxed text-xs sm:text-[13px] m-0" id="txt-summary">
-                            Chargement des données de l'habitat en cours...
-                        </p>
+                <!-- 4.1 En-tête rapide & Autonomie (Allègement progressif) -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl sm:text-2xl shrink-0">🧭</span>
+                        <strong class="text-sm sm:text-base text-white font-extrabold tracking-tight">
+                            Diagnostic & évolution thermique
+                        </strong>
                     </div>
+                    <a href="pieces.html" class="px-2.5 py-1 rounded-full bg-sky-950/90 hover:bg-sky-900 border border-sky-400/40 text-sky-200 text-[11px] font-bold no-underline transition flex items-center gap-1">
+                        <span>🏡</span> <span>Détail par pièce →</span>
+                    </a>
+                </div>
+
+                <!-- Bandeau compact Autonomie & Duo Jardin/Rue -->
+                <div id="compact-autonomy-strip" class="text-[11px] text-slate-300">
+                    <span>⏳ Calcul de l'autonomie thermique & capteurs extérieurs...</span>
                 </div>
 
                 <!-- 4.2 Les 3 Repères Temporels (TEXTE 1 : Tendance Actuelle | TEXTE 2 : Effort de Chauffe 24h | TEXTE 3 : Réveil 07h) -->
@@ -653,54 +661,78 @@
 
                 </div>
 
-                <!-- 4.3 Les 3 Repères d'Action Immédiate (Volets, Séchage Lessive, Tenue & Confort) -->
-                <div class="pt-3 border-t border-slate-800/90">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                            <span>🎯</span> Vos 3 repères pratiques du moment
-                        </span>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <!-- Action 1 : Volets & Vitrages -->
-                        <div id="card-prio-shutters" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
-                            <span id="ico-prio-shutters" class="text-lg mt-0.5 shrink-0">🪟</span>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Volets & Vitrages</span>
-                                    <span id="badge-prio-shutters" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                <!-- 4.3 Détails progressifs (Synthèse narrative, repères pratiques, Frise 48h & IA/Bilans) -->
+                <details class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3 py-2">
+                    <summary class="cursor-pointer text-[11px] font-extrabold uppercase tracking-wider text-slate-300 hover:text-white select-none flex items-center justify-between">
+                        <span>🎯 Synthèse détaillée & repères pratiques (Volets, Séchage, Tenue)</span>
+                        <span class="text-slate-500">Déplier ▾</span>
+                    </summary>
+                    <div class="pt-3 flex flex-col gap-3">
+                        <p class="text-slate-300 leading-relaxed text-xs sm:text-[13px] m-0" id="txt-summary">
+                            Chargement des données de l'habitat en cours...
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <!-- Action 1 : Volets & Vitrages -->
+                            <div id="card-prio-shutters" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
+                                <span id="ico-prio-shutters" class="text-lg mt-0.5 shrink-0">🪟</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Volets & Vitrages</span>
+                                        <span id="badge-prio-shutters" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                                    </div>
+                                    <strong id="txt-prio-shutters-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
+                                    <p id="txt-prio-shutters-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                                 </div>
-                                <strong id="txt-prio-shutters-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
-                                <p id="txt-prio-shutters-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                             </div>
-                        </div>
 
-                        <!-- Action 2 : Séchage Lessive -->
-                        <div id="card-prio-laundry" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
-                            <span id="ico-prio-laundry" class="text-lg mt-0.5 shrink-0">🧺</span>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Séchage Lessive</span>
-                                    <span id="badge-prio-laundry" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                            <!-- Action 2 : Séchage Lessive -->
+                            <div id="card-prio-laundry" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
+                                <span id="ico-prio-laundry" class="text-lg mt-0.5 shrink-0">🧺</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Séchage Lessive</span>
+                                        <span id="badge-prio-laundry" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                                    </div>
+                                    <strong id="txt-prio-laundry-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
+                                    <p id="txt-prio-laundry-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                                 </div>
-                                <strong id="txt-prio-laundry-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
-                                <p id="txt-prio-laundry-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                             </div>
-                        </div>
 
-                        <!-- Action 3 : Tenue & Confort -->
-                        <div id="card-prio-clothing" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
-                            <span id="ico-prio-clothing" class="text-lg mt-0.5 shrink-0">👕</span>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Tenue & Confort</span>
-                                    <span id="badge-prio-clothing" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                            <!-- Action 3 : Tenue & Confort -->
+                            <div id="card-prio-clothing" class="rounded-xl bg-slate-950/85 border border-slate-800/90 p-3 flex items-start gap-2.5">
+                                <span id="ico-prio-clothing" class="text-lg mt-0.5 shrink-0">👕</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Tenue & Confort</span>
+                                        <span id="badge-prio-clothing" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">--</span>
+                                    </div>
+                                    <strong id="txt-prio-clothing-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
+                                    <p id="txt-prio-clothing-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                                 </div>
-                                <strong id="txt-prio-clothing-title" class="text-xs font-extrabold text-white block mt-1">--</strong>
-                                <p id="txt-prio-clothing-desc" class="text-[11px] text-slate-400 m-0 mt-0.5 leading-snug">--</p>
                             </div>
                         </div>
                     </div>
-                </div>
+                </details>
+
+                <details class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3 py-2">
+                    <summary class="cursor-pointer text-[11px] font-extrabold uppercase tracking-wider text-sky-300 hover:text-white select-none flex items-center justify-between">
+                        <span>🕒 Frise 24h–48h, Duo Jardin/Rue & Réveil par pièce</span>
+                        <span class="text-slate-500">Déplier ▾</span>
+                    </summary>
+                    <div id="timeline-48h-container" class="pt-3 text-xs text-slate-300">
+                        Analyse horaire 48h en attente de synchronisation...
+                    </div>
+                </details>
+
+                <details class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3 py-2">
+                    <summary class="cursor-pointer text-[11px] font-extrabold uppercase tracking-wider text-emerald-300 hover:text-white select-none flex items-center justify-between">
+                        <span>🧠 Apprentissage IA & Bilans Mensuel / Annuel</span>
+                        <span class="text-slate-500">Déplier ▾</span>
+                    </summary>
+                    <div id="ai-reports-container" class="pt-3 text-xs text-slate-300">
+                        Collecte d'historique en cours...
+                    </div>
+                </details>
 
                 <!-- Éléments masqués conservés pour compatibilité engine.js -->
                 <span id="txt-kwh-passed" style="display: none;"></span>
@@ -719,6 +751,7 @@
     </footer>
 
     <!-- Scripts Solstice -->
+    <script src="insights.js?v=4.0" defer></script>
     <script src="engine.js?v=3.7" defer></script>
     <script>
         function voirToutesLesRecommandations() {

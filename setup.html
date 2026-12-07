@@ -24,6 +24,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Solstice - Configuration Expert BEM</title>
     <link rel="stylesheet" href="style.css">
+    <script src="insights.js"></script>
 </head>
 <body>
 
@@ -49,6 +50,70 @@
             Forcer l'activation du mode "Saison de Chauffe" (sinon automatique si Text < 15 °C)
         </label>
     </div>
+
+    <!-- Phase 4 : Profil Bâtiment, Occupation & Auto-Scan sans Make.com -->
+    <div class="config-card">
+        <h3>🏢 Profil Bâtiment, Occupation & Auto-Scan</h3>
+        <div class="form-grid">
+            <div>
+                <label for="buildingName">Nom du bâtiment :</label>
+                <input type="text" id="buildingName" placeholder="ex : Habitat principal, École Pasteur...">
+            </div>
+            <div>
+                <label for="buildingType">Type de bâtiment (métabolisme & horaires) :</label>
+                <select id="buildingType">
+                    <option value="logement">🏠 Logement (Habitation)</option>
+                    <option value="ecole">🏫 École / Établissement scolaire</option>
+                    <option value="bureau">🏢 Bureau / Bâtiment tertiaire</option>
+                </select>
+            </div>
+            <div>
+                <label for="occDays">Jours d'occupation :</label>
+                <select id="occDays">
+                    <option value="all">Tous les jours (7j/7)</option>
+                    <option value="weekdays">Jours ouvrés uniquement (Lun–Ven)</option>
+                </select>
+            </div>
+            <div>
+                <label for="autoScanIntervalMin">Scan automatique des capteurs (min) :</label>
+                <select id="autoScanIntervalMin">
+                    <option value="0">Manuel uniquement (0 min)</option>
+                    <option value="5">Toutes les 5 min</option>
+                    <option value="15">Toutes les 15 min</option>
+                    <option value="30">Toutes les 30 min</option>
+                    <option value="60">Toutes les 60 min</option>
+                </select>
+            </div>
+            <div>
+                <label for="occStartHour">Heure d'ouverture / début occupation :</label>
+                <input type="number" id="occStartHour" min="0" max="23" value="0">
+            </div>
+            <div>
+                <label for="occEndHour">Heure de fermeture / fin occupation :</label>
+                <input type="number" id="occEndHour" min="1" max="24" value="24">
+            </div>
+            <div class="full-width">
+                <label for="directSensorsEndpoint">Passerelle capteurs directe (URL JSON optionnelle sans Make.com) :</label>
+                <input type="text" id="directSensorsEndpoint" placeholder="ex : http://192.168.1.50/solstice-sensors.json ou URL API locale">
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 3 : Historique Supabase & Réinitialisation IA -->
+    <details class="config-card" style="cursor: default;">
+        <summary style="cursor: pointer; font-weight: 800; color: #0f172a; font-size: 1rem;">
+            🗄️ Historique Supabase & Apprentissage IA (Cliquer pour déplier ▾)
+        </summary>
+        <div style="margin-top: 12px; font-size: 0.88rem; color: #334155;">
+            <p style="margin-top: 0;">L'IA hybride Solstice ajuste automatiquement l'inertie réelle (τ) et la durée optimale des minuteurs à partir de vos capteurs. Pour archiver aussi ces relevés dans Supabase, créez la table <code>solstice_history</code> :</p>
+            <textarea id="supabaseHistorySqlBox" readonly rows="7" style="width: 100%; font-family: monospace; font-size: 0.78rem; padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc;"></textarea>
+            <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 Copier le script SQL</button>
+                <button type="button" id="btnResetAiLearning" style="background: #dc2626; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🧠 Réinitialiser l'apprentissage IA</button>
+            </div>
+            <div id="aiConfigFeedback" style="margin-top: 8px; font-weight: 700; font-size: 0.84rem;"></div>
+        </div>
+    </details>
 
     <!-- 1. Sélection et Identification de la Zone Thermique -->
     <div class="zone-selector-container">
@@ -472,6 +537,43 @@
             if (heatingCb) {
                 heatingCb.checked = (globalCfg.forcedSeason === 'heating' || globalCfg.heatingSeasonActive === true);
             }
+
+            // Restauration du profil bâtiment, horaires & auto-scan (Phase 4)
+            const bNameEl = document.getElementById('buildingName');
+            if (bNameEl) bNameEl.value = globalCfg.buildingName || '';
+            const bTypeEl = document.getElementById('buildingType');
+            if (bTypeEl) bTypeEl.value = globalCfg.buildingType || 'logement';
+            const occDaysEl = document.getElementById('occDays');
+            if (occDaysEl) occDaysEl.value = globalCfg.occDays || 'all';
+            const occStartEl = document.getElementById('occStartHour');
+            if (occStartEl) occStartEl.value = (globalCfg.occStartHour ?? 0);
+            const occEndEl = document.getElementById('occEndHour');
+            if (occEndEl) occEndEl.value = (globalCfg.occEndHour ?? 24);
+            const autoScanEl = document.getElementById('autoScanIntervalMin');
+            if (autoScanEl) autoScanEl.value = String(globalCfg.autoScanIntervalMin ?? 0);
+            const directEpEl = document.getElementById('directSensorsEndpoint');
+            if (directEpEl) directEpEl.value = globalCfg.directSensorsEndpoint || '';
+
+            const sqlBox = document.getElementById('supabaseHistorySqlBox');
+            if (sqlBox && window.SolsticeInsights && typeof window.SolsticeInsights.getSupabaseHistorySql === 'function') {
+                sqlBox.value = window.SolsticeInsights.getSupabaseHistorySql();
+            }
+        }
+
+        function saveBuildingGlobalProfile() {
+            const allConfig = SolsticeStore.getAllZones();
+            allConfig.global = allConfig.global || {};
+            allConfig.global.buildingName = (document.getElementById('buildingName')?.value || '').trim();
+            const bType = document.getElementById('buildingType')?.value || 'logement';
+            allConfig.global.buildingType = bType;
+            allConfig.global.occDays = document.getElementById('occDays')?.value || 'all';
+            const sH = parseInt(document.getElementById('occStartHour')?.value, 10);
+            const eH = parseInt(document.getElementById('occEndHour')?.value, 10);
+            allConfig.global.occStartHour = isNaN(sH) ? (bType === 'logement' ? 0 : 8) : sH;
+            allConfig.global.occEndHour = isNaN(eH) ? (bType === 'logement' ? 24 : 18) : eH;
+            allConfig.global.autoScanIntervalMin = parseInt(document.getElementById('autoScanIntervalMin')?.value || '0', 10) || 0;
+            allConfig.global.directSensorsEndpoint = (document.getElementById('directSensorsEndpoint')?.value || '').trim();
+            localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
         }
 
         function initEventListeners() {
@@ -497,6 +599,53 @@
                     allConfig.global.forcedSeason = isChecked ? 'heating' : 'auto';
                     allConfig.global.heatingSeasonActive = isChecked;
                     localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
+                });
+            }
+
+            // Écouteurs Phase 3 & 4 (Profil bâtiment, auto-scan, SQL & reset IA)
+            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'directSensorsEndpoint'].forEach(elId => {
+                const el = document.getElementById(elId);
+                if (!el) return;
+                el.addEventListener('change', () => {
+                    if (elId === 'buildingType') {
+                        const sEl = document.getElementById('occStartHour');
+                        const eEl = document.getElementById('occEndHour');
+                        const dEl = document.getElementById('occDays');
+                        if (el.value === 'logement') {
+                            if (dEl) dEl.value = 'all';
+                            if (sEl) sEl.value = 0;
+                            if (eEl) eEl.value = 24;
+                        } else {
+                            if (dEl) dEl.value = 'weekdays';
+                            if (sEl) sEl.value = 8;
+                            if (eEl) eEl.value = 18;
+                        }
+                    }
+                    saveBuildingGlobalProfile();
+                });
+            });
+
+            const btnCopySql = document.getElementById('btnCopyHistorySql');
+            if (btnCopySql) {
+                btnCopySql.addEventListener('click', () => {
+                    const box = document.getElementById('supabaseHistorySqlBox');
+                    const fb = document.getElementById('aiConfigFeedback');
+                    if (box && navigator.clipboard) {
+                        navigator.clipboard.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#16a34a'; fb.textContent = '✅ Script SQL copié dans le presse-papiers.'; }
+                        }).catch(() => {});
+                    }
+                });
+            }
+
+            const btnResetAi = document.getElementById('btnResetAiLearning');
+            if (btnResetAi) {
+                btnResetAi.addEventListener('click', () => {
+                    if (window.SolsticeInsights && typeof window.SolsticeInsights.resetAILearning === 'function') {
+                        window.SolsticeInsights.resetAILearning();
+                        const fb = document.getElementById('aiConfigFeedback');
+                        if (fb) { fb.style.color = '#0369a1'; fb.textContent = '🧠 Apprentissage IA et preuves réinitialisés.'; }
+                    }
                 });
             }
 
@@ -816,6 +965,7 @@
     updatedAt: new Date().toISOString()
 };
 
+            saveBuildingGlobalProfile();
             const isSaved = SolsticeStore.saveZone(currentZoneId, zoneConfig);
             if (isSaved) {
                 refreshExistingZonesDropdown();
