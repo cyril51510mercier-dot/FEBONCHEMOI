@@ -1063,6 +1063,89 @@ function hasOpenableWindows(zoneConfig) {
     });
 }
 
+function calculateDewPoint(ta, rh) {
+    const safeRh = Math.max(1, Math.min(100, rh));
+    const gamma = ((17.67 * ta) / (ta + 243.5)) + Math.log(safeRh / 100);
+    return parseFloat(((243.5 * gamma) / (17.67 - gamma)).toFixed(1));
+}
+
+function calculateEquivalentIndoorRH(ahExt, taInt) {
+    const pSat = 6.112 * Math.exp((17.67 * taInt) / (taInt + 243.5));
+    const ahSat = (216.7 * pSat) / (taInt + 273.15);
+    return Math.min(100, Math.max(0, Math.round((ahExt / Math.max(0.1, ahSat)) * 100)));
+}
+
+function getOpenableWindowsSummary(zoneConfig) {
+    const summary = {
+        count: 0,
+        totalCount: 0,
+        effOpenAreaM2: 0,
+        hasCrossVent: false,
+        orientLabels: []
+    };
+    if (!zoneConfig || !Array.isArray(zoneConfig.windows) || zoneConfig.windows.length === 0) {
+        return summary;
+    }
+    const orientSet = new Set();
+    zoneConfig.windows.forEach(w => {
+        if (!w) return;
+        summary.totalCount++;
+        const v = String(w.vent || '').toLowerCase().trim();
+        const isTotal = (v === 'total' || v === 'battante');
+        const isPartial = (v === 'partial' || v === 'oscillo_battante' || v === 'oscillante' || v === 'coulissante');
+        if (!isTotal && !isPartial) return;
+        summary.count++;
+        const wArea = parseFloat(w.area) || 1.5;
+        summary.effOpenAreaM2 += wArea * (isTotal ? 0.85 : 0.28);
+        const rawOr = w.orient || w.orientation || 'S';
+        const orients = Array.isArray(rawOr) ? rawOr : [rawOr];
+        orients.forEach(o => {
+            const up = String(o).toUpperCase().trim();
+            if (up) orientSet.add(up);
+        });
+    });
+    summary.orientLabels = Array.from(orientSet);
+    summary.hasCrossVent = summary.orientLabels.length >= 2;
+    return summary;
+}
+
+function getShutterCapabilities(zoneConfig) {
+    const isolatingExtTypes = ['roulant_pvc', 'roulant_metal', 'battant_bois', 'persienne'];
+    const solarOnlyExtTypes = ['store_banne'];
+    const intTypes = ['rideau_interieur', 'store_interieur'];
+
+    const windows = Array.isArray(zoneConfig?.windows) ? zoneConfig.windows : [];
+    let hasIsolatingExt = false;
+    let hasSolarOnlyExt = false;
+    let hasInterior = false;
+
+    if (windows.length === 0) {
+        // Zone non détaillée : supposer fermetures isolantes standards par défaut, jamais store banne seul
+        hasIsolatingExt = true;
+    } else {
+        windows.forEach(w => {
+            if (!w || !w.shutter || w.shutter === 'aucun') return;
+            const s = String(w.shutter).toLowerCase().trim();
+            if (isolatingExtTypes.includes(s)) hasIsolatingExt = true;
+            else if (solarOnlyExtTypes.includes(s)) hasSolarOnlyExt = true;
+            else if (intTypes.includes(s)) hasInterior = true;
+        });
+    }
+
+    const hasSolarProtection = hasIsolatingExt || hasSolarOnlyExt || hasInterior;
+    const hasNightInsulation = hasIsolatingExt || hasInterior;
+    const solarReductionFactor = hasIsolatingExt ? 0.88 : (hasSolarOnlyExt ? 0.80 : (hasInterior ? 0.35 : 0.0));
+
+    return {
+        hasIsolatingExt,
+        hasSolarOnlyExt,
+        hasInterior,
+        hasSolarProtection,
+        hasNightInsulation,
+        solarReductionFactor
+    };
+}
+
 function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
     const ta = (roomData && roomData.ta !== undefined) ? roomData.ta : 20;
     const rh = (roomData && roomData.rh !== undefined) ? roomData.rh : 50;
@@ -1073,50 +1156,44 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
 
     const ahInt = calculateAbsoluteHumidity(ta, rh);
     const ahExt = calculateAbsoluteHumidity(tExt, rhExt);
-    const deltaAh = parseFloat((ahInt - ahExt).toFixed(2)); // > 0 = ext plus sec (asséchant)
+    const deltaAh = parseFloat((ahInt - ahExt).toFixed(2)); // > 0 = ext plus sec (asséchant en HA)
+    const dewPointExt = calculateDewPoint(tExt, rhExt);
+    const eqRhExtAtTa = calculateEquivalentIndoorRH(ahExt, ta);
 
     const area = parseFloat(zoneConfig?.area) || 15;
     const height = parseFloat(zoneConfig?.height) || 2.5;
     const volume = area * height;
 
     // Masse d'eau potentiellement extraite par 1 renouvellement d'air complet
-    const waterMassGrams = Math.max(0, Math.round(deltaAh * volume));
+    const waterMassGrams = Math.max(0, Math.round(Math.abs(deltaAh) * volume));
     const nbVerres = Math.max(1, Math.round(waterMassGrams / 150)); // 1 verre ≈ 150 ml
     const verresTxt = `~${nbVerres} verre${nbVerres > 1 ? 's' : ''} d'eau`;
 
-    const isWetRoom = Array.isArray(zoneConfig?.usages) && (zoneConfig.usages.includes('kitchen') || zoneConfig.usages.includes('bath'));
-    const canOpenWin = hasOpenableWindows(zoneConfig);
+    const winSummary = getOpenableWindowsSummary(zoneConfig);
+    const canOpenWin = winSummary.count > 0;
+    const openableCount = winSummary.count;
+    const hasCrossVent = winSummary.hasCrossVent;
     const hasVmc = zoneConfig?.equipment?.vmcSystem === 'marche_forcee' || zoneConfig?.equipment?.vmcSystem === 'trappe';
 
     // Calcul physique EN 16798-7 (Phaff & De Gids) du débit réel d'ouverture des fenêtres de la pièce (tirage thermique ΔT + vent)
-    let effOpenAreaM2 = 0;
-    if (Array.isArray(zoneConfig?.windows) && zoneConfig.windows.length > 0) {
-        zoneConfig.windows.forEach(w => {
-            if (!w || !w.vent) return;
-            const v = String(w.vent).toLowerCase().trim();
-            const wArea = parseFloat(w.area) || 1.5;
-            if (v === 'total' || v === 'battante') {
-                effOpenAreaM2 += wArea * 0.85;
-            } else if (v === 'partial' || v === 'oscillo_battante' || v === 'oscillante' || v === 'coulissante') {
-                effOpenAreaM2 += wArea * 0.28;
-            }
-        });
-    }
-    if (effOpenAreaM2 <= 0) effOpenAreaM2 = 1.1;
+    const effOpenAreaM2 = winSummary.effOpenAreaM2 > 0 ? winSummary.effOpenAreaM2 : 1.1;
 
     const deltaTStack = Math.max(0.8, Math.abs(ta - tExt));
     const windVelMs = Math.max(0.5, ((envData && typeof envData.wind_speed === 'number') ? envData.wind_speed : (typeof outdoorWind === 'number' ? outdoorWind : 10)) / 3.6);
     const hWin = 1.25; // Hauteur moyenne d'ouvrant (m)
-    // Vitesse effective de renouvellement par ouverture simple face : v_eff = sqrt(0.0035 * H * ΔT + 0.001 * v_wind² + 0.01)
     const vEffFlow = Math.sqrt((0.0035 * hWin * deltaTStack) + (0.001 * windVelMs * windVelMs) + 0.01);
     const qWindowM3h = Math.max(60, 3600 * 0.5 * effOpenAreaM2 * vEffFlow);
     // Temps exact (en minutes) pour renouveler 1 volume complet de la pièce sans refroidir la masse des parois
     const optimalDurationMin = Math.min(20, Math.max(3, Math.round((volume / qWindowM3h) * 60)));
 
-    let status = 'comfort'; // 'urgent_dry', 'recommended_dry', 'blocked_humid', 'comfort', 'dry_air'
+    const recommendedWindowCount = !canOpenWin
+        ? 0
+        : ((tExt < 5.0 || (rh <= 68 && rh >= 38 && volume <= 45)) ? 1 : ((rh > 68 || volume > 45) ? Math.max(1, openableCount) : 1));
+
+    let status = 'comfort'; // 'urgent_dry', 'recommended_dry', 'blocked_humid', 'can_humidify', 'comfort', 'dry_air'
     let canVentilate = false;
     let title = "Hygrométrie saine";
-    let detail = `Humidité saine (${rh}%). Pas d'action corrective requise.`;
+    let detail = `Humidité saine (${rh}% HR, HA ${ahInt.toFixed(1)} g/m³). Pas d'action corrective requise.`;
 
     // 1. Humidité très élevée (> 68 %)
     if (rh > 68) {
@@ -1125,10 +1202,10 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
             canVentilate = true;
             if (canOpenWin) {
                 title = `Aération flash requise (${verresTxt})`;
-                detail = `Humidité très élevée (${rh}%). Ouvrez en grand ${optimalDurationMin} min : évacuez ${verresTxt} sans refroidir vos parois.`;
+                detail = `Humidité élevée (${rh}%, HA ${ahInt.toFixed(1)} > ${ahExt.toFixed(1)} g/m³). Ouvrez ${recommendedWindowCount} fenêtre${recommendedWindowCount > 1 ? 's' : ''} ${optimalDurationMin} min : évacuez ${verresTxt} sans refroidir vos parois.`;
             } else if (hasVmc) {
                 title = `Boost VMC anti-humidité requis`;
-                detail = `Humidité très élevée (${rh}%). Enclenchez la VMC en vitesse rapide pour extraire la vapeur d'eau (pièce sans fenêtre ouvrable).`;
+                detail = `Humidité élevée (${rh}%, HA ${ahInt.toFixed(1)} > ${ahExt.toFixed(1)} g/m³). Enclenchez la VMC en vitesse rapide (pièce sans fenêtre ouvrable).`;
             } else {
                 canVentilate = false;
                 status = 'comfort';
@@ -1138,15 +1215,15 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
         } else if (ahExt >= ahInt) {
             status = 'blocked_humid';
             canVentilate = false;
-            title = "🛡️ Air extérieur saturé";
-            detail = `L'air extérieur est plus humide (${ahExt.toFixed(1)} g/m³ ≥ ${ahInt.toFixed(1)} g/m³). Ne pas ouvrir : risque d'imprégner vos parois massives.`;
+            title = "🛡️ Air extérieur plus chargé en eau";
+            detail = `HA extérieure (${ahExt.toFixed(1)} g/m³) ≥ HA intérieure (${ahInt.toFixed(1)} g/m³). Ne pas ouvrir : risque d'humidifier les parois.`;
         } else {
             status = 'comfort';
             canVentilate = false;
             title = "Potentiel d'assèchement insuffisant";
-            detail = `Humidité ${rh}%, mais l'air extérieur n'est pas assez sec (écart < 0.4 g/m³) pour évacuer efficacement la vapeur d'eau.`;
+            detail = `Humidité ${rh}%, mais l'écart en HA (< 0.4 g/m³) est trop faible pour assécher efficacement.`;
         }
-    } 
+    }
     // 2. Humidité au-delà de la zone de confort (> 60 %)
     else if (rh > 60) {
         if (deltaAh >= 0.4 && ahExt < ahInt) {
@@ -1154,7 +1231,7 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
             canVentilate = true;
             if (canOpenWin) {
                 title = `Aération flash conseillée (${verresTxt})`;
-                detail = `Ouvrez en grand ${optimalDurationMin} min pour renouveler l'air et chasser ${verresTxt} sans impacter la masse des murs.`;
+                detail = `HA extérieure plus sèche (${ahExt.toFixed(1)} < ${ahInt.toFixed(1)} g/m³). Ouvrez ${recommendedWindowCount} fenêtre${recommendedWindowCount > 1 ? 's' : ''} ${optimalDurationMin} min pour chasser ${verresTxt}.`;
             } else if (hasVmc) {
                 title = `Boost VMC conseillé`;
                 detail = `Humidité élevée (${rh}%). Activez la vitesse rapide de la VMC pour assainir l'air (pièce sans fenêtre ouvrable).`;
@@ -1167,26 +1244,35 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
         } else if (ahExt >= ahInt) {
             status = 'blocked_humid';
             canVentilate = false;
-            title = "🛡️ Air extérieur saturé";
-            detail = `L'air extérieur est plus humide (${ahExt.toFixed(1)} g/m³ ≥ ${ahInt.toFixed(1)} g/m³). Maintenez les ouvertures fermées.`;
+            title = "🛡️ Air extérieur plus chargé en eau";
+            detail = `HA extérieure (${ahExt.toFixed(1)} g/m³) ≥ HA intérieure (${ahInt.toFixed(1)} g/m³). Maintenez les ouvertures fermées.`;
         } else {
             status = 'comfort';
             canVentilate = false;
             title = "Potentiel d'assèchement trop faible";
-            detail = `Humidité ${rh}%, mais l'air extérieur n'est que très légèrement plus sec (écart < 0.4 g/m³). Inutile d'ouvrir en grand.`;
+            detail = `Humidité ${rh}%, écart d'HA < 0.4 g/m³. Inutile d'ouvrir en grand.`;
         }
-    } 
+    }
     // 3. Air sec (< 38 %)
     else if (rh < 38) {
-        status = 'dry_air';
-        title = "Air intérieur sec";
-        detail = `Humidité basse (${rh}%). Aérer brièvement pour l'oxygène uniquement.`;
+        if (ahExt >= ahInt + 0.4 && eqRhExtAtTa <= 65) {
+            status = 'can_humidify';
+            canVentilate = canOpenWin || hasVmc;
+            title = "Ré-humidification naturelle possible";
+            detail = `Air intérieur sec (${rh}%, HA ${ahInt.toFixed(1)} g/m³) et extérieur plus riche en vapeur (${ahExt.toFixed(1)} g/m³, soit ~${eqRhExtAtTa}% HR à ${ta.toFixed(1)}°C).`;
+        } else {
+            status = 'dry_air';
+            title = "Air intérieur sec";
+            detail = `Humidité basse (${rh}%, HA ${ahInt.toFixed(1)} g/m³) et air extérieur sec (${ahExt.toFixed(1)} g/m³) : limiter la ventilation.`;
+        }
     }
 
     return {
         ahInt,
         ahExt,
         deltaAh,
+        dewPointExt,
+        eqRhExtAtTa,
         volume,
         waterMassGrams,
         nbVerres,
@@ -1195,6 +1281,9 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
         optimalDurationMin,
         qWindowM3h: Math.round(qWindowM3h),
         effOpenAreaM2: parseFloat(effOpenAreaM2.toFixed(2)),
+        openableCount,
+        recommendedWindowCount,
+        hasCrossVent,
         status,
         canVentilate,
         title,
@@ -1221,92 +1310,206 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     const vent = calculateDifferentialVentilation(zoneConfig, roomData, envData);
     const ta = (roomData && roomData.ta !== undefined) ? roomData.ta : 20;
     const rh = (roomData && roomData.rh !== undefined) ? roomData.rh : 50;
+    const tExt = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : outdoorTemp;
+    const tStruct = updateStructureTemperature(nomPiece, ta);
 
     const vel = calculateAirVelocity(zoneConfig, nomPiece);
-    const tr = calculateMeanRadiantTemp(zoneConfig, ta);
+    const tr = calculateMeanRadiantTemp(zoneConfig, ta, tStruct);
     const { met, totalClo } = getBaseCloAndMet(zoneConfig);
     const pmv = calculatePMV(ta, tr, vel, rh, met, totalClo);
 
-    const isSunny = (envData?.sun_status || sunshineStatus || '').toLowerCase().includes('clear') || (envData?.sun_status || sunshineStatus || '').toLowerCase().includes('sun');
     const now = new Date();
     const currentH = now.getHours();
     const sunriseH = window.solsticeEphemeris?.sunriseHour || 7;
     const sunsetH = window.solsticeEphemeris?.sunsetHour || 19;
     const isNight = currentH < sunriseH || currentH >= sunsetH;
-    const hasShutters = !zoneConfig?.windows || zoneConfig.windows.length === 0 || zoneConfig.windows.some(w => !w.shutter || w.shutter !== 'aucun');
+    const isSunny = !isNight && ((envData?.sun_status || sunshineStatus || '').toLowerCase().includes('clear') || (envData?.sun_status || sunshineStatus || '').toLowerCase().includes('sun'));
+
+    const shutterCaps = getShutterCapabilities(zoneConfig);
     const canOpenWin = hasOpenableWindows(zoneConfig);
-    const hasVmcSys = zoneConfig?.equipment?.vmcSystem === 'marche_forcee' || zoneConfig?.equipment?.vmcSystem === 'trappe';
+    const vmcSys = zoneConfig?.equipment?.vmcSystem || 'none';
+    const vmcType = zoneConfig?.equipment?.vmcType || 'none';
+    const hasVmcSys = vmcSys === 'marche_forcee' || vmcSys === 'trappe';
+    const isWetRoom = Array.isArray(zoneConfig?.usages) && (zoneConfig.usages.includes('kitchen') || zoneConfig.usages.includes('bath'));
+
+    // État présumé des volets (Fermés entre coucher et lever+2h, Ouverts le reste du jour + mémoire du jour)
+    let assumedShutterClosed = (currentH >= sunsetH || currentH < (sunriseH + 2));
+    const zoneKey = Object.keys(GLOBAL_HOUSE_CONFIG || {}).find(k => GLOBAL_HOUSE_CONFIG[k]?.name === nomPiece)
+                 || nomPiece.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    try {
+        const rawLifecycle = localStorage.getItem('SOLSTICE_RECO_LIFECYCLE');
+        if (rawLifecycle) {
+            const lState = JSON.parse(rawLifecycle);
+            const todayStr = new Date().toISOString().slice(0, 10);
+            if (lState.lastDate === todayStr && lState.recos) {
+                const roomDone = Object.values(lState.recos)
+                    .filter(it => it.status === 'completed' && ((it.zoneId && it.zoneId.toLowerCase() === zoneKey.toLowerCase()) || (it.zoneName && it.zoneName.toLowerCase() === nomPiece.toLowerCase())))
+                    .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+                for (const it of roomDone) {
+                    if (['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'].includes(it.actionKey)) {
+                        assumedShutterClosed = true;
+                        break;
+                    }
+                    if (['sun_heat', 'shutter_reopen_shade', 'shutter_open_night'].includes(it.actionKey)) {
+                        assumedShutterClosed = false;
+                        break;
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+
+    const safeCondHeat = (vent.dewPointExt < tStruct - 1.5) && (vent.eqRhExtAtTa <= 65);
+    const safeCondCool = (vent.dewPointExt < tStruct - 1.0) && (vent.eqRhExtAtTa <= 70);
 
     let badgeIcon = "✨";
     let badgeLabel = "Rien à faire";
     let badgeStyle = "background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155;";
-    let tooltip = vent.detail || "Conditions thermiques et hygrométriques satisfaisantes. Aucun geste requis.";
+    let tooltip = vent.detail || "Confort neutre : aucun geste immédiat requis.";
     let actionKey = 'comfort';
 
-    // Règle 1 : Humidité & Aération flash prioritaire (avec test ouvrant expert)
-    if (vent.status === 'urgent_dry' || vent.status === 'recommended_dry') {
-        if (canOpenWin) {
+    const isColdPmv = pmv < -0.25;
+    const isHotPmv = pmv > 0.30;
+    const isNeutralPmv = !isColdPmv && !isHotPmv;
+
+    // PORTE D'ENTRÉE N°1 : PMV DE LA PIÈCE
+    if (isColdPmv) {
+        if (isSunny && shutterCaps.hasSolarProtection && assumedShutterClosed) {
+            badgeIcon = "☀️";
+            badgeLabel = "Ouvrir volets";
+            badgeStyle = "background: #FEF9C3; border: 1px solid #FACC15; color: #854D0E; font-weight: 700;";
+            tooltip = "☀️ Volets fermés alors qu'il fait frais et soleil : ouvrez pour capter la chaleur solaire gratuite.";
+            actionKey = 'sun_heat';
+        } else if ((isNight || currentH >= sunsetH - 1) && shutterCaps.hasNightInsulation && !assumedShutterClosed && ta < 22.5) {
+            badgeIcon = "🌙";
+            badgeLabel = "Fermer volets";
+            badgeStyle = "background: #EEF2FF; border: 1px solid #A5B4FC; color: #3730A3; font-weight: 700;";
+            tooltip = "🛡️ Fermez volets/rideaux pour la nuit afin de garder la chaleur des parois.";
+            actionKey = 'shutter_close_night';
+        } else if (canOpenWin && tExt >= ta + 1.5 && tExt <= 26.0 && safeCondHeat) {
             badgeIcon = "🪟";
-            badgeLabel = `Aérer ${vent.optimalDurationMin} min`;
+            badgeLabel = "Free-heating";
+            badgeStyle = "background: #FFEDD5; border: 1px solid #FB923C; color: #9A3412; font-weight: 700;";
+            tooltip = `☀️ Air extérieur plus doux (${tExt.toFixed(1)}°C > ${ta.toFixed(1)}°C) : ouvrez pour réchauffer gratuitement.`;
+            actionKey = 'free_heating';
+        } else if (rh > 60 && vent.deltaAh >= 0.4) {
+            if (canOpenWin) {
+                badgeIcon = "🪟";
+                badgeLabel = `Aérer ${vent.optimalDurationMin} min`;
+                badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                tooltip = `💧 HA ext. plus sèche (${vent.ahExt.toFixed(1)} < ${vent.ahInt.toFixed(1)} g/m³) : purge flash courte pour évacuer ${vent.verresTxt}.`;
+                actionKey = 'open_win_humidity';
+            } else if (hasVmcSys) {
+                badgeIcon = "🌀";
+                badgeLabel = "Boost VMC";
+                badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                tooltip = "💧 Extraire la vapeur d'eau via la VMC (pièce sans fenêtre ouvrable).";
+                actionKey = 'vmc_boost';
+            }
+        } else if (rh < 38 && vent.deltaAh <= -0.4 && safeCondHeat && tExt >= (ta - 6.0)) {
+            if (canOpenWin) {
+                badgeIcon = "💧";
+                badgeLabel = "Ré-humidifier";
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = `💧 Air sec (${rh}%) et air extérieur plus humide sain (${vent.ahExt.toFixed(1)} g/m³) : ouvrir 1 fenêtre brièvement.`;
+                actionKey = 'open_win_humidify';
+            } else if (hasVmcSys && tExt >= 10) {
+                badgeIcon = "🌀";
+                badgeLabel = "VMC douce";
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = "💧 Ré-humidification douce par courte activation VMC.";
+                actionKey = 'vmc_humidify';
+            }
+        } else if (hasVmcSys && ((rh < 38 && vent.deltaAh >= -0.4) || (rh > 55 && vent.deltaAh <= -0.4 && !isWetRoom) || (vmcType !== 'df_eff' && tExt < 5 && rh <= 60))) {
+            badgeIcon = "🌀";
+            badgeLabel = "Réduire VMC";
+            badgeStyle = "background: #F0FDFA; border: 1px solid #5EEAD4; color: #0F766E; font-weight: 700;";
+            tooltip = "🌀 Réduire la VMC au minimal pour limiter les pertes de chauffage et l'entrée d'air froid/sec ou saturé.";
+            actionKey = 'vmc_reduce';
+        }
+    } else if (isHotPmv) {
+        if (isSunny && shutterCaps.hasSolarProtection && !assumedShutterClosed) {
+            badgeIcon = "🛡️";
+            badgeLabel = "Baisser volets";
+            badgeStyle = "background: #FEF3C7; border: 1px solid #F59E0B; color: #B45309; font-weight: 700;";
+            tooltip = "☀️ Bloquer le rayonnement solaire direct avant le vitrage pour stopper la surchauffe.";
+            actionKey = 'shutter_close';
+        } else if (!isNight && !isSunny && shutterCaps.hasSolarProtection && assumedShutterClosed && tExt <= ta + 1.0) {
+            badgeIcon = "🌤️";
+            badgeLabel = "Rouvrir volets";
+            badgeStyle = "background: #FEF9C3; border: 1px solid #FDE047; color: #854D0E; font-weight: 700;";
+            tooltip = "🌤️ Façade à l'ombre : rouvrez pour profiter de la lumière et libérer la chaleur.";
+            actionKey = 'shutter_reopen_shade';
+        } else if (isNight && shutterCaps.hasSolarProtection && assumedShutterClosed && tExt < ta - 1.0) {
+            badgeIcon = "🌬️";
+            badgeLabel = "Ouvrir volets";
+            badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+            tooltip = "🌙 Nuit plus fraîche : ouvrez les volets pour libérer la chaleur et activer le free-cooling.";
+            actionKey = 'shutter_open_night';
+        } else if (canOpenWin && tExt <= ta - 1.0 && safeCondCool) {
+            badgeIcon = "💨";
+            badgeLabel = "Surventiler";
+            badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+            tooltip = `❄️ L'air extérieur est plus frais (${tExt.toFixed(1)}°C). Ouvrez pour évacuer la chaleur gratuitement.`;
+            actionKey = 'free_cooling';
+        } else if (!canOpenWin && hasVmcSys && vmcType !== 'df_eff' && isNight && tExt < ta - 2.0 && (tStruct >= 23.5 || pmv > 0.30) && safeCondCool) {
+            badgeIcon = "🌀";
+            badgeLabel = "VMC nuit";
+            badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+            tooltip = "🌙 Free-cooling de secours par marche forcée VMC (pièce sans fenêtre ouvrable).";
+            actionKey = 'vmc_night_cool';
+        } else if (rh > 68 && vent.deltaAh >= 0.4 && canOpenWin) {
+            badgeIcon = "🪟";
+            badgeLabel = "Purge 4 min";
             badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
-            tooltip = `💧 Évacuer ${vent.verresTxt} sans refroidir vos parois.`;
+            tooltip = `💧 Humidité critique (${rh}%) avec HA ext. plus sèche : purge flash ultra-courte (3-5 min).`;
             actionKey = 'open_win_humidity';
-        } else if (hasVmcSys) {
+        } else if (hasVmcSys && ((vmcType !== 'df_eff' && tExt > ta + 3.0 && rh <= 60) || (rh > 55 && vent.deltaAh <= -0.4 && !isWetRoom))) {
             badgeIcon = "🌀";
-            badgeLabel = "Boost VMC";
-            badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
-            tooltip = `💧 Extraire l'humidité via la VMC (pièce sans fenêtre ouvrable).`;
-            actionKey = 'vmc_boost';
+            badgeLabel = "Réduire VMC";
+            badgeStyle = "background: #F0FDFA; border: 1px solid #5EEAD4; color: #0F766E; font-weight: 700;";
+            tooltip = "🌀 Couper le sur-débit VMC : l'air extérieur est caniculaire ou plus chargé en eau.";
+            actionKey = 'vmc_reduce';
         }
-    } 
-    // Règle 2 : Air extérieur saturé (fenêtres réputées fermées de base)
-    else if (vent.status === 'blocked_humid') {
-        if (hasVmcSys && rh > 60) {
-            badgeIcon = "🌀";
-            badgeLabel = "Boost VMC";
-            badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
-            tooltip = `⚠️ Air extérieur trop humide (${vent.ahExt} g/m³ ≥ ${vent.ahInt} g/m³). La VMC extrait l'humidité sans ouvrir vers l'extérieur.`;
-            actionKey = 'vmc_boost';
-        } else {
-            // Fenêtres fermées de base : ambiance protégée, aucun geste requis
-            badgeIcon = "✨";
-            badgeLabel = "Rien à faire";
-            badgeStyle = "background: #F8FAFC; border: 1px solid #E2E8F0; color: #64748B; font-weight: 600;";
-            tooltip = `Air extérieur saturé (${vent.ahExt} g/m³ ≥ ${vent.ahInt} g/m³). Fenêtres fermées : aucun geste requis.`;
-            actionKey = 'comfort';
+    } else if (isNeutralPmv) {
+        // Zone neutre : aucune action thermique immédiate, uniquement alerte sanitaire hygrométrique sévère
+        if (rh > 68) {
+            if (vent.deltaAh >= 0.4) {
+                if (canOpenWin) {
+                    badgeIcon = "🪟";
+                    badgeLabel = `Aérer ${vent.optimalDurationMin} min`;
+                    badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                    tooltip = `💧 Alerte hygrométrie (${rh}%, HA ext. plus sèche) : purge flash ${vent.optimalDurationMin} min.`;
+                    actionKey = 'open_win_humidity';
+                } else if (hasVmcSys) {
+                    badgeIcon = "🌀";
+                    badgeLabel = "Boost VMC";
+                    badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                    tooltip = `💧 Alerte hygrométrie (${rh}%) : activer VMC.`;
+                    actionKey = 'vmc_boost';
+                }
+            } else if (hasVmcSys && !isWetRoom) {
+                badgeIcon = "🌀";
+                badgeLabel = "Réduire VMC";
+                badgeStyle = "background: #F0FDFA; border: 1px solid #5EEAD4; color: #0F766E; font-weight: 700;";
+                tooltip = `🛡️ Air extérieur plus humide en HA (${vent.ahExt.toFixed(1)} ≥ ${vent.ahInt.toFixed(1)} g/m³) : réduire la VMC.`;
+                actionKey = 'vmc_reduce';
+            }
+        } else if (rh < 32 && vent.deltaAh <= -0.4 && safeCondHeat && tExt >= 10 && tExt <= 25) {
+            if (canOpenWin) {
+                badgeIcon = "💧";
+                badgeLabel = "Ré-humidifier";
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = `💧 Air très sec (${rh}%) et air extérieur doux plus humide : ouvrir 1 fenêtre 5-15 min.`;
+                actionKey = 'open_win_humidify';
+            } else if (hasVmcSys) {
+                badgeIcon = "🌀";
+                badgeLabel = "VMC douce";
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = `💧 Air très sec (${rh}%) : courte activation VMC.`;
+                actionKey = 'vmc_humidify';
+            }
         }
-    }
-    // Règle 3 : Surchauffe avec ensoleillement direct (Bouclier solaire)
-    else if (pmv > 0.4 && isSunny && hasShutters) {
-        badgeIcon = "🛡️";
-        badgeLabel = "Baisser volets";
-        badgeStyle = "background: #FEF3C7; border: 1px solid #F59E0B; color: #B45309; font-weight: 700;";
-        tooltip = "☀️ Bloquer le rayonnement direct avant le vitrage pour stopper la surchauffe.";
-        actionKey = 'shutter_close';
-    }
-    // Règle 4 : Surchauffe avec fraîcheur extérieure (Free cooling - nécessite fenêtres ouvrables)
-    else if (pmv > 0.4 && (envData?.t_ext ?? outdoorTemp) < ta - 1.5 && canOpenWin) {
-        badgeIcon = "💨";
-        badgeLabel = "Surventiler";
-        badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
-        tooltip = `❄️ L'air extérieur est plus frais (${(envData?.t_ext ?? outdoorTemp).toFixed(1)}°C). Décharger l'air chaud en créant un courant d'air.`;
-        actionKey = 'free_cooling';
-    }
-    // Règle 5 : Fraîcheur avec ensoleillement (Apport solaire gratuit)
-    else if (pmv < -0.4 && isSunny) {
-        badgeIcon = "☀️";
-        badgeLabel = "Apport solaire";
-        badgeStyle = "background: #FEF9C3; border: 1px solid #FACC15; color: #854D0E; font-weight: 700;";
-        tooltip = "🔥 Ouvrir les protections pour laisser le soleil chauffer gratuitement les masses intérieures.";
-        actionKey = 'sun_heat';
-    }
-    // Règle 6 : Fraîcheur nocturne en hiver (Bouclier isolant nocturne)
-    else if (pmv < -0.4 && isNight && hasShutters) {
-        badgeIcon = "🌙";
-        badgeLabel = "Volets fermés";
-        badgeStyle = "background: #EEF2FF; border: 1px solid #A5B4FC; color: #3730A3; font-weight: 700;";
-        tooltip = "🛡️ Fermer volets et rideaux dès la tombée du jour pour créer une lame d'air isolante protectrice.";
-        actionKey = 'shutter_close';
     }
 
     // Vérifier si l'action prioritaire a déjà été réalisée aujourd'hui dans le plan d'action
@@ -1316,36 +1519,19 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
             const lState = JSON.parse(rawLifecycle);
             const todayStr = new Date().toISOString().slice(0, 10);
             if (lState.lastDate === todayStr && lState.recos) {
-                const zoneKey = Object.keys(GLOBAL_HOUSE_CONFIG || {}).find(k => GLOBAL_HOUSE_CONFIG[k]?.name === nomPiece) 
-                             || nomPiece.toLowerCase().replace(/[^a-z0-9]/g, '_');
-                
-                const isDone = Object.values(lState.recos).some(item => {
-                    if (item.status !== 'completed') return false;
+                const matchRec = (item) => {
                     const iId = (item.id || '').toLowerCase();
-                    const matchesZone = iId.startsWith(zoneKey.toLowerCase() + '_') || iId.startsWith(nomPiece.toLowerCase() + '_');
+                    const matchesZone = (item.zoneId && item.zoneId.toLowerCase() === zoneKey.toLowerCase())
+                                     || (item.zoneName && item.zoneName.toLowerCase() === nomPiece.toLowerCase())
+                                     || iId.startsWith(zoneKey.toLowerCase() + '_')
+                                     || iId.startsWith(nomPiece.toLowerCase() + '_');
                     if (!matchesZone) return false;
-                    if (actionKey === 'open_win_humidity' && (iId.includes('open_win') || iId.includes('humidity'))) return true;
-                    if (actionKey === 'open_door_humidity' && (iId.includes('door') || iId.includes('open_door'))) return true;
-                    if (actionKey === 'vmc_boost' && iId.includes('vmc_boost')) return true;
-                    if (actionKey === 'shutter_close' && (iId.includes('shutter') || iId.includes('shield'))) return true;
-                    if (actionKey === 'free_cooling' && iId.includes('cooling')) return true;
-                    if (actionKey === 'sun_heat' && iId.includes('sun_heat')) return true;
-                    return false;
-                });
+                    if (item.actionKey) return item.actionKey === actionKey;
+                    return iId.includes(actionKey);
+                };
 
-                const hasPendingOccurrence = Object.values(lState.recos).some(item => {
-                    if (item.status !== 'active') return false;
-                    const iId = (item.id || '').toLowerCase();
-                    const matchesZone = iId.startsWith(zoneKey.toLowerCase() + '_') || iId.startsWith(nomPiece.toLowerCase() + '_');
-                    if (!matchesZone) return false;
-                    if (actionKey === 'open_win_humidity' && (iId.includes('open_win') || iId.includes('humidity'))) return true;
-                    if (actionKey === 'open_door_humidity' && (iId.includes('door') || iId.includes('open_door'))) return true;
-                    if (actionKey === 'vmc_boost' && iId.includes('vmc_boost')) return true;
-                    if (actionKey === 'shutter_close' && (iId.includes('shutter') || iId.includes('shield'))) return true;
-                    if (actionKey === 'free_cooling' && iId.includes('cooling')) return true;
-                    if (actionKey === 'sun_heat' && iId.includes('sun_heat')) return true;
-                    return false;
-                });
+                const isDone = Object.values(lState.recos).some(item => item.status === 'completed' && matchRec(item));
+                const hasPendingOccurrence = Object.values(lState.recos).some(item => item.status === 'active' && matchRec(item));
 
                 if (isDone && !hasPendingOccurrence) {
                     badgeIcon = "✅";
@@ -3639,23 +3825,51 @@ function updateLiveActionNotificationBanner(metrics) {
                 let colorBorder = "border-amber-500/50 bg-amber-950/35";
                 if (nudge.actionKey === 'open_win_humidity') {
                     equipName = "🪟 FENÊTRE";
-                    gainHint = "Air sain • +0.12 PMV";
+                    gainHint = "Air sain (HA) • +0.12 PMV";
                     colorBorder = "border-emerald-500/50 bg-emerald-950/35";
+                } else if (nudge.actionKey === 'open_win_humidify') {
+                    equipName = "💧 FENÊTRE";
+                    gainHint = "Ré-humidification • +0.10 PMV";
+                    colorBorder = "border-sky-500/50 bg-sky-950/35";
+                } else if (nudge.actionKey === 'free_heating' || nudge.actionKey === 'wall_preheat') {
+                    equipName = "🪟 FENÊTRES";
+                    gainHint = "Apport doux gratuit • +0.35 PMV";
+                    colorBorder = "border-orange-400/50 bg-orange-950/40";
+                } else if (nudge.actionKey === 'free_cooling' || nudge.actionKey === 'wall_precool') {
+                    equipName = "🪟 FENÊTRES";
+                    gainHint = "Rafraîchissement gratuit • +0.35 PMV";
+                    colorBorder = "border-sky-400/50 bg-sky-950/40";
                 } else if (nudge.actionKey === 'vmc_boost') {
                     equipName = "🌀 VMC";
                     gainHint = "Extraction vapeur • +0.10 PMV";
                     colorBorder = "border-teal-500/50 bg-teal-950/35";
+                } else if (nudge.actionKey === 'vmc_reduce') {
+                    equipName = "🌀 VMC";
+                    gainHint = "Sobriété débit • Économie";
+                    colorBorder = "border-teal-400/50 bg-teal-950/35";
+                } else if (nudge.actionKey === 'vmc_humidify') {
+                    equipName = "🌀 VMC";
+                    gainHint = "Ré-humidification • +0.08 PMV";
+                    colorBorder = "border-cyan-400/50 bg-cyan-950/35";
+                } else if (nudge.actionKey === 'vmc_night_cool') {
+                    equipName = "🌀 VMC NUIT";
+                    gainHint = "Free-cooling secours • +0.25 PMV";
+                    colorBorder = "border-sky-400/50 bg-sky-950/40";
                 } else if (nudge.actionKey === 'sun_heat') {
                     equipName = "☀️ VOLETS / RIDEAUX";
                     gainHint = "Chauffage solaire gratuit • +0.30 PMV";
                     colorBorder = "border-amber-400/60 bg-amber-950/40";
                 } else if (nudge.actionKey === 'shutter_close') {
-                    equipName = "🛡️ VOLETS / RIDEAUX";
-                    gainHint = "Bouclier thermique • +0.22 PMV";
+                    equipName = "🛡️ VOLETS / STORES";
+                    gainHint = "Protection solaire • +0.30 PMV";
+                    colorBorder = "border-amber-500/50 bg-amber-950/40";
+                } else if (nudge.actionKey === 'shutter_close_night') {
+                    equipName = "🌙 VOLETS / RIDEAUX";
+                    gainHint = "Bouclier nocturne • +0.22 PMV";
                     colorBorder = "border-indigo-400/50 bg-indigo-950/40";
-                } else if (nudge.actionKey === 'free_cooling') {
-                    equipName = "🪟 FENÊTRES";
-                    gainHint = "Rafraîchissement gratuit • +0.35 PMV";
+                } else if (nudge.actionKey === 'shutter_reopen_shade' || nudge.actionKey === 'shutter_open_night') {
+                    equipName = "🌤️ VOLETS";
+                    gainHint = "Libération chaleur / Lumière";
                     colorBorder = "border-sky-400/50 bg-sky-950/40";
                 }
                 actionGroups.set(nudge.actionKey, {
@@ -4282,6 +4496,10 @@ window.SolsticeEngine = {
     calculateDailyThermalBalance: typeof calculateDailyThermalBalance !== 'undefined' ? calculateDailyThermalBalance : null,
     evaluateSimulatedPMV: typeof evaluateSimulatedPMV !== 'undefined' ? evaluateSimulatedPMV : null,
     calculateAbsoluteHumidity: typeof calculateAbsoluteHumidity !== 'undefined' ? calculateAbsoluteHumidity : null,
+    calculateDewPoint: typeof calculateDewPoint !== 'undefined' ? calculateDewPoint : null,
+    calculateEquivalentIndoorRH: typeof calculateEquivalentIndoorRH !== 'undefined' ? calculateEquivalentIndoorRH : null,
+    getOpenableWindowsSummary: typeof getOpenableWindowsSummary !== 'undefined' ? getOpenableWindowsSummary : null,
+    getShutterCapabilities: typeof getShutterCapabilities !== 'undefined' ? getShutterCapabilities : null,
     calculateDifferentialVentilation: typeof calculateDifferentialVentilation !== 'undefined' ? calculateDifferentialVentilation : null,
     getRoomActionNudge: typeof getRoomActionNudge !== 'undefined' ? getRoomActionNudge : null,
     calculateHabitatAccordageScore: typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null,
@@ -4309,6 +4527,7 @@ window.SolsticeEngine = {
         const hRapide = (p2r2c && p2r2c.hRapide > 0) ? p2r2c.hRapide : (volume * 0.38);
         const hOpaque = (p2r2c && p2r2c.hOpaque > 0) ? p2r2c.hOpaque : (volume * 0.35);
         const cMassWh = (p2r2c && p2r2c.cMassWhPerK > 0) ? p2r2c.cMassWhPerK : (area * 45);
+        const shutterCaps = this.getShutterCapabilities ? this.getShutterCapabilities(zCfg) : { solarReductionFactor: 0.80 };
 
         const glassUMap = { single: 5.7, double_old: 2.8, double_standard: 1.5, double_recent: 1.2, triple: 0.7 };
         const shutterDeltaRMap = {
@@ -4316,7 +4535,7 @@ window.SolsticeEngine = {
             battant_bois: 0.20,
             roulant_metal: 0.15,
             persienne: 0.12,
-            store_banne: 0.08,
+            store_banne: 0.0,
             rideau_interieur: 0.09,
             store_interieur: 0.07
         };
@@ -4330,7 +4549,8 @@ window.SolsticeEngine = {
                 const wA = parseFloat(w.area) || 0;
                 if (wA <= 0) return;
                 const uW = glassUMap[w.glass] || 1.5;
-                const dR = shutterDeltaRMap[w.shutter] || (w.shutter && w.shutter !== 'aucun' ? 0.15 : 0.12);
+                const dR = shutterDeltaRMap[w.shutter] !== undefined ? shutterDeltaRMap[w.shutter] : ((w.shutter && w.shutter !== 'aucun') ? 0.15 : 0.12);
+                if (dR <= 0) return;
                 const uClosed = 1 / ((1 / uW) + dR);
                 const dU = Math.max(0.12, uW - uClosed);
                 deltaHShutters += (wA * dU);
@@ -4373,13 +4593,18 @@ window.SolsticeEngine = {
                 simTr += dTmrCold * rf;
                 simTa += dTaCold * rf;
             } else {
-                simTr -= dTmrSolar * rf;
-                simTa -= dTaSolar * rf;
+                const sRed = Math.max(0.30, shutterCaps.solarReductionFactor || 0.80);
+                simTr -= dTmrSolar * sRed * rf;
+                simTa -= dTaSolar * sRed * rf;
             }
         }
+        if (checkedActionKeys.includes('shutter_reopen_shade') || checkedActionKeys.includes('shutter_open_night')) {
+            simTr -= 0.25 * rf;
+            if (tExt < baseState.ta) simTa -= 0.15 * rf;
+        }
 
-        // 3. Surventilation / Free-cooling (dépend du débit réel des ouvrants de la pièce et de l'écart Ta - Text)
-        if (checkedActionKeys.includes('free_cooling')) {
+        // 3. Surventilation / Free-cooling / Décharge parois / Free-heating / Pré-charge parois
+        if (checkedActionKeys.includes('free_cooling') || checkedActionKeys.includes('wall_precool')) {
             const ventInfo = (zCfg && this.calculateDifferentialVentilation)
                 ? this.calculateDifferentialVentilation(zCfg, { ta: baseState.ta, rh: baseState.rh }, envData)
                 : { qWindowM3h: 220 };
@@ -4388,7 +4613,19 @@ window.SolsticeEngine = {
             const coolFrac = hFreeCool / (hFreeCool + hCi + hRapide);
             const dTaCool = Math.min(2.5, Math.max(0.20, Math.max(0.5, baseState.ta - tExt) * coolFrac * 1.35));
             simTa = Math.max(tExt, simTa - (dTaCool * rf));
-            simTr -= (dTaCool * 0.65 * rf);
+            const trRatio = checkedActionKeys.includes('wall_precool') ? 0.75 : 0.65;
+            simTr -= (dTaCool * trRatio * rf);
+        }
+        if (checkedActionKeys.includes('free_heating') || checkedActionKeys.includes('wall_preheat')) {
+            const ventInfo = (zCfg && this.calculateDifferentialVentilation)
+                ? this.calculateDifferentialVentilation(zCfg, { ta: baseState.ta, rh: baseState.rh }, envData)
+                : { qWindowM3h: 220 };
+            const qWin = ventInfo.qWindowM3h || 220;
+            const hFreeHeat = 0.34 * qWin;
+            const heatFrac = hFreeHeat / (hFreeHeat + hCi + hRapide);
+            const dTaHeat = Math.min(2.2, Math.max(0.25, Math.max(0.5, tExt - baseState.ta) * heatFrac * 1.35));
+            simTa = Math.min(tExt, simTa + (dTaHeat * rf));
+            simTr += (dTaHeat * 0.55 * rf);
         }
 
         // 4. Brasseur d'air (Été : vitesse d'air selon équipement | Hiver : gradient réel de stratification sous plafond haut)
@@ -4406,7 +4643,7 @@ window.SolsticeEngine = {
             simTr += (dTaStrat * 0.45) * rf;
         }
 
-        // 5. Purge humidité (aération flash ou VMC) : bilan de masse exact de vapeur d'eau (Magnus-Tetens) entre air int. et air ext.
+        // 5. Purge humidité / Ré-humidification / VMC pilotable : bilan exact HA (g/m³)
         if (checkedActionKeys.includes('vmc_boost') || checkedActionKeys.includes('open_win_humidity')) {
             const ahIn = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(baseState.ta, baseState.rh) : 10;
             const ahOut = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(tExt, rhExt) : 7;
@@ -4418,11 +4655,33 @@ window.SolsticeEngine = {
             simRh = rhAfter;
             if (isColdSituation) simTr += 0.12 * rf;
         }
-        if (checkedActionKeys.includes('vmc_reduce_cold')) {
-            const qVmcSavedW = (p2r2c && p2r2c.hVentilation > 0) ? (p2r2c.hVentilation * 0.45 * deltaTInOut) : (0.34 * volume * 0.35 * deltaTInOut);
-            const dTaVmc = Math.min(0.8, Math.max(0.12, qVmcSavedW / Math.max(35, (hCi * 0.3) + hRapide)));
-            simTa += dTaVmc * rf;
-            simRh = Math.min(52, simRh + (5 * rf));
+        if (checkedActionKeys.includes('open_win_humidify') || checkedActionKeys.includes('vmc_humidify')) {
+            const ahIn = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(baseState.ta, baseState.rh) : 5;
+            const ahOut = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(tExt, rhExt) : 8;
+            const exchangeEff = checkedActionKeys.includes('open_win_humidify') ? 0.55 : 0.35;
+            const ahAfter = (ahOut > ahIn) ? (ahIn + ((ahOut - ahIn) * exchangeEff * rf)) : ahIn;
+            const pSatTa = 6.112 * Math.exp((17.67 * baseState.ta) / (baseState.ta + 243.5));
+            const pvAfter = (ahAfter * (baseState.ta + 273.15)) / 216.7;
+            simRh = Math.min(55, Math.max(baseState.rh, Math.round((pvAfter / pSatTa) * 100)));
+            if (tExt > baseState.ta) simTa += Math.min(0.6, (tExt - baseState.ta) * 0.20) * rf;
+        }
+        if (checkedActionKeys.includes('vmc_reduce') || checkedActionKeys.includes('vmc_reduce_cold')) {
+            const deltaTAbs = Math.abs(baseState.ta - tExt);
+            const qVmcSavedW = (p2r2c && p2r2c.hVentilation > 0) ? (p2r2c.hVentilation * 0.45 * deltaTAbs) : (0.34 * volume * 0.35 * deltaTAbs);
+            const dTaVmc = Math.min(0.8, Math.max(0.10, qVmcSavedW / Math.max(35, (hCi * 0.3) + hRapide)));
+            if (tExt > baseState.ta) {
+                simTa = Math.max(baseState.ta - 0.8, simTa - (dTaVmc * rf));
+            } else {
+                simTa += dTaVmc * rf;
+            }
+            if (baseState.rh < 38) simRh = Math.min(52, simRh + (5 * rf));
+        }
+        if (checkedActionKeys.includes('vmc_night_cool')) {
+            const deltaQVmc = Math.max(35, ((p2r2c && p2r2c.hVentilation > 0) ? (p2r2c.hVentilation / 0.34) : (volume * 0.6)) * 0.8);
+            const qVmcCoolW = 0.34 * deltaQVmc * Math.max(1.0, baseState.ta - tExt);
+            const dTaVmcCool = Math.min(1.2, Math.max(0.15, qVmcCoolW / Math.max(40, (hCi * 0.35) + hRapide)));
+            simTa = Math.max(tExt, simTa - (dTaVmcCool * rf));
+            simTr -= (dTaVmcCool * 0.40 * rf);
         }
 
         // 6. Ajustement vestimentaire exact (résolution Fanger pour ramener le PMV vers 0.00 dans cette pièce)
@@ -4469,21 +4728,38 @@ window.SolsticeEngine = {
 
         const ta = roomData.ta || 20;
         const rh = roomData.rh || 50;
+        const tExt = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : outdoorTemp;
+        const rhExt = (envData && typeof envData.rh_ext === 'number') ? envData.rh_ext : outdoorHumidity;
+        const tStruct = updateStructureTemperature(zoneName, ta);
 
-        const tr = this.calculateMeanRadiantTemp(zone, ta);
+        const tr = this.calculateMeanRadiantTemp(zone, ta, tStruct);
         const vel = this.calculateAirVelocity(zone, zoneName);
         const { met, totalClo } = this.getBaseCloAndMet(zone);
 
         const roomPmv = this.calculatePMV(ta, tr, vel, rh, met, totalClo);
-        const needsHeat = roomPmv < -0.4;
-        const needsCooling = roomPmv > 0.4;
-        const isSunny = envData.sun_status.toLowerCase().includes('clear') || envData.sun_status.toLowerCase().includes('sun');
+        const needsHeat = roomPmv < -0.25;
+        const needsCooling = roomPmv > 0.30;
+        const isSunny = (envData?.sun_status || '').toLowerCase().includes('clear') || (envData?.sun_status || '').toLowerCase().includes('sun');
 
-        const hasWindows = !zone || !zone.windows || zone.windows.length === 0 || zone.windows.some(w => w.vent !== 'fixed' && w.vent !== 'fixe');
-        const hasShutters = !zone || !zone.windows || zone.windows.some(w => !w.shutter || w.shutter !== 'aucun');
+        const ahInt = calculateAbsoluteHumidity(ta, rh);
+        const ahExt = calculateAbsoluteHumidity(tExt, rhExt);
+        const deltaAh = ahInt - ahExt;
+        const hasWindows = hasOpenableWindows(zone);
+        const shutterCaps = getShutterCapabilities(zone);
+        const vmcSys = zone?.equipment?.vmcSystem || 'none';
+        const hasActionableVmc = (vmcSys === 'marche_forcee' || vmcSys === 'trappe');
 
-        if (rh > 65) {
-            if (zone?.equipment?.vmcSystem === 'marche_forcee' || zone?.equipment?.vmcSystem === 'continue_non_pilotable') {
+        if (rh > 68 && deltaAh >= 0.4) {
+            if (hasWindows) {
+                recs.push({
+                    id: `${zoneId}_open_win_humidity`,
+                    actionKey: 'open_win_humidity',
+                    zoneId, zoneName, timing: 'immediate', type: 'type-air',
+                    title: 'Aération flash ciblée',
+                    text: `Ouvrez la fenêtre pour évacuer l'humidité accumulée (HA ext. plus sèche).`,
+                    impactWeight: 12
+                });
+            } else if (hasActionableVmc) {
                 recs.push({
                     id: `${zoneId}_vmc_boost`,
                     actionKey: 'vmc_boost',
@@ -4492,36 +4768,26 @@ window.SolsticeEngine = {
                     text: `L'humidité atteint ${rh} %. Basculez la ventilation en vitesse rapide.`,
                     impactWeight: 15
                 });
-            } else if (hasWindows) {
-                recs.push({
-                    id: `${zoneId}_open_win_humidity`,
-                    actionKey: 'open_win_humidity',
-                    zoneId, zoneName, timing: 'immediate', type: 'type-air',
-                    title: 'Aération flash ciblée',
-                    text: `Ouvrez la fenêtre pendant 5 minutes pour évacuer l'humidité accumulée.`,
-                    impactWeight: 12
-                });
             }
         }
 
         if (needsCooling) {
-            if (envData.t_ext < ta && hasWindows) {
+            if (tExt <= ta - 1.0 && hasWindows) {
                 recs.push({
                     id: `${zoneId}_free_cooling`,
                     actionKey: 'free_cooling',
                     zoneId, zoneName, timing: 'immediate', type: 'type-cool',
                     title: 'Ventilation traversante (Free-cooling)',
-                    text: `Il fait plus frais dehors (${envData.t_ext} °C). Ouvrez pour décharger la chaleur.`,
+                    text: `Il fait plus frais dehors (${tExt.toFixed(1)} °C). Ouvrez pour décharger la chaleur.`,
                     impactWeight: 20
                 });
             }
-
-            if (isSunny && hasShutters) {
+            if (isSunny && shutterCaps.hasSolarProtection) {
                 recs.push({
                     id: `${zoneId}_shutter_close`,
                     actionKey: 'shutter_close',
                     zoneId, zoneName, timing: 'immediate', type: 'type-sun',
-                    title: 'Fermer les occultations extérieures',
+                    title: 'Fermer les protections solaires',
                     text: `Baissez les volets ou stores pour bloquer le rayonnement solaire direct.`,
                     impactWeight: 25
                 });
@@ -4529,7 +4795,17 @@ window.SolsticeEngine = {
         }
 
         if (needsHeat) {
-            if (isSunny && envData.t_ext < ta) {
+            if (tExt >= ta + 1.5 && hasWindows) {
+                recs.push({
+                    id: `${zoneId}_free_heating`,
+                    actionKey: 'free_heating',
+                    zoneId, zoneName, timing: 'immediate', type: 'type-sun',
+                    title: 'Ouvrir les fenêtres (Free-heating)',
+                    text: `Air extérieur plus doux (${tExt.toFixed(1)} °C) : ouvrez pour réchauffer gratuitement.`,
+                    impactWeight: 18
+                });
+            }
+            if (isSunny && shutterCaps.hasSolarProtection) {
                 recs.push({
                     id: `${zoneId}_sun_heat`,
                     actionKey: 'sun_heat',
