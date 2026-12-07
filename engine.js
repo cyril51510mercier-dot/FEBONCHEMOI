@@ -1119,18 +1119,14 @@ function getShutterCapabilities(zoneConfig) {
     let hasSolarOnlyExt = false;
     let hasInterior = false;
 
-    if (windows.length === 0) {
-        // Zone non détaillée : supposer fermetures isolantes standards par défaut, jamais store banne seul
-        hasIsolatingExt = true;
-    } else {
-        windows.forEach(w => {
-            if (!w || !w.shutter || w.shutter === 'aucun') return;
-            const s = String(w.shutter).toLowerCase().trim();
-            if (isolatingExtTypes.includes(s)) hasIsolatingExt = true;
-            else if (solarOnlyExtTypes.includes(s)) hasSolarOnlyExt = true;
-            else if (intTypes.includes(s)) hasInterior = true;
-        });
-    }
+    // Si windows est vide (ex. Cave, Garage, pièce aveugle), aucune fermeture ni volet n'est supposé
+    windows.forEach(w => {
+        if (!w || !w.shutter || w.shutter === 'aucun') return;
+        const s = String(w.shutter).toLowerCase().trim();
+        if (isolatingExtTypes.includes(s)) hasIsolatingExt = true;
+        else if (solarOnlyExtTypes.includes(s)) hasSolarOnlyExt = true;
+        else if (intTypes.includes(s)) hasInterior = true;
+    });
 
     const hasSolarProtection = hasIsolatingExt || hasSolarOnlyExt || hasInterior;
     const hasNightInsulation = hasIsolatingExt || hasInterior;
@@ -1371,9 +1367,29 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     const isColdPmv = pmv < -0.25;
     const isHotPmv = pmv > 0.30;
     const isNeutralPmv = !isColdPmv && !isHotPmv;
+    const isBuffer = isBufferZone(nomPiece, zoneConfig);
 
-    // PORTE D'ENTRÉE N°1 : PMV DE LA PIÈCE
-    if (isColdPmv) {
+    // Espace tampon non chauffé (Cave, Garage, Cellier) : aucune action confort PMV ni volet,
+    // uniquement alerte hygrométrique sévère si réellement équipé d'ouvrant ou VMC pilotable.
+    if (isBuffer) {
+        if (rh > 68 && vent.deltaAh >= 0.4) {
+            if (canOpenWin) {
+                badgeIcon = "🪟";
+                badgeLabel = `Aérer ${vent.optimalDurationMin} min`;
+                badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                tooltip = `💧 Zone tampon très humide (${rh}%, HA ext. plus sèche) : purge flash ${vent.optimalDurationMin} min.`;
+                actionKey = 'open_win_humidity';
+            } else if (hasVmcSys) {
+                badgeIcon = "🌀";
+                badgeLabel = "Boost VMC";
+                badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                tooltip = `💧 Zone tampon très humide (${rh}%) : activer VMC.`;
+                actionKey = 'vmc_boost';
+            }
+        }
+    }
+    // PORTE D'ENTRÉE N°1 : PMV DE LA PIÈCE (Pièces de vie / occupées)
+    else if (isColdPmv) {
         if (isSunny && shutterCaps.hasSolarProtection && assumedShutterClosed) {
             badgeIcon = "☀️";
             badgeLabel = "Ouvrir volets";
@@ -3887,21 +3903,6 @@ function updateLiveActionNotificationBanner(metrics) {
         }
     });
 
-    // Si fraîcheur globale sans soleil et aucune action d'équipement sur une pièce, signaler l'actionnable Tenue / Thermostat
-    if (metrics.avgPMV < -0.35 && actionGroups.size === 0) {
-        const worstName = metrics.worstComfortRoom ? metrics.worstComfortRoom.name : "Pièces de vie";
-        actionGroups.set('clothing_adjust_warm', {
-            actionKey: 'clothing_adjust_warm',
-            equipName: "🧥 TENUE / THERMOSTAT",
-            icon: "🧥",
-            label: "Ajuster tenue (+0.25 Clo) ou appoint",
-            tooltip: "Corriger l'inconfort frais immédiat sans fermer les volets en journée.",
-            gainHint: "+0.35 PMV • Économie chauffage",
-            colorBorder: "border-sky-400/50 bg-sky-950/40",
-            rooms: [worstName]
-        });
-    }
-
     const totalActionsCount = Array.from(actionGroups.values()).reduce((acc, g) => acc + g.rooms.length, 0);
 
     const navBadge = document.getElementById('nav-action-badge');
@@ -4544,7 +4545,7 @@ window.SolsticeEngine = {
         let sumWinAreaDeltaTsurf = 0;
         const deltaTInOut = Math.max(1.5, baseState.ta - tExt);
 
-        if (Array.isArray(zCfg?.windows) && zCfg.windows.length > 0) {
+        if (Array.isArray(zCfg?.windows)) {
             zCfg.windows.forEach(w => {
                 const wA = parseFloat(w.area) || 0;
                 if (wA <= 0) return;
@@ -4558,7 +4559,7 @@ window.SolsticeEngine = {
                 const dTsurf = (dU / 7.7) * deltaTInOut;
                 sumWinAreaDeltaTsurf += (wA * dTsurf);
             });
-        } else {
+        } else if (!zCfg) {
             const fallbackWinArea = area * 0.16;
             deltaHShutters = fallbackWinArea * 0.35;
             sumWinAreaDeltaTsurf = fallbackWinArea * ((0.35 / 7.7) * deltaTInOut);

@@ -145,13 +145,25 @@ document.addEventListener('DOMContentLoaded', function() {
                     state.recos = {};
                     localStorage.setItem('SOLSTICE_RECO_LIFECYCLE', JSON.stringify(state));
                 } else if (state.recos) {
-                    // Nettoyage des anciennes clés remplacées non complétées pour éviter tout doublon résiduel
+                    // Nettoyage des anciennes clés remplacées ou supprimées (Habillement/Chauffage/Clim) non complétées
+                    const deprecatedActionKeys = new Set([
+                        'vmc_reduce_cold',
+                        'clothing_adjust_warm',
+                        'clothing_adjust_cool',
+                        'heating_cut',
+                        'heating_boost_comfort',
+                        'floor_inertia',
+                        'bedroom_temp',
+                        'cooling_setpoint_eco',
+                        'fan_on',
+                        'fan_destrat'
+                    ]);
                     let cleaned = false;
                     Object.keys(state.recos).forEach(k => {
                         const it = state.recos[k];
                         if (!it || it.status === 'completed') return;
                         const idStr = String(it.id || k);
-                        if (it.actionKey === 'vmc_reduce_cold' || idStr.includes('heatwave_preventive_flush') || idStr.includes('winter_night_shutters')) {
+                        if (deprecatedActionKeys.has(it.actionKey) || idStr.includes('heatwave_preventive_flush') || idStr.includes('winter_night_shutters')) {
                             delete state.recos[k];
                             cleaned = true;
                         }
@@ -276,7 +288,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 : (manualHeating !== undefined && manualHeating !== null ? manualHeating : autoHeating));
 
         if (profileIndicator) {
-            profileIndicator.textContent = `⚖️ Arbitrage libre Court Terme (Confort immédiat) ↔ Long Terme (Inertie des parois & Économies 24-72h)`;
+            profileIndicator.textContent = `⚖️ Arbitrage Court Terme ↔ Long Terme intégré directement sur chaque action (Ouvrants, VMC, Fermetures)`;
         }
 
         const nowDate = new Date();
@@ -654,7 +666,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const solarOnlyExtTypes = ['store_banne'];
                 const intTypes = ['rideau_interieur', 'store_interieur'];
                 const wins = Array.isArray(zone?.windows) ? zone.windows : [];
-                let hasIsolatingExt = wins.length === 0;
+                let hasIsolatingExt = false;
                 let hasSolarOnlyExt = false;
                 let hasInterior = false;
                 wins.forEach(w => {
@@ -722,7 +734,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             let realWindowAreaM2 = 0;
             let deltaHShuttersWPerK = 0;
-            if (Array.isArray(zone?.windows) && zone.windows.length > 0) {
+            if (Array.isArray(zone?.windows)) {
                 zone.windows.forEach(w => {
                     const wA = parseFloat(w.area) || 0;
                     if (wA <= 0) return;
@@ -734,7 +746,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         deltaHShuttersWPerK += wA * Math.max(0.15, uW - uClosed);
                     }
                 });
-            } else {
+            } else if (!zone) {
                 realWindowAreaM2 = area * 0.16;
                 deltaHShuttersWPerK = realWindowAreaM2 * 0.35;
             }
@@ -1154,9 +1166,56 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // =========================================================================
+            // ESPACES TAMPONS NON CHAUFFÉS (Cave, Garage, Cellier) :
+            // Aucune action confort PMV ni volet ; uniquement alerte hygrométrique sévère si équipé.
+            // =========================================================================
+            if (isBuffer) {
+                if (rh > 68 && deltaAh >= 0.4) {
+                    if (canOpenWindows) {
+                        winImmediateEmitted = true;
+                        const nWin = Math.max(1, openableWinCount);
+                        const durPurge = Math.min(15, Math.max(3, ventDurationMin));
+                        pushRec({
+                            id: `${zoneId}_open_win_humidity`,
+                            level: 1,
+                            actionKey: 'open_win_humidity',
+                            zoneId,
+                            zoneName,
+                            timing: 'immediate',
+                            type: 'type-air',
+                            title: `Ouvrir ${winLabel(nWin)} ${durPurge} min — Purge humidité (${effectiveVerresTxt})`,
+                            text: `Zone tampon très humide (${rh} %, HA ext. plus sèche : ${ahExt.toFixed(1)} < ${ahInt.toFixed(1)} g/m³). Aération flash pour assainir sans refroidir les parois.`,
+                            impactWeight: 14,
+                            nbVerres: effectiveNbVerres,
+                            mEau: effectiveMEau,
+                            timerDurationMin: durPurge,
+                            ventDurationMin: durPurge
+                        });
+                    } else if (hasActionableVmc) {
+                        vmcEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_vmc_boost`,
+                            level: 1,
+                            actionKey: 'vmc_boost',
+                            zoneId,
+                            zoneName,
+                            timing: 'immediate',
+                            type: 'type-air',
+                            title: `${vmcActionLabel} (${vmcDurMin} min — Zone tampon ${rh} %)`,
+                            text: `Humidité élevée (${rh} %) dans cette zone sans ouvrant : extrayez l'humidité (${effectiveVerresTxt}) via la VMC.`,
+                            impactWeight: 14,
+                            nbVerres: effectiveNbVerres,
+                            mEau: effectiveMEau,
+                            timerDurationMin: vmcDurMin,
+                            ventDurationMin: vmcDurMin
+                        });
+                    }
+                }
+            }
+            // =========================================================================
             // BRANCHE 1 : PMV BAS (TROP FRAIS : PMV < -0.25)
             // =========================================================================
-            if (isColdPmv) {
+            else if (isColdPmv) {
                 // 1A. FERMETURES & SOLAIRE (Hors temps gris en journée)
                 if (hasSolarProtection) {
                     if (!isNight && isSunny && solarExp.isExposedNow && ta < 22.5 && assumedShutter.state === 'closed') {
@@ -1210,9 +1269,6 @@ document.addEventListener('DOMContentLoaded', function() {
                         winImmediateEmitted = true;
                         const nWin = (tExtNow < 5.0 || rh <= 68) ? 1 : Math.max(1, openableWinCount);
                         const shortDur = (tExtNow < 5.0) ? Math.min(10, Math.max(3, ventDurationMin)) : Math.min(15, Math.max(3, ventDurationMin));
-                        const cutHeatNote = (isHeatingSeasonActive && hasHeating && tExtNow < 12)
-                            ? ` Pensez à baisser ${regDeviceLabel} pendant ces ${shortDur} min.`
-                            : '';
                         pushRec({
                             id: `${zoneId}_open_win_humidity`,
                             level: 1,
@@ -1222,7 +1278,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             timing: 'immediate',
                             type: 'type-air',
                             title: `Ouvrir ${winLabel(nWin)} ${shortDur} min — Purge vapeur (${effectiveVerresTxt})`,
-                            text: `Humidité à ${rh} % (HA ext. plus sèche : ${ahExt.toFixed(1)} < ${ahInt.toFixed(1)} g/m³). Purge flash courte pour évacuer ${effectiveVerresTxt} sans refroidir vos parois (${tStruct.toFixed(1)} °C).${cutHeatNote}`,
+                            text: `Humidité à ${rh} % (HA ext. plus sèche : ${ahExt.toFixed(1)} < ${ahInt.toFixed(1)} g/m³). Purge flash courte pour évacuer ${effectiveVerresTxt} sans refroidir vos parois (${tStruct.toFixed(1)} °C).`,
                             impactWeight: 15,
                             nbVerres: effectiveNbVerres,
                             mEau: effectiveMEau,
@@ -1868,167 +1924,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
-            // --- ACTIONNABLE 3 : TENUE VESTIMENTAIRE (CLO) EN PIÈCE OCCUPÉE ---
-            if (!isBuffer) {
-                if (needsHeat && !isNight && (!isSunny || !solarExp.isExposedNow)) {
-                    pushRec({
-                        id: `${zoneId}_clothing_adjust_warm`,
-                        level: 1,
-                        actionKey: 'clothing_adjust_warm',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-heat',
-                        title: 'Ajouter une couche vestimentaire (+0.25 Clo)',
-                        text: `Ressenti frais (${ta.toFixed(1)} °C, parois à ${tStruct.toFixed(1)} °C) sans soleil direct : gardez les volets ouverts pour la lumière naturelle et enfilez un pull fin ou gilet (+0,38 PMV immédiat, 0 € de chauffage).`,
-                        impactWeight: 15
-                    });
-                } else if (needsCooling && roomPmv > 0.40 && totalClo > 0.55) {
-                    pushRec({
-                        id: `${zoneId}_clothing_adjust_cool`,
-                        level: 1,
-                        actionKey: 'clothing_adjust_cool',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-cool',
-                        title: 'Alléger la tenue vestimentaire (-0.20 Clo)',
-                        text: `Ambiance chaude (${ta.toFixed(1)} °C, PMV +${roomPmv.toFixed(2)}) : passez en tenue légère respirante pour regagner du confort immédiat sans dépenser d'énergie.`,
-                        impactWeight: 14
-                    });
-                }
-            }
-
-            // --- ACTIONNABLE 4 : CHAUFFAGE & RÉGULATION (THERMOSTAT, ROBINET THERMOSTATIQUE, PLANCHER) ---
-            if (hasHeating && !isBuffer) {
-                // Exclusivité mutuelle stricte : on ne propose jamais de monter et baisser le chauffage en même temps
-                if (isHeatingSeasonActive && (roomPmv > 0.30 || (reserve.chargeCalories >= 75 && roomPmv >= -0.15))) {
-                    const reasonTxt = (roomPmv > 0.30)
-                        ? `La pièce dépasse la neutralité thermique (${ta.toFixed(1)} °C, PMV +${roomPmv.toFixed(2)}).`
-                        : `Vos parois sont chargées en chaleur (${tStruct.toFixed(1)} °C, réserve ${reserve.chargeCalories} %).`;
-                    pushRec({
-                        id: `${zoneId}_heating_cut`,
-                        level: 1,
-                        actionKey: 'heating_cut',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-eco',
-                        title: `Baisser ${regDeviceLabel} de -1 °C (Sobriété & Inertie)`,
-                        text: `${reasonTxt} Réduisez ${regDeviceLabel} d'un cran (-1 °C) pour économiser immédiatement sur le chauffage tout en restant confortable.`,
-                        impactWeight: 16
-                    });
-                } else if (needsHeat && roomPmv < -0.65 && (!isSunny || !solarExp.isExposedNow) && heatingSys !== 'floor') {
-                    pushRec({
-                        id: `${zoneId}_heating_boost_comfort`,
-                        level: 1,
-                        actionKey: 'heating_boost_comfort',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-heat',
-                        title: `Monter ${regDeviceLabel} de +0,5 °C (Appoint confort)`,
-                        text: `Inconfort frais marqué (PMV ${roomPmv.toFixed(2)}) sans apport solaire : si l'ajout d'un vêtement ne suffit pas, relevez légèrement ${regDeviceLabel} pendant l'occupation.`,
-                        impactWeight: 12
-                    });
-                }
-
-                // Niveau 2 : Plancher chauffant à forte inertie
-                if (isHeatingSeasonActive && needsHeat && heatingSys === 'floor') {
-                    pushRec({
-                        id: `${zoneId}_floor_inertia`,
-                        level: 2,
-                        actionKey: 'floor_inertia',
-                        zoneId,
-                        zoneName,
-                        timing: 'anticipated',
-                        type: 'type-heat',
-                        title: `Anticiper la consigne du plancher chauffant (Inertie dalle)`,
-                        text: `Dalle à fort déphasage : pilotez ${regDeviceLabel} 3h à l'avance sans surchauffer en pointe.`,
-                        impactWeight: 15
-                    });
-                }
-
-                // Niveau 2 : Consigne nocturne en chambre
-                if (isHeatingSeasonActive && Array.isArray(zone?.usages) && zone.usages.includes('bedroom') && ta > 18.2) {
-                    pushRec({
-                        id: `${zoneId}_bedroom_temp_drop`,
-                        level: 2,
-                        actionKey: 'bedroom_temp',
-                        zoneId,
-                        zoneName,
-                        timing: 'anticipated',
-                        type: 'type-eco',
-                        title: `Abaisser ${regDeviceLabel} à 17,5 °C pour la nuit`,
-                        text: `Chambre à ${ta.toFixed(1)} °C : réglez ${regDeviceLabel} sur 17,5 °C 1h avant le coucher pour un sommeil optimal et 8h d'économies nocturnes.`,
-                        impactWeight: 14
-                    });
-                }
-            }
-
-            // --- ACTIONNABLE 5 : BRASSEUR D'AIR / VENTILATEUR (ÉTÉ & DESTRATIFICATION HIVER) ---
-            if (hasFan) {
-                const fanLabel = (fanSys === 'plafond') ? 'le ventilateur de plafond' : 'le ventilateur mobile';
-                if (needsCooling) {
-                    pushRec({
-                        id: `${zoneId}_fan_on`,
-                        level: 1,
-                        actionKey: 'fan_on',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-cool',
-                        title: `Activer ${fanLabel} (Gain ressenti -2 °C)`,
-                        text: `Le mouvement d'air (+0,25 m/s) rafraîchit immédiatement le ressenti cutané (-0,45 PMV) pour une consommation dérisoire (~25 W).`,
-                        impactWeight: 18
-                    });
-                } else if (isHeatingSeasonActive && needsHeat && fanSys === 'plafond' && height >= 2.7) {
-                    pushRec({
-                        id: `${zoneId}_fan_destrat`,
-                        level: 1,
-                        actionKey: 'fan_destrat',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-heat',
-                        title: `Activer le ventilateur de plafond en mode Hiver (Destratification)`,
-                        text: `Plafond haut (${height.toFixed(1)} m) : faites tourner le brasseur à vitesse lente (sens inverse) pour rabattre la poche d'air chaud du plafond vers la zone de vie (+0,45 °C gagnés).`,
-                        impactWeight: 15
-                    });
-                }
-            }
-
-            // --- ACTIONNABLE 6 : CLIMATISATION / REFROIDISSEMENT ACTIF ---
-            if (hasCooling && !isHeatingSeasonActive && (needsCooling || ta >= 24.0)) {
-                if (envDataGlobal.t_ext < (ta - 1.0) && canOpenWindows) {
-                    pushRec({
-                        id: `${zoneId}_cooling_setpoint_eco`,
-                        level: 1,
-                        actionKey: 'cooling_setpoint_eco',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-eco',
-                        title: `Couper la climatisation (Extérieur plus frais à ${envDataGlobal.t_ext.toFixed(1)} °C)`,
-                        text: `Il fait plus frais dehors que dedans (${ta.toFixed(1)} °C) : éteignez la climatisation et profitez du rafraîchissement naturel par les fenêtres.`,
-                        impactWeight: 18
-                    });
-                } else if (envDataGlobal.t_ext >= 25.0) {
-                    pushRec({
-                        id: `${zoneId}_cooling_setpoint_eco`,
-                        level: 1,
-                        actionKey: 'cooling_setpoint_eco',
-                        zoneId,
-                        zoneName,
-                        timing: 'immediate',
-                        type: 'type-eco',
-                        title: `Maintenir la consigne de climatisation à 26 °C`,
-                        text: `Évitez tout écart supérieur à 5-6 °C avec l'extérieur : régler la consigne sur 26 °C économise ~15 % d'électricité par degré.`,
-                        impactWeight: 15
-                    });
-                }
-            }
-
             return recs;
         }
 
@@ -2359,130 +2254,104 @@ document.addEventListener('DOMContentLoaded', function() {
         function renderArbitrageCard(allRecs) {
             const container = document.getElementById('arbitrage-card-container');
             if (!container) return;
+            // L'arbitrage Court Terme vs Long Terme est désormais intégré directement dans chaque carte d'action
+            container.innerHTML = '';
+            container.style.display = 'none';
+        }
 
-            const hMetrics = (engine.calculateGlobalHabitatMetrics ? engine.calculateGlobalHabitatMetrics() : null) || {
-                avgTemp: 19.0,
-                avgTStruct: 18.5,
-                avgPMV: -0.35,
-                avgTau: 22.0
-            };
+        function buildActionArbitrageHtml(actionKey, unitImpact, factor, itemOrGroup) {
+            const u = unitImpact || { deltaPmv100: 0.15, kwh100: 0.10, eur100: 0.02 };
+            const f = (typeof factor === 'number' && !isNaN(factor)) ? factor : 1.0;
+            const pmvGain = (u.deltaPmv100 * f).toFixed(2);
+            const kwhGain = (u.kwh100 * f).toFixed(2);
+            const eurGain = (u.eur100 * f).toFixed(2).replace('.', ',');
+            const durMin = itemOrGroup?.timerDurationMin || itemOrGroup?.ventDurationMin || 10;
 
-            const shortRecs = (allRecs || []).filter(r => r.level === 1 && (SHORT_TERM_KEYS.has(r.actionKey) || !LONG_TERM_KEYS.has(r.actionKey)));
-            const longRecs = (allRecs || []).filter(r => r.level >= 2 || LONG_TERM_KEYS.has(r.actionKey));
-
-            const sumStats = (arr, fallbackPmv, fallbackKwh) => {
-                if (!arr || arr.length === 0) {
-                    return { pmvGain: fallbackPmv, kwhGain: fallbackKwh, eurGain: fallbackKwh * 0.22, count: 0 };
+            const views = {
+                open_win_humidity: {
+                    short: `Purge flash (${durMin} min) : assainit l'air (+${pmvGain} PMV), baisse légère et brève de la température d'air pendant l'ouverture.`,
+                    long: `Préserve la masse sèche des parois (évite moisissures et condensation) et économise +${kwhGain} kWh (+${eurGain} €) de dérive latente.`
+                },
+                open_win_humidify: {
+                    short: `Ré-humidification douce (${durMin} min) : apaise l'air sec (+${pmvGain} PMV) sans courant d'air prolongé.`,
+                    long: `Stabilise l'hygrométrie du bâti et limite la sensation de froid sec sur 24h (${kwhGain >= 0 ? `+${kwhGain} kWh` : `${kwhGain} kWh`}).`
+                },
+                free_cooling: {
+                    short: `Rafraîchissement immédiat (+${pmvGain} PMV) dès l'ouverture (${durMin} min) grâce au tirage d'air frais.`,
+                    long: `Décharge la chaleur stockée dans les parois (Tm) pour les 24–48h à venir : +${kwhGain} kWh (+${eurGain} €) de climatisation évités.`
+                },
+                free_heating: {
+                    short: `Apport d'air doux immédiat (+${pmvGain} PMV) pendant ${durMin} min sans allumer le chauffage.`,
+                    long: `Pré-charge gratuitement l'inertie des parois pour la soirée : +${kwhGain} kWh (+${eurGain} €) de chauffage économisés.`
+                },
+                wall_precool: {
+                    short: `Ventilation nocturne/matinale (${durMin} min) : fraîcheur ressentie (+${pmvGain} PMV) nécessitant d'ouvrir/refermer au créneau prévu.`,
+                    long: `Régénère le stock de fraîcheur des parois avant la chaleur 24–48h : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                },
+                wall_preheat: {
+                    short: `Aération douce ciblée (${durMin} min) : léger réchauffement immédiat (+${pmvGain} PMV).`,
+                    long: `Charge les parois en calories gratuites avant le coup de froid 48h : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                },
+                vmc_boost: {
+                    short: `Extraction mécanique immédiate (${durMin} min, +${pmvGain} PMV) sans avoir à ouvrir les fenêtres.`,
+                    long: `Protège durablement les parois contre l'humidité (+${kwhGain} kWh, +${eurGain} €) en maîtrisant les pertes.`
+                },
+                vmc_reduce: {
+                    short: `Coupe le sur-débit courant d'air/chaleur ou d'air saturé dès maintenant (+${pmvGain} PMV).`,
+                    long: `Réduit les déperditions ou apports indésirables sur la durée d'occupation : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                },
+                vmc_humidify: {
+                    short: `Courte relance (${durMin} min) : atténue l'air sec sans ouvrir de menuiserie (+${pmvGain} PMV).`,
+                    long: `Évite une sécheresse excessive persistante dans les pièces aveugles sur 24h.`
+                },
+                vmc_night_cool: {
+                    short: `Brassage d'air frais nocturne (+${pmvGain} PMV) sans ouvrir de fenêtre (bruit/sécurité préservés).`,
+                    long: `Allège la charge thermique des parois durant la nuit : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                },
+                sun_heat: {
+                    short: `Lumière naturelle et chaleur solaire radiante quasi immédiates (+${pmvGain} PMV).`,
+                    long: `Recharge gratuitement la masse des parois avant la nuit froide : +${kwhGain} kWh (+${eurGain} €) de chauffage évités.`
+                },
+                shutter_close: {
+                    short: `Coupe l'éblouissement et la chaleur solaire directe (+${pmvGain} PMV), réduit temporairement la lumière du jour (~${durMin} min).`,
+                    long: `Empêche les parois de monter en température pour les 24–48h suivantes : +${kwhGain} kWh (+${eurGain} €) de surchauffe évitée.`
+                },
+                shutter_reopen_shade: {
+                    short: `Retrouve la lumière naturelle et évite l'effet enfermé (+${pmvGain} PMV).`,
+                    long: `Libère les déperditions radiatives sortantes de la façade à l'ombre : +${kwhGain} kWh (+${eurGain} €).`
+                },
+                shutter_open_night: {
+                    short: `Dissipe l'effet étuve et prépare l'ouverture des fenêtres (+${pmvGain} PMV).`,
+                    long: `Accélère le refroidissement nocturne des vitrages et parois : +${kwhGain} kWh (+${eurGain} €).`
+                },
+                shutter_close_night: {
+                    short: `Supprime immédiatement l'effet paroi froide des vitres (+${pmvGain} PMV), occulte la vue extérieure.`,
+                    long: `Piège la chaleur des parois jusqu'au lever du soleil et amortit la chute à 07h : +${kwhGain} kWh (+${eurGain} €).`
+                },
+                thermal_curtain: {
+                    short: `Coupe le rayonnement froid des vitrages (+${pmvGain} PMV) dès la fermeture des rideaux.`,
+                    long: `Réduit les déperditions nocturnes et stabilise les parois : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                },
+                anticipate_sun: {
+                    short: `Demande d'anticiper la fermeture avant le pic solaire (compromis luminosité l'après-midi).`,
+                    long: `Évite le pic de chaleur sur les façades Sud/Ouest sur 24–48h : +${kwhGain} kWh (+${eurGain} €).`
                 }
-                let pmvSum = 0;
-                let kwhSum = 0;
-                let eurSum = 0;
-                arr.forEach(r => {
-                    const u = r.unitImpact || { deltaPmv100: 0.15, kwh100: 0.25, eur100: 0.06 };
-                    pmvSum += u.deltaPmv100;
-                    kwhSum += u.kwh100;
-                    eurSum += u.eur100;
-                });
-                return {
-                    pmvGain: Math.max(fallbackPmv, pmvSum / Math.max(1, arr.length)),
-                    kwhGain: Math.max(fallbackKwh, kwhSum),
-                    eurGain: Math.max(fallbackKwh * 0.20, eurSum),
-                    count: arr.length
-                };
             };
 
-            const shortStats = sumStats(shortRecs, 0.28, 0.35);
-            const longStats = sumStats(longRecs, 0.22, 1.45);
-            const lastChoice = localStorage.getItem('SOLSTICE_ARBITRAGE_LAST_CHOICE') || '';
+            const v = views[actionKey] || {
+                short: `Effet immédiat sur le confort de la pièce (+${pmvGain} PMV).`,
+                long: `Impact inertie & énergie sur 24–48h : +${kwhGain} kWh (+${eurGain} €).`
+            };
 
-            const isColdContext = isHeatingSeasonActive || hMetrics.avgPMV < -0.15 || envDataGlobal.t_ext < 16;
-
-            const summaryText = isColdContext
-                ? `Votre logement fonctionne à <strong>deux vitesses thermiques</strong> : l'air ambiant (<strong>${hMetrics.avgTemp.toFixed(1)} °C</strong>, réactif en 15 min) gouverne votre ressenti immédiat, tandis que vos parois (<strong>${hMetrics.avgTStruct.toFixed(1)} °C</strong>, inertie <strong>~${Math.round(hMetrics.avgTau || 20)}h</strong>) déterminent la température de demain matin à 07h et votre facture de chauffage. Choisissez librement votre priorité du moment ou combinez les deux :`
-                : `Votre logement combine l'air ambiant (<strong>${hMetrics.avgTemp.toFixed(1)} °C</strong>, réactif immédiatement) et la réserve de fraîcheur de vos parois (<strong>${hMetrics.avgTStruct.toFixed(1)} °C</strong>, inertie <strong>~${Math.round(hMetrics.avgTau || 20)}h</strong>). Vous pouvez privilégier le rafraîchissement ressenti immédiat ou la décharge thermique profonde des parois sur 24-48h :`;
-
-            const shortDesc = isColdContext
-                ? `Agir directement sur votre ressenti corporel présent (ajustement vestimentaire +0.25 Clo, appoint thermostatique local, aération flash) tout en conservant la lumière naturelle en journée.`
-                : `Agir immédiatement sur le ressenti cutané et l'air intérieur (brassage d'air, protection des vitrages actuellement au soleil, aération courte).`;
-
-            const shortPro = isColdContext
-                ? `<strong>✅ Avantages :</strong> Effet ressenti en quelques minutes (<strong>+${shortStats.pmvGain.toFixed(2)} PMV</strong>) • Conserve la vue extérieure et la lumière du jour • Zéro attente.`
-                : `<strong>✅ Avantages :</strong> Soulagement thermique immédiat (<strong>+${shortStats.pmvGain.toFixed(2)} PMV</strong>) dans les pièces occupées • Action simple et rapide.`;
-
-            const shortCon = isColdContext
-                ? `<strong>⚠️ Inconvénients :</strong> Ne recharge pas la masse thermique des parois (${hMetrics.avgTStruct.toFixed(1)} °C) pour la nuit • Économies plus limitées si recours à une relance de chauffage.`
-                : `<strong>⚠️ Inconvénients :</strong> Ne refroidit pas en profondeur la structure des parois • Risque de remontée rapide de la température dès l'arrêt du brassage.`;
-
-            const longDesc = isColdContext
-                ? `Utiliser vos parois comme batterie thermique : capter le soleil passif le jour, verrouiller les volets dès le coucher du soleil (${sunsetHour}h) et abaisser la consigne nocturne en s'appuyant sur l'inertie.`
-                : `Préserver et régénérer le bouclier de fraîcheur des parois : occultation préventive dès le matin et sur-ventilation nocturne profonde pour décharger la masse des murs.`;
-
-            const longPro = isColdContext
-                ? `<strong>✅ Avantages :</strong> Économie maximale (<strong>~${longStats.kwhGain.toFixed(2)} kWh/j soit ~${longStats.eurGain.toFixed(2).replace('.', ',')} €</strong>) • Protège la température des parois et amortit la chute au réveil demain 07h.`
-                : `<strong>✅ Avantages :</strong> Économie maximale (<strong>~${longStats.kwhGain.toFixed(2)} kWh/j soit ~${longStats.eurGain.toFixed(2).replace('.', ',')} €</strong>) • Garantie d'un logement frais sur 24 à 72h sans climatisation.`;
-
-            const longCon = isColdContext
-                ? `<strong>⚠️ Inconvénients :</strong> Effet progressif sur l'air ambiant (déphasage de plusieurs heures des parois) • Demande d'accepter une légère tolérance temporaire (±0.25 PMV) ou de fermer les volets dès ${sunsetHour}h.`
-                : `<strong>⚠️ Inconvénients :</strong> Baisse plus lente au thermomètre immédiat • Nécessite d'anticiper la fermeture des volets avant l'arrivée du soleil.`;
-
-            container.innerHTML = `
-                <div class="arbitrage-panel">
-                    <div class="arbitrage-header">
-                        <div>
-                            <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
-                                <span>⚖️</span>
-                                <span>Carte d'Arbitrage : Confort Immédiat (Court Terme) vs Inertie & Sobriété (Long Terme)</span>
-                            </h3>
-                        </div>
-                        <span style="font-size: 0.75rem; font-weight: 700; background: #eef2ff; color: #4338ca; padding: 3px 10px; border-radius: 999px; border: 1px solid #c7d2fe;">
-                            2 options complémentaires au choix
-                        </span>
+            return `
+                <div class="action-arbitrage-box" style="margin-top: 0.65rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px;">
+                    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 9px;">
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #b45309; text-transform: uppercase; margin-bottom: 2px;">⚡ Vision Court Terme (&lt; 1h)</div>
+                        <div style="font-size: 0.78rem; color: #78350f; line-height: 1.35;">${v.short}</div>
                     </div>
-
-                    <div class="arbitrage-summary">
-                        ${summaryText}
-                    </div>
-
-                    <div class="arbitrage-grid">
-                        <!-- OPTION 1 : COURT TERME -->
-                        <div class="arbitrage-option-card arbitrage-option-short ${lastChoice === 'short_term' ? 'active-choice' : ''}">
-                            <div>
-                                <div class="arbitrage-opt-title">
-                                    <span>⚡ Option 1 — Privilégier le Court Terme (< 1h)</span>
-                                    <span style="font-size: 0.72rem; background: #fef3c7; color: #b45309; padding: 2px 8px; border-radius: 999px; border: 1px solid #fde68a;">
-                                        +${shortStats.pmvGain.toFixed(2)} PMV immédiat
-                                    </span>
-                                </div>
-                                <div class="arbitrage-opt-desc">${shortDesc}</div>
-                                <div class="arbitrage-pros-cons">
-                                    <div class="arbitrage-pro">${shortPro}</div>
-                                    <div class="arbitrage-con">${shortCon}</div>
-                                </div>
-                            </div>
-                            <button type="button" class="arbitrage-btn arbitrage-btn-short" onclick="window.solsticeApplyArbitrageOption('short_term')">
-                                ⚡ Choisir & cocher les actions Court Terme ${shortStats.count > 0 ? `(${shortStats.count})` : ''}
-                            </button>
-                        </div>
-
-                        <!-- OPTION 2 : LONG TERME -->
-                        <div class="arbitrage-option-card arbitrage-option-long ${lastChoice === 'long_term' ? 'active-choice' : ''}">
-                            <div>
-                                <div class="arbitrage-opt-title">
-                                    <span>🛡️ Option 2 — Privilégier le Long Terme (24h–72h)</span>
-                                    <span style="font-size: 0.72rem; background: #d1fae5; color: #065f46; padding: 2px 8px; border-radius: 999px; border: 1px solid #a7f3d0;">
-                                        ~${longStats.kwhGain.toFixed(2)} kWh/j (~${longStats.eurGain.toFixed(2).replace('.', ',')} €)
-                                    </span>
-                                </div>
-                                <div class="arbitrage-opt-desc">${longDesc}</div>
-                                <div class="arbitrage-pros-cons">
-                                    <div class="arbitrage-pro">${longPro}</div>
-                                    <div class="arbitrage-con">${longCon}</div>
-                                </div>
-                            </div>
-                            <button type="button" class="arbitrage-btn arbitrage-btn-long" onclick="window.solsticeApplyArbitrageOption('long_term')">
-                                🛡️ Choisir & cocher les actions Long Terme ${longStats.count > 0 ? `(${longStats.count})` : ''}
-                            </button>
-                        </div>
+                    <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 6px 9px;">
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 2px;">🛡️ Vision Long Terme (24h–48h)</div>
+                        <div style="font-size: 0.78rem; color: #064e3b; line-height: 1.35;">${v.long}</div>
                     </div>
                 </div>
             `;
@@ -2577,6 +2446,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <div class="impact-pills-row">
                                 ${gainPills}
                             </div>
+                            ${buildActionArbitrageHtml(item.actionKey, uImp, tInfo.factor, item)}
                         </div>
                     `;
 
@@ -2716,6 +2586,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div class="impact-pills-row" style="margin-bottom: 0.65rem;">
                             ${groupGainPills}
                         </div>
+                        ${buildActionArbitrageHtml(group.actionKey, { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur }, 1.0, group.items[0])}
 
                         <div class="room-chips-container">
                             ${group.items.map(item => {
