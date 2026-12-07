@@ -75,3 +75,19 @@
   - Suppression complète des actions habillement, chauffage/régulation, brasseur d'air et climatisation (`reco.js` + fallback `clothing_adjust_warm` supprimé de `updateLiveActionNotificationBanner` dans `engine.js`), avec purge des anciennes clés en `localStorage`.
   - Correction des pièces sans fenêtre (`windows.length === 0 => 0 volet, 0 fenêtre`) dans `getShutterCapabilities`, `evaluateSimulatedPMV` et `reco.js`, et filtrage des espaces tampons `isBuffer` (`Cave`, `Garage`) dans `getRoomActionNudge` et `reco.js`.
   - Remplacement de la carte d'arbitrage globale par l'arbitrage **Vision Court Terme (< 1h)** vs **Vision Long Terme (24h–48h)** intégré directement dans chaque carte d'action (`buildActionArbitrageHtml`) et validation V8 sur 12 scénarios (`ALL_TESTS_PASSED`).
+- **2026-12-07 (Définition de la feuille de route & orientation UX)** :
+  - Cadrage des prochaines phases d'évolution : priorité à l'allègement visuel (`index.html`, `reco.html`), suivi d'historique et apprentissage par pièce (preuve avant/après, IA sur capteurs), santé du bâti (ISO 13788, simulateur de travaux), outils quotidiens et préparation multi-bâtiments/changement de capteurs.
+
+---
+
+## 7. Feuille de route produit validée & Orientations UX
+- **Principe UX impératif — Allègement visuel** : `index.html` (Synthèse) et `reco.html` (Plan d'Action) affichent actuellement trop d'informations simultanément. Tout développement futur doit privilégier une interface épurée à lecture progressive (vue essentielle immédiatement lisible + détails techniques/statistiques dans des blocs dépliables ou onglets/pages dédiés).
+- **Éléments explicitement exclus** :
+  - Aucune calibration ou contrainte basée sur les factures/dépenses énergétiques réelles des habitants.
+  - Aucun bouton manuel d'état des volets ni passerelle domotique d'actionnement.
+- **Fonctionnalités retenues (à planifier par phases)** :
+  - **Historique, Apprentissage & IA sur capteurs** : enregistrement périodique dans Supabase pour apprendre le comportement thermique réel de chaque pièce au fil des saisons ; preuve « Avant / Après » des actions pour optimiser leur durée selon l'efficacité mesurée ; bilans mensuel et annuel ; apprentissage IA sur données capteurs pour orienter l'aide à la décision et les remontées utilisateur pertinentes.
+  - **Santé du bâti & Diagnostic** : radar risque condensation et moisissures (ISO 13788) ; décomposition des pertes par pièce (classement « pièce passoire » vs « pièce forteresse ») ; simulateur de travaux « Et si... ? » sur le modèle 2R2C.
+  - **Outils du quotidien** : frise horaire 24h–48h, indice confort de sommeil (chambres), exploitation avancée du duo `Jardin` / `Rue` (soleil capté, alerte gel/givre), compte à rebours d'autonomie thermique, modes contextuels (Absence/Vacances, Canicule/Vague de froid).
+  - **Architecture, Capteurs & Confort d'usage** : scan automatique (avec évolution prévue vers de nouveaux capteurs sans Make.com) ; lien « Mot de passe oublié ? » sur `login.html` ; filtres rapides sur `pieces.html` ; préparation du mode multi-bâtiments (écoles, bureaux, etc.).
+- **Piste lointaine à garder compatible (sans engagement)** : capteurs magnétiques d'ouverture sur ouvrants et fermetures (garder le modèle prêt à consommer un état ouvert/fermé réel si installé ultérieurement).
