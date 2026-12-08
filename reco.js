@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             let gardenT = null, gardenRh = null, streetT = null, streetRh = null;
             for (const [nom, d] of Object.entries(scanData)) {
-                if (nom === '__ENV__' || nom === '__BUFFER_TOGGLE__') continue;
+                if (nom.startsWith('__')) continue;
                 const low = nom.toLowerCase();
                 if ((low.includes('jardin') || low.includes('gouttiere') || low.includes('gouttière')) && d && typeof d.ta === 'number' && !isNaN(d.ta)) {
                     gardenT = d.ta;
@@ -558,7 +558,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
             Object.keys(donneesHabitat).forEach(roomName => {
-                if (roomName === '__ENV__' || roomName === '__BUFFER_TOGGLE__') return;
+                if (roomName.startsWith('__')) return;
                 const zId = roomName.toLowerCase().replace(/[^a-z0-9]/g, '_');
                 if (!isExteriorZone(zId, houseConfig[zId]) && !zonesMap[zId] && !Object.values(zonesMap).includes(roomName)) {
                     zonesMap[zId] = roomName;
@@ -3238,7 +3238,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const scanData = (store.getScanData && store.getScanData()) || {};
 
                 Object.keys(scanData).forEach(nomPiece => {
-                    if (nomPiece === '__ENV__' || nomPiece === '__BUFFER_TOGGLE__') return;
+                    if (nomPiece.startsWith('__')) return;
                     const rData = scanData[nomPiece];
                     if (!rData || rData.ta === undefined || isNaN(rData.ta) || rData.rh === undefined || isNaN(rData.rh)) return;
 

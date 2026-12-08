@@ -74,16 +74,26 @@ function applySharedEnvironment(data) {
         if (cb && cb.checked !== includeBufferZones) cb.checked = includeBufferZones;
         localStorage.setItem('SOLSTICE_INCLUDE_BUFFER', includeBufferZones ? 'true' : 'false');
     }
+
+    if (data['__AI_STATE__'] && window.SolsticeInsights && typeof window.SolsticeInsights.importCloudAIState === 'function') {
+        window.SolsticeInsights.importCloudAIState(data['__AI_STATE__']);
+    }
 }
 
 // ============================================================
 // SOLSTICE STORE — GESTION DU STOCKAGE CENTRALISÉ & CLOUD
 // ============================================================
 async function getConnectedHouseId() {
-    if (!supabaseClient) return 'foyer_principal';
+    if (!supabaseClient) {
+        window.__SOLSTICE_HOUSE_ID__ = 'foyer_principal';
+        return 'foyer_principal';
+    }
     try {
         const { data: { session } } = await supabaseClient.auth.getSession();
-        if (!session) return 'foyer_principal';
+        if (!session) {
+            window.__SOLSTICE_HOUSE_ID__ = 'foyer_principal';
+            return 'foyer_principal';
+        }
 
         const { data } = await supabaseClient
             .from('house_members')
@@ -91,9 +101,12 @@ async function getConnectedHouseId() {
             .eq('user_id', session.user.id)
             .maybeSingle();
 
-        return data?.house_id || 'foyer_principal';
+        const resolvedId = data?.house_id || 'foyer_principal';
+        window.__SOLSTICE_HOUSE_ID__ = resolvedId;
+        return resolvedId;
     } catch (e) {
-        return 'foyer_principal';
+        window.__SOLSTICE_HOUSE_ID__ = window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal';
+        return window.__SOLSTICE_HOUSE_ID__;
     }
 }
 
@@ -135,6 +148,13 @@ window.SolsticeStore = {
                     rafraichirCapteursDepuisConfig();
                     recalculerToutLeDashboard();
                 }
+
+                if (window.SolsticeInsights && typeof window.SolsticeInsights.hydrateHistoryFromCloud === 'function') {
+                    const hydRes = await window.SolsticeInsights.hydrateHistoryFromCloud(supabaseClient, houseId, GLOBAL_HOUSE_CONFIG);
+                    if (hydRes && hydRes.addedCount > 0) {
+                        recalculerToutLeDashboard();
+                    }
+                }
             } catch (e) {
                 console.warn("[Solstice Store] Mode hors-ligne :", e);
             }
@@ -146,10 +166,14 @@ window.SolsticeStore = {
         if (!supabaseClient) return;
         try {
             const houseId = await getConnectedHouseId();
+            const scanPayload = { ...(this.getScanData() || {}) };
+            if (window.SolsticeInsights && typeof window.SolsticeInsights.exportCloudAIState === 'function') {
+                scanPayload['__AI_STATE__'] = window.SolsticeInsights.exportCloudAIState();
+            }
             const payload = {
                 house_id: houseId,
                 house_config: this.getZones(),
-                donnees_habitat: this.getScanData(),
+                donnees_habitat: scanPayload,
                 checked_recos: this.getCheckedRecos(),
                 updated_at: new Date().toISOString()
             };
@@ -305,7 +329,7 @@ function isOutdoorZone(nomPiece, zoneConfig) {
 // ------------------------------------------------------------
 function getOutdoorGardenSensor() {
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
-        if (nom === '__ENV__' || nom === '__BUFFER_TOGGLE__') continue;
+        if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
         if ((low.includes('jardin') || low.includes('gouttiere') || low.includes('gouttière')) && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
@@ -324,7 +348,7 @@ function getOutdoorGardenSensor() {
         }
     }
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
-        if (nom === '__ENV__' || nom === '__BUFFER_TOGGLE__') continue;
+        if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
         if ((low.includes('extér') || low.includes('exter')) && !low.includes('rue') && !low.includes('appui') && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
@@ -335,7 +359,7 @@ function getOutdoorGardenSensor() {
 
 function getOutdoorStreetSensor() {
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
-        if (nom === '__ENV__' || nom === '__BUFFER_TOGGLE__') continue;
+        if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
         if ((low.includes('rue') || low.includes('appui') || low.includes('fenetre rue') || low.includes('fenêtre rue')) && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
@@ -2538,7 +2562,7 @@ function calculateGlobalHabitatMetrics() {
     const sunnyRoomsNow = [];
 
     for (const [nomPiece, data] of Object.entries(DONNEES_HABITAT)) {
-        if (nomPiece === '__ENV__' || nomPiece === '__BUFFER_TOGGLE__') continue;
+        if (nomPiece.startsWith('__')) continue;
         if (!data || isNaN(data.ta) || isNaN(data.rh)) continue;
 
         const zoneConfig = getZoneConfigByName(nomPiece) || { name: nomPiece, area: 15, height: 2.5 };
@@ -4047,7 +4071,10 @@ function recalculerToutLeDashboard() {
             t_ext_street: effOut.streetSensor?.ta,
             delta_t_sun: effOut.deltaSun
         };
-        window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayload, GLOBAL_HOUSE_CONFIG, supabaseClient);
+        window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayload, GLOBAL_HOUSE_CONFIG, supabaseClient, {
+            force: false,
+            houseId: window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal'
+        });
         window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
         const metrics = calculateGlobalHabitatMetrics();
         window.SolsticeInsights.renderIndexInsights(metrics, envPayload, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
@@ -4502,6 +4529,27 @@ window.synchroniserTouteLaMaison = async function(event) {
             source: effOutdoorScan.source
         };
         DONNEES_HABITAT['__BUFFER_TOGGLE__'] = includeBufferZones;
+
+        if (window.SolsticeInsights) {
+            const envPayloadScan = {
+                t_ext: effOutdoorScan.tAir,
+                rh_ext: effOutdoorScan.rhAir,
+                sun_status: effOutdoorScan.hasDirectSun ? 'Clear' : sunshineStatus,
+                t_ext_garden: effOutdoorScan.gardenSensor?.ta,
+                rh_ext_garden: effOutdoorScan.gardenSensor?.rh,
+                t_ext_street: effOutdoorScan.streetSensor?.ta,
+                delta_t_sun: effOutdoorScan.deltaSun
+            };
+            const activeHouseId = window.__SOLSTICE_HOUSE_ID__ || (typeof getConnectedHouseId === 'function' ? await getConnectedHouseId() : 'foyer_principal');
+            window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayloadScan, GLOBAL_HOUSE_CONFIG, supabaseClient, {
+                force: true,
+                houseId: activeHouseId
+            });
+            window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
+            const metricsScan = calculateGlobalHabitatMetrics();
+            window.SolsticeInsights.renderIndexInsights(metricsScan, envPayloadScan, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
+            window.SolsticeInsights.renderPiecesInsights(GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayloadScan);
+        }
 
         if (window.SolsticeStore && window.SolsticeStore.saveScanData) {
             window.SolsticeStore.saveScanData(DONNEES_HABITAT);

@@ -27,7 +27,7 @@
 - **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — modes contextuels & profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil, simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
 - **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
 - **`setup.html`** : Console de configuration BEM par pièce et globale — profil bâtiment (`Nom`, `Type`, jours et heures d'occupation), intervalle d'auto-scan, URL passerelle capteurs directe sans Make.com, bloc SQL `solstice_history` & réinitialisation de l'apprentissage IA.
-- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.20`).
+- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.21`).
 
 ---
 
@@ -83,6 +83,10 @@
   - **Phase 2 (Santé du bâti & Outils du quotidien)** : création de `insights.js` intégrant le radar condensation/moisissures (ISO 13788), l'indice `passoire`/`forteresse`, le confort de sommeil en chambres, le simulateur de travaux « Et si... ? » sur 2R2C, la frise horaire 24h–48h, le duo `Jardin`/`Rue` (soleil capté en W/kWh et alerte gel/givre), le compte à rebours d'autonomie thermique et les 4 modes contextuels (`normal`, `absence`, `canicule`, `grand_froid`).
   - **Phase 3 (Historique, IA hybride & Preuves Avant/Après)** : enregistrement périodique local + table SQL `solstice_history` (Supabase), estimation nocturne du $\tau$ réel et calibration dynamique dans `engine.js` lorsque la confiance atteint $\ge 25\,\%$, mesure Avant/Après réelle des actions avec ajustement automatique de la durée des minuteurs par pièce/action, et bilans 30 jours / annuel.
   - **Phase 4 (Multi-bâtiments, Auto-Scan & Capteurs magnétiques)** : configuration du profil bâtiment (`logement`/`ecole`/`bureau`), horaires/jours d'occupation, auto-scan périodique et passerelle capteurs directe sans Make.com dans `setup.html`/`engine.js`/`reco.js`, plus prise en compte optionnelle de l'état réel via capteurs magnétiques (`actualShutterClosed` / `actualWindowOpen`). Mise à jour `sw.js` (`solstice-v7.20`) et validation V8 complète sur 18 scénarios + 13 contrôles syntaxiques (`ALL_TESTS_PASSED`).
+- **2026-12-08 (Persistance long terme bidirectionnelle Supabase & Super Scan)** :
+  - **Table `solstice_history` créée & SQL durci** : index `(house_id, recorded_at DESC)` et politique RLS avec casts `::text` (`hm.user_id::text = auth.uid()::text`) dans `getSupabaseHistorySql()`.
+  - **Synchro bidirectionnelle complète (`insights.js`, `engine.js`, `reco.js`)** : écriture forcée (`force: true`, délai min 60s) et `house_id` dynamique dès chaque **Super Scan** (`synchroniserTouteLaMaison`), relecture au démarrage (`hydrateHistoryFromCloud`) reconstruisant l'historique local + `SOLSTICE_DAILY_STATS` + calibration IA sur tout nouvel appareil, et synchronisation de l'état IA / preuves Avant/Après (`__AI_STATE__` via `exportCloudAIState`/`importCloudAIState`) dans `solstice_store`.
+  - **Tests & SW** : `sw.js` passé à `solstice-v7.21` et suite V8 validée sur 19 scénarios (`ALL_TESTS_PASSED`).
 
 ---
 
@@ -91,8 +95,9 @@
 - **Éléments explicitement exclus** :
   - Aucune calibration ou contrainte basée sur les factures/dépenses énergétiques réelles des habitants.
   - Aucun bouton manuel d'état des volets ni passerelle domotique d'actionnement.
-- **Fonctionnalités déployées (Phases 1 à 4)** :
-  - **Historique, Apprentissage & IA sur capteurs** : actif dans `insights.js` + `engine.js` + `reco.js`, avec schéma SQL `solstice_history` prêt à créer dans Supabase (`setup.html`) pour persistance cloud long terme.
+- **Fonctionnalités déployées (Phases 1 à 4 + Synchro Cloud)** :
+  - **Historique, Apprentissage & IA sur capteurs** : synchronisation bidirectionnelle complète (`solstice_history` + `__AI_STATE__` dans `solstice_store`), schéma SQL durci dans `setup.html`, recalibration 2R2C multi-appareils et bilans mensuel/annuel.
+  - **Évolution future différée** : Edge Function Supabase + cron serveur 24h/24 (pour collecte nocturne sans navigateur ouvert), envisagée ultérieurement lors de l'abandon de Make.com.
   - **Santé du bâti & Diagnostic** : radar ISO 13788, `passoire` vs `forteresse`, confort sommeil et simulateur de travaux 2R2C intégrés dans `pieces.html`.
   - **Outils du quotidien** : modes contextuels, autonomie passive, duo `Jardin`/`Rue` et frise 24h–48h intégrés dans `index.html`.
   - **Architecture & Multi-bâtiments** : auto-scan configurable, URL passerelle capteurs directe (pour transition hors Make.com) et profils `logement`/`ecole`/`bureau` dans `setup.html`.

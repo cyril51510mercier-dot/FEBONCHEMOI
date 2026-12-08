@@ -632,13 +632,13 @@
     // ========================================================================
     // 4. HISTORIQUE SUPABASE + APPRENTISSAGE IA HYBRIDE + AVANT/APRÈS + BILANS
     // ========================================================================
-    function recordHistorySnapshot(scanData, envData = {}, houseConfigOpt = null, supabaseClientOpt = null) {
+    function recordHistorySnapshot(scanData, envData = {}, houseConfigOpt = null, supabaseClientOpt = null, options = {}) {
         if (!scanData || typeof scanData !== 'object') return false;
         const now = Date.now();
         const history = safeJsonGet(STORAGE_HISTORY, []);
         const last = history.length > 0 ? history[history.length - 1] : null;
-        // Minimum 20 minutes entre deux points automatiques (sauf premier point)
-        if (last && (now - last.ts) < (20 * 60 * 1000)) {
+        const minIntervalMs = options && options.force ? 60000 : (20 * 60 * 1000);
+        if (last && (now - last.ts) < minIntervalMs) {
             return false;
         }
 
@@ -648,7 +648,7 @@
         let sumTa = 0, sumRh = 0, sumPmv = 0, cnt = 0;
 
         Object.entries(scanData).forEach(([nom, d]) => {
-            if (nom === '__ENV__' || nom === '__BUFFER_TOGGLE__' || !d || typeof d.ta !== 'number' || isNaN(d.ta)) return;
+            if (!nom || nom.startsWith('__') || !d || typeof d.ta !== 'number' || isNaN(d.ta)) return;
             const zCfg = Object.values(houseCfg).find(z => z && z.name === nom) || { area: 15, height: 2.5 };
             if (isOutdoorOrBuffer(nom, zCfg, true)) return;
             const rh = (typeof d.rh === 'number' && !isNaN(d.rh)) ? d.rh : 50;
@@ -715,17 +715,173 @@
         // Synchronisation non bloquante vers Supabase (si table solstice_history existante)
         if (supabaseClientOpt && typeof supabaseClientOpt.from === 'function') {
             try {
-                supabaseClientOpt.from('solstice_history').insert({
+                const resolvedHouseId = (options && options.houseId) || window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal';
+                const rowPayload = {
+                    house_id: String(resolvedHouseId),
                     recorded_at: new Date(now).toISOString(),
                     t_ext: point.tExt,
                     rh_ext: point.rhExt,
                     delta_sun: point.deltaSun,
                     rooms_payload: roomsSnap
-                }).then(() => {}).catch(() => {});
-            } catch (e) {}
+                };
+                supabaseClientOpt.from('solstice_history').insert(rowPayload).then((res) => {
+                    if (res && res.error) {
+                        console.warn('[Solstice History] Échec insert Supabase :', res.error.message || res.error);
+                    } else {
+                        console.info('[Solstice History] Relevé archivé dans Supabase :', rowPayload.house_id, rowPayload.recorded_at);
+                    }
+                }).catch((err) => {
+                    console.warn('[Solstice History] Exception insert Supabase :', err);
+                });
+            } catch (e) {
+                console.warn('[Solstice History] Erreur synchro cloud :', e);
+            }
         }
 
         return true;
+    }
+
+    async function hydrateHistoryFromCloud(supabaseClientOpt, houseIdOpt = null, houseConfigOpt = null) {
+        if (!supabaseClientOpt || typeof supabaseClientOpt.from !== 'function') {
+            return { loadedCount: 0, mergedCount: 0 };
+        }
+        try {
+            const resolvedHouseId = String(houseIdOpt || window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal');
+            const { data, error } = await supabaseClientOpt
+                .from('solstice_history')
+                .select('recorded_at, t_ext, rh_ext, delta_sun, rooms_payload')
+                .eq('house_id', resolvedHouseId)
+                .order('recorded_at', { ascending: false })
+                .limit(300);
+
+            if (error) {
+                console.warn('[Solstice History] Relecture cloud ignorée :', error.message || error);
+                return { loadedCount: 0, mergedCount: 0 };
+            }
+            if (!Array.isArray(data) || data.length === 0) {
+                return { loadedCount: 0, mergedCount: 0 };
+            }
+
+            const cloudPoints = [];
+            data.forEach(row => {
+                const ts = Date.parse(row.recorded_at);
+                if (isNaN(ts) || !row.rooms_payload || typeof row.rooms_payload !== 'object') return;
+                cloudPoints.push({
+                    ts,
+                    tExt: typeof row.t_ext === 'number' ? row.t_ext : 12,
+                    rhExt: typeof row.rh_ext === 'number' ? Math.round(row.rh_ext) : 65,
+                    deltaSun: typeof row.delta_sun === 'number' ? row.delta_sun : 0,
+                    rooms: row.rooms_payload
+                });
+            });
+
+            const localHistory = safeJsonGet(STORAGE_HISTORY, []);
+            const merged = [...localHistory];
+            let added = 0;
+            const FIVE_MIN_MS = 5 * 60 * 1000;
+
+            cloudPoints.forEach(cp => {
+                const exists = merged.some(lp => Math.abs((lp.ts || 0) - cp.ts) < FIVE_MIN_MS);
+                if (!exists) {
+                    merged.push(cp);
+                    added++;
+                }
+            });
+
+            merged.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+            if (merged.length > MAX_HISTORY_POINTS) {
+                merged.splice(0, merged.length - MAX_HISTORY_POINTS);
+            }
+            safeJsonSet(STORAGE_HISTORY, merged);
+
+            // Reconstruire / compléter SOLSTICE_DAILY_STATS à partir des points cloud sans écraser les jours déjà plus riches
+            const daily = safeJsonGet(STORAGE_DAILY, {});
+            const houseCfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
+            const cloudDailyAgg = {};
+
+            merged.forEach(pt => {
+                if (!pt.ts || !pt.rooms) return;
+                const dayKey = new Date(pt.ts).toISOString().slice(0, 10);
+                let sTa = 0, sRh = 0, sPmv = 0, cR = 0;
+                Object.entries(pt.rooms).forEach(([rName, rVal]) => {
+                    if (!rVal || typeof rVal.ta !== 'number') return;
+                    const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
+                    if (isOutdoorOrBuffer(rName, zCfg, false)) return;
+                    sTa += rVal.ta;
+                    sRh += (typeof rVal.rh === 'number' ? rVal.rh : 50);
+                    sPmv += (typeof rVal.pmv === 'number' ? rVal.pmv : 0);
+                    cR++;
+                });
+                if (cR === 0) return;
+                if (!cloudDailyAgg[dayKey]) {
+                    cloudDailyAgg[dayKey] = { samples: 0, neutralSamples: 0, sumTa: 0, sumRh: 0, sumPmv: 0, maxSolarKwh: 0 };
+                }
+                const agg = cloudDailyAgg[dayKey];
+                const avgPmv = sPmv / cR;
+                agg.samples++;
+                if (avgPmv >= -0.25 && avgPmv <= 0.30) agg.neutralSamples++;
+                agg.sumTa += (sTa / cR);
+                agg.sumRh += (sRh / cR);
+                agg.sumPmv += avgPmv;
+            });
+
+            Object.entries(cloudDailyAgg).forEach(([dayKey, agg]) => {
+                if (!daily[dayKey] || (daily[dayKey].samples || 0) < agg.samples) {
+                    const prevMaxSolar = daily[dayKey]?.maxSolarKwh || 0;
+                    daily[dayKey] = { ...agg, maxSolarKwh: Math.max(prevMaxSolar, agg.maxSolarKwh || 0) };
+                }
+            });
+
+            const dayKeys = Object.keys(daily).sort();
+            if (dayKeys.length > 365) {
+                dayKeys.slice(0, dayKeys.length - 365).forEach(k => delete daily[k]);
+            }
+            safeJsonSet(STORAGE_DAILY, daily);
+
+            learnRoomThermalParameters(houseCfg);
+            return { loadedCount: cloudPoints.length, mergedCount: merged.length, addedCount: added };
+        } catch (e) {
+            console.warn('[Solstice History] Erreur hydrateHistoryFromCloud :', e);
+            return { loadedCount: 0, mergedCount: 0 };
+        }
+    }
+
+    function exportCloudAIState() {
+        return {
+            model: safeJsonGet(STORAGE_AI_MODEL, null),
+            proofs: safeJsonGet(STORAGE_PROOFS, []),
+            exportedAt: Date.now()
+        };
+    }
+
+    function importCloudAIState(aiState) {
+        if (!aiState || typeof aiState !== 'object') return false;
+        let updated = false;
+
+        if (aiState.model && typeof aiState.model === 'object') {
+            const localModel = safeJsonGet(STORAGE_AI_MODEL, { rooms: {}, updatedAt: 0 });
+            if ((aiState.model.updatedAt || 0) >= (localModel.updatedAt || 0)) {
+                safeJsonSet(STORAGE_AI_MODEL, aiState.model);
+                updated = true;
+            }
+        }
+
+        if (Array.isArray(aiState.proofs) && aiState.proofs.length > 0) {
+            const localProofs = safeJsonGet(STORAGE_PROOFS, []);
+            const byId = new Map();
+            localProofs.forEach(p => { if (p && p.id) byId.set(p.id, p); });
+            aiState.proofs.forEach(cp => {
+                if (!cp || !cp.id) return;
+                const existing = byId.get(cp.id);
+                if (!existing || (cp.status === 'measured' && existing.status !== 'measured')) {
+                    byId.set(cp.id, cp);
+                }
+            });
+            const mergedProofs = Array.from(byId.values()).slice(-40);
+            safeJsonSet(STORAGE_PROOFS, mergedProofs);
+            updated = true;
+        }
+        return updated;
     }
 
     function learnRoomThermalParameters(houseConfigOpt = null) {
@@ -964,18 +1120,49 @@
     }
 
     function getSupabaseHistorySql() {
-        return `CREATE TABLE IF NOT EXISTS public.solstice_history (
+        return `-- 1. Table d'archivage horaire / périodique des capteurs
+CREATE TABLE IF NOT EXISTS public.solstice_history (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    house_id text DEFAULT 'foyer_principal',
+    house_id text NOT NULL DEFAULT 'foyer_principal',
     recorded_at timestamptz NOT NULL DEFAULT now(),
     t_ext double precision,
     rh_ext integer,
     delta_sun double precision,
     rooms_payload jsonb NOT NULL
 );
+
+-- 2. Index pour lecture rapide par bâtiment et par date
+CREATE INDEX IF NOT EXISTS idx_solstice_history_house_date
+    ON public.solstice_history (house_id, recorded_at DESC);
+
+-- 3. Sécurité (Row Level Security) avec conversion explicite ::text
 ALTER TABLE public.solstice_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "solstice_history_auth" ON public.solstice_history;
 CREATE POLICY "solstice_history_auth" ON public.solstice_history
-    FOR ALL USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');`;
+    FOR ALL
+    USING (
+        auth.role() = 'authenticated'
+        AND (
+            solstice_history.house_id = 'foyer_principal'
+            OR EXISTS (
+                SELECT 1 FROM public.house_members hm
+                WHERE hm.user_id::text = auth.uid()::text
+                  AND hm.house_id::text = solstice_history.house_id::text
+            )
+        )
+    )
+    WITH CHECK (
+        auth.role() = 'authenticated'
+        AND (
+            solstice_history.house_id = 'foyer_principal'
+            OR EXISTS (
+                SELECT 1 FROM public.house_members hm
+                WHERE hm.user_id::text = auth.uid()::text
+                  AND hm.house_id::text = solstice_history.house_id::text
+            )
+        )
+    );`;
     }
 
     // ========================================================================
@@ -1307,6 +1494,9 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         analyzeOutdoorDuo,
         calculateThermalAutonomy,
         recordHistorySnapshot,
+        hydrateHistoryFromCloud,
+        exportCloudAIState,
+        importCloudAIState,
         learnRoomThermalParameters,
         getLearnedRoomFactors,
         registerActionBaseline,
