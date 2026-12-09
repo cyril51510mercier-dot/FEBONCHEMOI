@@ -375,9 +375,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const tonightSlots = normalized.slice(0, 16).filter(s => s.hour >= sunsetHour || s.hour <= sunriseHour + 1);
             const tExtMinTonight = tonightSlots.length ? Math.min(...tonightSlots.map(s => s.temp)) : tExtMin24h;
 
-            const currentHouseMode = (window.SolsticeInsights && typeof window.SolsticeInsights.getHouseMode === 'function')
-                ? window.SolsticeInsights.getHouseMode()
-                : 'normal';
+            const currentHouseMode = (window.SolsticeInsights && typeof window.SolsticeInsights.getEffectiveHouseMode === 'function')
+                ? window.SolsticeInsights.getEffectiveHouseMode(normalized, envDataGlobal)
+                : ((window.SolsticeInsights && typeof window.SolsticeInsights.getHouseMode === 'function')
+                    ? window.SolsticeInsights.getHouseMode()
+                    : 'normal');
             const buildingProfile = (window.SolsticeInsights && typeof window.SolsticeInsights.getBuildingProfile === 'function')
                 ? window.SolsticeInsights.getBuildingProfile(houseConfig)
                 : { buildingType: 'logement', isOccupiedNow: () => true };
@@ -2143,12 +2145,19 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             const modeBadgeEl = document.getElementById('reco-mode-badge');
-            if (modeBadgeEl && window.SolsticeInsights && typeof window.SolsticeInsights.getHouseMode === 'function') {
-                const m = window.SolsticeInsights.getHouseMode();
+            if (modeBadgeEl && window.SolsticeInsights) {
+                const effMode = (typeof window.SolsticeInsights.getEffectiveHouseMode === 'function')
+                    ? window.SolsticeInsights.getEffectiveHouseMode(forecast48h.slots48, envDataGlobal)
+                    : (window.SolsticeInsights.getHouseMode ? window.SolsticeInsights.getHouseMode() : 'normal');
                 const bp = window.SolsticeInsights.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(houseConfig) : { buildingType: 'logement', isOccupiedNow: () => true };
-                const modeLabels = { normal: '🏠 Normal', absence: '🧳 Absence', canicule: '🔥 Canicule', grand_froid: '❄️ Grand froid' };
+                const modeLabels = {
+                    normal: '🏠 Normal',
+                    absence: '🧳 Absence',
+                    canicule: '🔥 Canicule (météo auto)',
+                    grand_froid: '❄️ Grand froid (météo auto)'
+                };
                 const bTypeBadge = (bp.buildingType && bp.buildingType !== 'logement') ? ` • ${bp.buildingType === 'ecole' ? '🏫 École' : '🏢 Bureau'}${bp.isOccupiedNow() ? ' (Ouvert)' : ' (Fermé)'}` : '';
-                modeBadgeEl.textContent = (modeLabels[m] || '🏠 Normal') + bTypeBadge;
+                modeBadgeEl.textContent = (modeLabels[effMode] || '🏠 Normal') + bTypeBadge;
             }
 
             renderActiveWindowTimers();

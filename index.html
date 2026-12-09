@@ -125,14 +125,13 @@
                     <span id="summary-weather-inline" style="display: none;"></span>
                 </div>
 
-                <!-- Pôle B : Mode habitat (menu compact) & Pièces tampons -->
+                <!-- Pôle B : Présence (Absence), Vigilance Météo Auto & Pièces tampons -->
                 <div class="flex flex-wrap items-center gap-2">
-                    <select id="house-mode-select" onchange="window.SolsticeInsights?.selectHouseMode(this.value)" title="Mode contextuel de l'habitat" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer outline-none">
-                        <option value="normal">🏠 Mode : Normal</option>
-                        <option value="absence">🧳 Mode : Absence / Vacances</option>
-                        <option value="canicule">🔥 Mode : Canicule</option>
-                        <option value="grand_froid">❄️ Mode : Grand froid</option>
-                    </select>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-amber-200 hover:text-white transition font-bold select-none bg-slate-950 border border-amber-500/45 rounded-xl px-2.5 py-1" title="Activer en cas d'absence prolongée : suspend les actions de confort et ne garde que les alertes critiques">
+                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)" class="accent-amber-400 rounded cursor-pointer">
+                        <span>🧳 Absence</span>
+                    </label>
+                    <span id="weather-regime-badge" style="display:none;" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold border"></span>
                     <span id="building-profile-badge" style="display:none;" class="px-2 py-1 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-indigo-200 text-[10px] font-bold"></span>
 
                     <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 hover:text-white transition font-medium select-none bg-slate-950/70 border border-slate-800 rounded-xl px-2.5 py-1">

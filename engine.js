@@ -591,7 +591,7 @@ function initialiserDashboard() {
                 <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #0F172A;" id="temp-${idCapteur}">-- °C</td>
                 <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #334155;" id="hum-${idCapteur}">-- %</td>
                 <td data-label="Humidité Abs." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #0284C7;" id="ah-${idCapteur}">-- g/m³</td>
-                <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span></td>
+                <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: #EEF2FF; border: 1px solid #C7D2FE;"></span></td>
                 <td data-label="Bilan Net (24h)" style="padding: 12px 10px; text-align: right; font-weight: 600;" id="energy-${idCapteur}">-- kWh/j</td>
                 <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #D97706;" id="tstruct-${idCapteur}">-- °C</td>
                 <td data-label="Séchage Linge" style="padding: 12px 10px; text-align: center; font-weight: 600;" id="drying-${idCapteur}">--</td>
@@ -2875,13 +2875,29 @@ function mettreAJourTuile(nomPiece) {
         const effOut = getEffectiveOutdoorAir();
         const cond = window.SolsticeInsights.calculateCondensationRisk(zoneConfig, data.ta, data.rh, effOut.tAir, tStruct);
         const prof = window.SolsticeInsights.calculateRoomThermalProfile(zoneConfig, data.ta, effOut.tAir);
-        const sleep = window.SolsticeInsights.calculateSleepComfort(zoneConfig, data.ta, data.rh, tr, effOut.tAir - 3);
+        const sleep = window.SolsticeInsights.calculateSleepComfort(zoneConfig, data.ta, data.rh, tr, effOut.tAir - 3, {
+            tStruct,
+            tExtNow: effOut.tAir,
+            rhExtNow: effOut.rhAir,
+            isSunnyNow: effOut.hasDirectSun
+        });
         const isBedroomRoom = Boolean(sleep) || nomPiece.toLowerCase().includes('chambre');
         rowEl.setAttribute('data-pmv', pmv.toFixed(2));
         rowEl.setAttribute('data-condensation-risk', cond.status);
         rowEl.setAttribute('data-thermal-class', prof.classification);
         rowEl.setAttribute('data-is-bedroom', isBedroomRoom ? '1' : '0');
         rowEl.setAttribute('data-sleep-score', sleep ? String(sleep.score) : '');
+        const sleepBadgeEl = document.getElementById('sleep-badge-' + idCapteur);
+        if (sleepBadgeEl) {
+            if (sleep) {
+                sleepBadgeEl.style.display = 'inline-block';
+                sleepBadgeEl.style.color = sleep.color;
+                sleepBadgeEl.textContent = `🌙 ${sleep.score}/100`;
+                sleepBadgeEl.title = `Confort de sommeil : ${sleep.verdict} (${sleep.score}/100) • 04h (2R2C) : ${sleep.proj04h} °C`;
+            } else {
+                sleepBadgeEl.style.display = 'none';
+            }
+        }
         if (tStructEl && cond.status !== 'sain') {
             tStructEl.innerHTML = `${tStruct.toFixed(1)} °C <span title="${cond.label} (HR surface ${cond.rhSurfacePct}%)" style="font-size:0.78rem;">💧</span>`;
         }
@@ -4874,17 +4890,18 @@ window.SolsticeEngine = {
         return { pmv: pmvSim, simTa, simTr, simVel, simRh, simClo };
     },
 
-    simulateRoomWakeup07h2R2C(zoneConfig, taNow, tStructNow, extTempNow, extRhNow, isSunnyNow, forecastArrOpt) {
+    simulateRoomTargetHour2R2C(zoneConfig, taNow, tStructNow, targetHour = 7, extTempNow, extRhNow, isSunnyNow, forecastArrOpt) {
         const now = new Date();
         const currentH = now.getHours();
-        const hoursTo07h = currentH < 7 ? (7 - currentH) : (24 - currentH + 7);
+        let hoursToTarget = currentH < targetHour ? (targetHour - currentH) : (24 - currentH + targetHour);
+        if (hoursToTarget <= 0) hoursToTarget = 24;
         const extT = (typeof extTempNow === 'number' && !isNaN(extTempNow)) ? extTempNow : getDailyOutdoorTemp();
         const extRh = (typeof extRhNow === 'number' && !isNaN(extRhNow)) ? extRhNow : (outdoorHumidity || 65);
         const sunNow = Boolean(isSunnyNow);
 
-        const forecastArr = (Array.isArray(forecastArrOpt) && forecastArrOpt.length >= hoursTo07h)
+        const forecastArr = (Array.isArray(forecastArrOpt) && forecastArrOpt.length >= hoursToTarget)
             ? forecastArrOpt
-            : ((Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length >= hoursTo07h)
+            : ((Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length >= hoursToTarget)
                 ? window.futureHourlyForecast
                 : generateSyntheticFutureForecast(extT, extRh, sunNow));
 
@@ -4908,7 +4925,7 @@ window.SolsticeEngine = {
         let simTAir = (typeof taNow === 'number' && !isNaN(taNow)) ? taNow : 20;
         let simTMass = (typeof tStructNow === 'number' && !isNaN(tStructNow)) ? tStructNow : simTAir;
 
-        for (let s = 0; s < hoursTo07h; s++) {
+        for (let s = 0; s < hoursToTarget; s++) {
             const slot = forecastArr[s];
             const tExtSlot = (slot && slot.temp !== undefined) ? slot.temp : (extT - 2.0);
             const slotHour = (slot && slot.hour !== undefined) ? slot.hour : ((currentH + s + 1) % 24);
@@ -4927,10 +4944,20 @@ window.SolsticeEngine = {
         }
 
         return {
-            proj07: parseFloat(simTAir.toFixed(1)),
-            projWall07: parseFloat(simTMass.toFixed(1)),
-            hoursTo07h,
+            projTemp: parseFloat(simTAir.toFixed(1)),
+            projWall: parseFloat(simTMass.toFixed(1)),
+            hoursToTarget,
             tau: Math.round(p2r2c?.tauHours || (this.calculateDynamicTau ? this.calculateDynamicTau(zoneConfig) : 18))
+        };
+    },
+
+    simulateRoomWakeup07h2R2C(zoneConfig, taNow, tStructNow, extTempNow, extRhNow, isSunnyNow, forecastArrOpt) {
+        const res = this.simulateRoomTargetHour2R2C(zoneConfig, taNow, tStructNow, 7, extTempNow, extRhNow, isSunnyNow, forecastArrOpt);
+        return {
+            proj07: res.projTemp,
+            projWall07: res.projWall,
+            hoursTo07h: res.hoursToTarget,
+            tau: res.tau
         };
     },
 

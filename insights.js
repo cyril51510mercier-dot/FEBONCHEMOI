@@ -79,6 +79,56 @@
         return clean;
     }
 
+    function detectAutoWeatherRegime(forecastListOpt = null, envDataOpt = null) {
+        const slots = (Array.isArray(forecastListOpt) && forecastListOpt.length > 0)
+            ? forecastListOpt
+            : (Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length > 0
+                ? window.futureHourlyForecast
+                : safeJsonGet('SOLSTICE_FUTURE_FORECAST', []));
+        const tNow = (envDataOpt && typeof envDataOpt.t_ext === 'number' && !isNaN(envDataOpt.t_ext)) ? envDataOpt.t_ext : null;
+        const slots48 = Array.isArray(slots) ? slots.slice(0, 48) : [];
+        const slots24 = Array.isArray(slots) ? slots.slice(0, 24) : [];
+
+        const temps48 = slots48.map(s => (typeof s?.temp === 'number' ? s.temp : (typeof s?.t === 'number' ? s.t : null))).filter(v => v !== null && !isNaN(v));
+        const temps24 = slots24.map(s => (typeof s?.temp === 'number' ? s.temp : (typeof s?.t === 'number' ? s.t : null))).filter(v => v !== null && !isNaN(v));
+        const nightTemps = slots24
+            .filter(s => typeof s?.hour === 'number' && (s.hour >= 22 || s.hour <= 6))
+            .map(s => (typeof s?.temp === 'number' ? s.temp : (typeof s?.t === 'number' ? s.t : null)))
+            .filter(v => v !== null && !isNaN(v));
+
+        const tExtMax48h = temps48.length ? Math.max(...temps48) : (tNow ?? 15);
+        const tExtMin48h = temps48.length ? Math.min(...temps48) : (tNow ?? 15);
+        const tExtMinNight = nightTemps.length ? Math.min(...nightTemps) : tExtMin48h;
+        const avg24h = temps24.length ? (temps24.reduce((a, b) => a + b, 0) / temps24.length) : (tNow ?? 15);
+
+        if (tExtMax48h >= 30.0 || (nightTemps.length > 0 && tExtMinNight >= 20.0) || (tNow !== null && tNow >= 30.0)) {
+            return {
+                regime: 'canicule',
+                label: '🔥 Vigilance Canicule',
+                reason: `Pic prévu ${Math.max(tExtMax48h, tNow ?? -99).toFixed(0)} °C (nuit min ${tExtMinNight.toFixed(0)} °C)`
+            };
+        }
+        if (tExtMin48h <= 0.0 || (temps24.length > 0 && avg24h <= 3.0) || (tNow !== null && tNow <= 0.0)) {
+            return {
+                regime: 'grand_froid',
+                label: '❄️ Vigilance Grand froid',
+                reason: `Min prévu ${Math.min(tExtMin48h, tNow ?? 99).toFixed(0)} °C (moy. 24h ${avg24h.toFixed(1)} °C)`
+            };
+        }
+        return {
+            regime: 'normal',
+            label: '🏠 Normal',
+            reason: 'Météo tempérée sur les prochaines 48h'
+        };
+    }
+
+    function getEffectiveHouseMode(forecastListOpt = null, envDataOpt = null) {
+        const raw = getHouseMode();
+        if (raw === 'absence') return 'absence';
+        if (raw === 'canicule' || raw === 'grand_froid') return raw;
+        return detectAutoWeatherRegime(forecastListOpt, envDataOpt).regime;
+    }
+
     function getBuildingProfile(houseConfigOpt = null) {
         const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
         const g = cfg.global || {};
@@ -245,15 +295,28 @@
         };
     }
 
-    function calculateSleepComfort(zoneConfig, ta = 19, rh = 50, tr = 19, tExtNight = 8) {
-        const isBedroom = Array.isArray(zoneConfig?.usages) && zoneConfig.usages.includes('bedroom');
+    function calculateSleepComfort(zoneConfig, ta = 19, rh = 50, tr = 19, tExtNight = 8, opts = {}) {
+        const isBedroom = (Array.isArray(zoneConfig?.usages) && zoneConfig.usages.includes('bedroom')) ||
+            (zoneConfig?.name || '').toLowerCase().includes('chambre');
         if (!isBedroom) return null;
 
         const eng = getEngine();
         const tau = (eng.calculateDynamicTau && zoneConfig) ? eng.calculateDynamicTau(zoneConfig) : 18;
         const tOp = (ta + tr) * 0.5;
-        // Température projetée à 04h (environ 6h de dérive nocturne passive)
-        const proj04h = parseFloat((tExtNight + (tOp - tExtNight) * Math.exp(-6 / Math.max(8, tau))).toFixed(1));
+
+        // Température projetée à 04h via le solveur dynamique 2R2C (ou repli exponentiel si moteur absent)
+        let proj04h;
+        let model = 'exp';
+        if (typeof eng.simulateRoomTargetHour2R2C === 'function') {
+            const tStructIn = (typeof opts.tStruct === 'number' && !isNaN(opts.tStruct)) ? opts.tStruct : tr;
+            const tExtNowIn = (typeof opts.tExtNow === 'number' && !isNaN(opts.tExtNow)) ? opts.tExtNow : (tExtNight + 3);
+            const rhExtIn = (typeof opts.rhExtNow === 'number' && !isNaN(opts.rhExtNow)) ? opts.rhExtNow : 65;
+            const sim04 = eng.simulateRoomTargetHour2R2C(zoneConfig, ta, tStructIn, 4, tExtNowIn, rhExtIn, Boolean(opts.isSunnyNow), opts.forecastSlots);
+            proj04h = sim04.projTemp;
+            model = '2R2C';
+        } else {
+            proj04h = parseFloat((tExtNight + (tOp - tExtNight) * Math.exp(-6 / Math.max(8, tau))).toFixed(1));
+        }
 
         let score = 100;
         // Cible sommeil optimale : 16.5°C - 19.0°C, HR 40% - 58%
@@ -280,6 +343,7 @@
         return {
             score,
             proj04h,
+            model,
             tOp: parseFloat(tOp.toFixed(1)),
             verdict,
             color
@@ -447,21 +511,29 @@
                 });
             }
 
-            // Projection 07h par pièce alignée sur le solveur horaire 2R2C
+            // Projection 07h par pièce alignée sur le solveur horaire 2R2C (+ confort sommeil Option A si chambre)
             const tStructRoom = (typeof rData.tStruct === 'number' && !isNaN(rData.tStruct))
                 ? rData.tStruct
                 : (eng.updateStructureTemperature ? eng.updateStructureTemperature(zName, rData.ta) : rData.ta);
+            const trRoom = eng.calculateMeanRadiantTemp ? eng.calculateMeanRadiantTemp(z, rData.ta, tStructRoom) : rData.ta;
             const isSunnyNow = (envData?.sun_status || '').toLowerCase().includes('clear') || (envData?.delta_t_sun || 0) >= 3.0;
+            const sleepObj = calculateSleepComfort(z, rData.ta, rData.rh ?? 50, trRoom, (envData.t_ext ?? 10) - 3, {
+                tStruct: tStructRoom,
+                tExtNow: envData.t_ext,
+                rhExtNow: envData.rh_ext,
+                isSunnyNow,
+                forecastSlots: slots
+            });
             if (eng.simulateRoomWakeup07h2R2C) {
                 const simW = eng.simulateRoomWakeup07h2R2C(z, rData.ta, tStructRoom, envData.t_ext, envData.rh_ext, isSunnyNow, slots);
-                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07: simW.proj07, projWall07: simW.projWall07, tau: simW.tau });
+                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07: simW.proj07, projWall07: simW.projWall07, tau: simW.tau, sleep: sleepObj || null });
             } else {
                 const tau = (eng.calculateDynamicTau) ? eng.calculateDynamicTau(z) : 18;
                 const curH = now.getHours();
                 const hTo07 = (curH < 7) ? (7 - curH) : ((24 - curH) + 7);
                 const tNight = (typeof envData.t_ext === 'number' ? envData.t_ext : 10) - 3;
                 const proj07 = parseFloat((tNight + (rData.ta - tNight) * Math.exp(-hTo07 / Math.max(8, tau))).toFixed(1));
-                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07, tau: Math.round(tau) });
+                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07, tau: Math.round(tau), sleep: sleepObj || null });
             }
         });
 
@@ -1181,7 +1253,28 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         const currentMode = getHouseMode();
         const bProfile = getBuildingProfile(houseConfig);
 
-        // 1. Sélecteur / boutons mode contextuel & badge bâtiment
+        // 1. Interrupteur Absence, badge vigilance météo auto & badge bâtiment
+        const absCb = document.getElementById('absence-mode-checkbox');
+        if (absCb) absCb.checked = (currentMode === 'absence');
+
+        const autoRegime = detectAutoWeatherRegime(null, envData);
+        const regimeBadge = document.getElementById('weather-regime-badge');
+        if (regimeBadge) {
+            if (autoRegime.regime === 'canicule') {
+                regimeBadge.style.display = 'inline-flex';
+                regimeBadge.textContent = autoRegime.label;
+                regimeBadge.title = `Activation automatique météo : ${autoRegime.reason}`;
+                regimeBadge.className = 'px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-rose-950/85 border border-rose-500/50 text-rose-200';
+            } else if (autoRegime.regime === 'grand_froid') {
+                regimeBadge.style.display = 'inline-flex';
+                regimeBadge.textContent = autoRegime.label;
+                regimeBadge.title = `Activation automatique météo : ${autoRegime.reason}`;
+                regimeBadge.className = 'px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-sky-950/85 border border-sky-400/50 text-sky-200';
+            } else {
+                regimeBadge.style.display = 'none';
+            }
+        }
+
         const modeSelect = document.getElementById('house-mode-select');
         if (modeSelect) modeSelect.value = currentMode;
 
@@ -1236,9 +1329,12 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             `).join('');
 
             const wakeHtml = tl.wakeupByRoom.slice(0, 8).map(w => `
-                <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-1.5 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px]">
                     <span class="text-slate-300 font-semibold truncate">${w.name}</span>
-                    <span class="text-purple-300 font-black">${w.proj07.toFixed(1)} °C <span class="text-[10px] text-slate-500">(τ=${w.tau}h)</span></span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${w.sleep ? `<span class="px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-500/40 text-[10px] font-extrabold" style="color:${w.sleep.color}" title="Confort sommeil : ${w.sleep.verdict} (${w.sleep.score}/100) • 04h (2R2C) : ${w.sleep.proj04h} °C">🌙 ${w.sleep.score}</span>` : ''}
+                        <span class="text-purple-300 font-black">${w.proj07.toFixed(1)} °C <span class="text-[10px] text-slate-500">(τ=${w.tau}h)</span></span>
+                    </div>
                 </div>
             `).join('');
 
@@ -1343,7 +1439,6 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         if (healthEl) {
             const condCards = [];
             const profileCards = [];
-            const sleepCards = [];
 
             Object.entries(houseConfig || {}).forEach(([zId, zone]) => {
                 if (zId === 'global' || !zone || typeof zone !== 'object') return;
@@ -1385,20 +1480,6 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                             </div>
                         </div>
                     `);
-
-                    const tr = eng.calculateMeanRadiantTemp ? eng.calculateMeanRadiantTemp(zone, rData.ta, tStruct) : rData.ta;
-                    const sleep = calculateSleepComfort(zone, rData.ta, rData.rh, tr, tExt - 3);
-                    if (sleep) {
-                        sleepCards.push(`
-                            <div class="rounded-xl border border-slate-200 bg-indigo-50/50 p-2.5 flex items-center justify-between gap-2">
-                                <div>
-                                    <strong class="text-xs text-slate-900">🛏️ ${zName}</strong>
-                                    <div class="text-[11px] text-slate-600">${sleep.verdict} • 04h prévue : <strong>${sleep.proj04h}°C</strong></div>
-                                </div>
-                                <span class="text-sm font-black" style="color:${sleep.color}">${sleep.score}/100</span>
-                            </div>
-                        `);
-                    }
                 }
             });
 
@@ -1412,7 +1493,6 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                         <h4 class="text-xs font-extrabold uppercase text-slate-500 m-0 mb-2">🏰 Décomposition des pertes : Pièce Passoire vs Forteresse</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${profileCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce habitable.</span>'}</div>
                     </div>
-                    ${sleepCards.length > 0 ? `<div><h4 class="text-xs font-extrabold uppercase text-slate-500 m-0 mb-2">🌙 Indice Confort de Sommeil (Chambres)</h4><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${sleepCards.join('')}</div></div>` : ''}
                 </div>
             `;
         }
@@ -1495,6 +1575,11 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
     window.SolsticeInsights = {
         getHouseMode,
         setHouseMode,
+        detectAutoWeatherRegime,
+        getEffectiveHouseMode,
+        toggleAbsenceMode(isAbsent) {
+            this.selectHouseMode(isAbsent ? 'absence' : 'normal');
+        },
         selectHouseMode(mode) {
             setHouseMode(mode);
             if (typeof window.recalculerToutLeDashboard === 'function') {

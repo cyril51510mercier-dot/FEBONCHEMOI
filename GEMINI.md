@@ -21,13 +21,13 @@
 ---
 
 ## 3. Cartographie des fichiers
-- **`index.html`** : Page de Synthèse globale épurée à lecture progressive — modes maison (`Normal`, `Absence`, `Canicule`, `Grand froid`), coupe architecturale CAD SVG HD, bandeau d'autonomie thermique & duo `Jardin`/`Rue`, bandeau de notification directe des actions, panneau diagnostic (`Tendance`, `Effort de chauffe 24h`, `Réveil demain 07h`), et tiroirs repliables `<details>` (Synthèse détaillée/repères pratiques, Frise 24h–48h, Apprentissage IA & Bilans).
-- **`pieces.html`** : Page dédiée au détail par pièce et capteurs (tableau/cartes avec filtres rapides, badges condensation/passoire/forteresse) et tiroirs repliables Santé du bâti (ISO 13788, Sommeil) & Simulateur de travaux 2R2C « Et si... ? ».
+- **`index.html`** : Page de Synthèse globale épurée à lecture progressive — interrupteur `🧳 Absence` et badges automatiques de vigilance météo (`Canicule` / `Grand froid`), coupe architecturale CAD SVG HD, bandeau d'autonomie thermique & duo `Jardin`/`Rue`, repères `Top confort`/`Point d'attention`, bandeau de notification directe des actions, panneau diagnostic (`Tendance`, `Effort de chauffe 24h`, `Réveil demain 07h`), et tiroirs repliables `<details>` (Synthèse détaillée/repères pratiques, Frise 24h–48h avec badge sommeil chambres, Apprentissage IA & Bilans).
+- **`pieces.html`** : Page dédiée au détail par pièce et capteurs (tableau/cartes avec filtres rapides, badges condensation et confort sommeil `🌙` sur les chambres) et tiroirs repliables Santé du bâti (ISO 13788, `Passoire`/`Forteresse`) & Simulateur de travaux 2R2C « Et si... ? ».
 - **`reco.html` & `reco.js`** : Page Plan d'Action & pilotage des équipements — Centre de Notification Direct, minuteurs d'ouverture/VMC/volets avec ajustement de durée IA, badge de mode/bâtiment, tiroir repliable par carte pour la Preuve physique 2R2C et l'Arbitrage Court Terme vs Long Terme, tiroir des actions effectuées avec preuves Avant/Après, HUD.
-- **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — modes contextuels & profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil, simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
-- **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
+- **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — bascule `Absence` + détection météo automatique 48h (`Canicule` / `Grand froid`), profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil (04h sur solveur 2R2C), simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
+- **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), solveur horaire 2R2C par pièce (`simulateRoomTargetHour2R2C` pour 04h/07h), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
 - **`setup.html`** : Console de configuration BEM par pièce et globale — profil bâtiment (`Nom`, `Type`, jours et heures d'occupation), intervalle d'auto-scan, URL passerelle capteurs directe sans Make.com, bloc SQL `solstice_history` & réinitialisation de l'apprentissage IA.
-- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.22`).
+- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.23`).
 
 ---
 
@@ -93,6 +93,10 @@
   - **Cohérence 2R2C Réveil 07h par pièce (`engine.js`, `insights.js`)** : ajout de `simulateRoomWakeup07h2R2C` reproduisant le solveur horaire 2R2C complet (parois, météo 24h et gains solaires/internes) dans `buildTimeline48h`.
   - **Tuiles IA & Filtres `pieces.html` (`insights.js`, `engine.js`)** : libellés clarifiés des 4 tuiles de bilans IA et correction complète de `applyPiecesFilter` (`comfort_warn`, `condensation`, `passoire`, `forteresse`, `bedrooms` avec détection sur nom ou usage).
   - **Tests & SW** : `sw.js` passé à `solstice-v7.22` et suite V8 validée sur 20 scénarios (`ALL_TESTS_PASSED`).
+- **2026-12-09 (Automatisation météo Canicule/Grand froid, Sommeil 04h sur 2R2C & Option A)** :
+  - **Régimes météo automatiques (`insights.js`, `index.html`, `reco.js`)** : suppression du sélecteur manuel de `Canicule` et `Grand froid` au profit d'un simple interrupteur `🧳 Absence` (`toggleAbsenceMode`) et d'une détection automatique sur les prévisions 48h (`detectAutoWeatherRegime` + `getEffectiveHouseMode`) affichant `#weather-regime-badge` uniquement lors des épisodes extrêmes.
+  - **Confort de sommeil (Option A + solveur 2R2C)** : généralisation de `simulateRoomTargetHour2R2C` dans `engine.js` pour projeter `04h00` en modèle 2R2C dans `calculateSleepComfort` ; suppression de l'indice sommeil du tiroir *Santé du bâti* (`pieces.html`) au profit de badges discrets `🌙 XX/100` sur les lignes des chambres (`pieces.html` / `engine.js`) et dans le bloc `Réveil demain 07h par pièce` (`index.html` / `insights.js`).
+  - **Tests & SW** : `sw.js` passé à `solstice-v7.23` et suite V8 validée sur 21 scénarios (`ALL_TESTS_PASSED`).
 
 ---
 
@@ -104,7 +108,7 @@
 - **Fonctionnalités déployées (Phases 1 à 4 + Synchro Cloud)** :
   - **Historique, Apprentissage & IA sur capteurs** : synchronisation bidirectionnelle complète (`solstice_history` + `__AI_STATE__` dans `solstice_store`), schéma SQL durci dans `setup.html`, recalibration 2R2C multi-appareils et bilans mensuel/annuel.
   - **Évolution future différée** : Edge Function Supabase + cron serveur 24h/24 (pour collecte nocturne sans navigateur ouvert), envisagée ultérieurement lors de l'abandon de Make.com.
-  - **Santé du bâti & Diagnostic** : radar ISO 13788, `passoire` vs `forteresse`, confort sommeil et simulateur de travaux 2R2C intégrés dans `pieces.html`.
-  - **Outils du quotidien** : modes contextuels, autonomie passive, duo `Jardin`/`Rue` et frise 24h–48h intégrés dans `index.html`.
+  - **Santé du bâti & Diagnostic** : radar ISO 13788, `passoire` vs `forteresse` et simulateur de travaux 2R2C intégrés dans `pieces.html` ; confort sommeil Option A intégré sur les chambres (`pieces.html` + `Réveil 07h par pièce`) avec projection 04h sur solveur 2R2C.
+  - **Outils du quotidien** : bascule `Absence` + détection météo auto `Canicule`/`Grand froid`, autonomie passive, duo `Jardin`/`Rue` et frise 24h–48h intégrés dans `index.html`.
   - **Architecture & Multi-bâtiments** : auto-scan configurable, URL passerelle capteurs directe (pour transition hors Make.com) et profils `logement`/`ecole`/`bureau` dans `setup.html`.
 - **Compatibilité capteurs magnétiques** : `engine.js` et `reco.js` consomment déjà `actualShutterClosed` et `actualWindowOpen` s'ils sont fournis par un capteur magnétique, sans obligation matérielle immédiate.
