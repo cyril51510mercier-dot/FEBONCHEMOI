@@ -27,7 +27,7 @@
 - **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — modes contextuels & profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil, simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
 - **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
 - **`setup.html`** : Console de configuration BEM par pièce et globale — profil bâtiment (`Nom`, `Type`, jours et heures d'occupation), intervalle d'auto-scan, URL passerelle capteurs directe sans Make.com, bloc SQL `solstice_history` & réinitialisation de l'apprentissage IA.
-- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.21`).
+- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.22`).
 
 ---
 
@@ -87,6 +87,12 @@
   - **Table `solstice_history` créée & SQL durci** : index `(house_id, recorded_at DESC)` et politique RLS avec casts `::text` (`hm.user_id::text = auth.uid()::text`) dans `getSupabaseHistorySql()`.
   - **Synchro bidirectionnelle complète (`insights.js`, `engine.js`, `reco.js`)** : écriture forcée (`force: true`, délai min 60s) et `house_id` dynamique dès chaque **Super Scan** (`synchroniserTouteLaMaison`), relecture au démarrage (`hydrateHistoryFromCloud`) reconstruisant l'historique local + `SOLSTICE_DAILY_STATS` + calibration IA sur tout nouvel appareil, et synchronisation de l'état IA / preuves Avant/Après (`__AI_STATE__` via `exportCloudAIState`/`importCloudAIState`) dans `solstice_store`.
   - **Tests & SW** : `sw.js` passé à `solstice-v7.21` et suite V8 validée sur 19 scénarios (`ALL_TESTS_PASSED`).
+- **2026-12-09 (Ergonomie Synthèse, Garde-fou Cuisine, Réveil 07h 2R2C, Tuiles IA & Filtres Pièces)** :
+  - **Synthèse (`index.html`)** : en-tête regroupé en capsule de navigation distincte du `⚡ Super Scan`, remplacement des 4 boutons de mode par un menu déroulant `#house-mode-select`, déplacement de `#box-room-extremes` (`Top confort` / `Point d'attention`) sous le dessin de la maison, et suppression des 4 indicateurs de score de séchage sur/sous la maison.
+  - **Garde-fou thermique (`reco.js`, `engine.js`)** : `isHotPmv` exige désormais `(ta >= 22.0 || tStruct >= 22.5)` en plus de `PMV > +0.30` pour éviter toute demande de surventilation/refroidissement dans une pièce fraîche active (ex. cuisine à `17,6 °C` et `PMV +0,32`).
+  - **Cohérence 2R2C Réveil 07h par pièce (`engine.js`, `insights.js`)** : ajout de `simulateRoomWakeup07h2R2C` reproduisant le solveur horaire 2R2C complet (parois, météo 24h et gains solaires/internes) dans `buildTimeline48h`.
+  - **Tuiles IA & Filtres `pieces.html` (`insights.js`, `engine.js`)** : libellés clarifiés des 4 tuiles de bilans IA et correction complète de `applyPiecesFilter` (`comfort_warn`, `condensation`, `passoire`, `forteresse`, `bedrooms` avec détection sur nom ou usage).
+  - **Tests & SW** : `sw.js` passé à `solstice-v7.22` et suite V8 validée sur 20 scénarios (`ALL_TESTS_PASSED`).
 
 ---
 

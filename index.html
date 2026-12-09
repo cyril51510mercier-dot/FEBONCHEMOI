@@ -68,39 +68,42 @@
                     </div>
                 </div>
 
-                <!-- Actions Principales & Badge Saison de Chauffe -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <span id="heating-season-badge" class="px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 bg-slate-900 border border-slate-700 text-slate-200 cursor-default">
-                        ⏳ Analyse saison...
+                <!-- Actions Principales & Navigation regroupées par thème -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <span id="heating-season-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 text-slate-200 cursor-default">
+                        ⏳ Analyse...
                     </span>
 
-                    <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-[#D96B43] hover:bg-[#C25832] text-white border-0 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-md whitespace-nowrap">
-                        ⚡ Super Scan
-                    </button>
+                    <!-- Capsule Navigation Pages -->
+                    <nav class="flex items-center gap-1 bg-slate-900/95 border border-slate-700/80 rounded-xl p-1 shadow-inner" aria-label="Navigation Solstice">
+                        <a href="pieces.html" class="px-2.5 py-1 rounded-lg text-xs font-bold text-sky-300 hover:bg-slate-800 hover:text-sky-200 transition flex items-center gap-1 no-underline whitespace-nowrap">
+                            🏡 Pièces
+                        </a>
+                        <button onclick="voirToutesLesRecommandations()" class="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-300 hover:bg-slate-800 hover:text-amber-200 transition border-0 bg-transparent flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                            <span>📋 Plan d'Action</span>
+                            <span id="nav-action-badge" class="hidden bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full">🔔 0</span>
+                        </button>
+                        <a href="setup.html" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1 no-underline whitespace-nowrap">
+                            ⚙️ Config
+                        </a>
+                    </nav>
 
-                    <a href="pieces.html" class="custom-pill-btn bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 no-underline whitespace-nowrap">
-                        🏡 Détail Pièces
-                    </a>
-
-                    <button onclick="voirToutesLesRecommandations()" class="custom-pill-btn bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                        <span>📋 Plan d'Action</span>
-                        <span id="nav-action-badge" class="hidden bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full">🔔 0</span>
-                    </button>
-
-                    <a href="setup.html" class="custom-pill-btn bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 px-3.5 py-1.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 no-underline whitespace-nowrap">
-                        ⚙️ Config BEM
-                    </a>
-
-                    <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800">
-                        --:--
-                    </span>
+                    <!-- Action Principale Capteurs + Heure -->
+                    <div class="flex items-center gap-1.5">
+                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-[#D96B43] hover:bg-[#C25832] text-white border-0 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-md whitespace-nowrap">
+                            ⚡ Super Scan
+                        </button>
+                        <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800">
+                            --:--
+                        </span>
+                    </div>
                 </div>
             </div>
 
-            <!-- 2. BANDEAU DE CONTEXTE (LOCALISATION, TOP/FLOP PIÈCES & PIÈCES TAMPONS) -->
-            <div class="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-2.5 sm:px-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <!-- 2. BANDEAU DE CONTEXTE ÉPURÉ (LOCALISATION & MODE HABITAT) -->
+            <div class="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-2 sm:px-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                 
-                <!-- Bloc A : Localisation -->
+                <!-- Pôle A : Localisation -->
                 <div class="flex flex-wrap items-center gap-2">
                     <div onclick="toggleCityInput()" class="font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer hover:text-white transition group" title="Cliquer pour changer de ville">
                         <span class="text-sm">📍</span>
@@ -114,32 +117,23 @@
                         <button onclick="toggleCityInput(false)" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer">✕</button>
                     </div>
 
-                    <button id="geoLocateButton" onclick="geolocaliserMeteo()" class="bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl px-2.5 py-1 text-[11px] font-semibold cursor-pointer">
-                        📍 Géolocaliser
+                    <button id="geoLocateButton" onclick="geolocaliserMeteo()" title="Détecter ma position météo" class="bg-sky-950/70 hover:bg-sky-900/80 text-sky-200 border border-sky-500/35 rounded-xl px-2.5 py-1 text-[11px] font-semibold cursor-pointer">
+                        🎯 GPS
                     </button>
 
                     <span id="weatherSummary" style="display: none;"></span>
                     <span id="summary-weather-inline" style="display: none;"></span>
                 </div>
 
-                <!-- Bloc B : Modes Maison, Repères Pièces (PMV) & Pièces Tampons -->
+                <!-- Pôle B : Mode habitat (menu compact) & Pièces tampons -->
                 <div class="flex flex-wrap items-center gap-2">
-                    <div id="house-mode-selector" class="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-0.5 text-[10px] sm:text-[11px]" title="Mode contextuel de l'habitat">
-                        <button type="button" data-house-mode="normal" onclick="window.SolsticeInsights?.selectHouseMode('normal')" class="px-2 py-0.5 rounded-lg font-bold bg-amber-500 text-slate-950 cursor-pointer transition">🏠 Normal</button>
-                        <button type="button" data-house-mode="absence" onclick="window.SolsticeInsights?.selectHouseMode('absence')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">🧳 Absence</button>
-                        <button type="button" data-house-mode="canicule" onclick="window.SolsticeInsights?.selectHouseMode('canicule')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">🔥 Canicule</button>
-                        <button type="button" data-house-mode="grand_froid" onclick="window.SolsticeInsights?.selectHouseMode('grand_froid')" class="px-2 py-0.5 rounded-lg font-semibold text-slate-300 hover:text-white cursor-pointer transition">❄️ Grand froid</button>
-                    </div>
+                    <select id="house-mode-select" onchange="window.SolsticeInsights?.selectHouseMode(this.value)" title="Mode contextuel de l'habitat" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer outline-none">
+                        <option value="normal">🏠 Mode : Normal</option>
+                        <option value="absence">🧳 Mode : Absence / Vacances</option>
+                        <option value="canicule">🔥 Mode : Canicule</option>
+                        <option value="grand_froid">❄️ Mode : Grand froid</option>
+                    </select>
                     <span id="building-profile-badge" style="display:none;" class="px-2 py-1 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-indigo-200 text-[10px] font-bold"></span>
-
-                    <div id="box-room-extremes" class="flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
-                        <span id="badge-best-room" class="px-2.5 py-1 rounded-xl bg-emerald-950/75 border border-emerald-500/35 text-emerald-200 font-bold">
-                            🏆 Top confort : --
-                        </span>
-                        <span id="badge-worst-room" class="px-2.5 py-1 rounded-xl bg-amber-950/75 border border-amber-500/35 text-amber-200 font-bold">
-                            ⚠️ Point d'attention : --
-                        </span>
-                    </div>
 
                     <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 hover:text-white transition font-medium select-none bg-slate-950/70 border border-slate-800 rounded-xl px-2.5 py-1">
                         <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="accent-[#D96B43] rounded cursor-pointer">
@@ -441,10 +435,6 @@
                                 💧 <span id="txt-ext-rh" class="text-slate-100 font-bold">-- %</span> | <span id="txt-ext-ah" class="text-sky-300 font-bold">-- g/m³</span>
                             </span>
                         </div>
-                        <div class="hidden sm:inline-flex items-center gap-1 bg-slate-950/75 border border-amber-500/30 px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] text-slate-200 w-fit">
-                            <span class="text-slate-300">🧺 Séchage :</span>
-                            <strong class="text-amber-300 font-black" id="txt-ext-drying">--/10</strong>
-                        </div>
                     </div>
 
                     <!-- 1.1 APPORTS SOLAIRES (SOUS L'ASTRE SOLAIRE) -->
@@ -496,10 +486,6 @@
                                 💧 <span id="txt-in-rh" class="text-slate-100 font-bold">-- %</span> | <span id="txt-in-ah" class="text-sky-300 font-bold">-- g/m³</span>
                             </span>
                         </div>
-                        <div class="hidden sm:inline-flex items-center gap-1 bg-slate-950/75 border border-amber-500/30 px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] text-slate-200 w-fit">
-                            <span class="text-slate-300">🧺 Séchage int. :</span>
-                            <strong class="text-amber-300 font-black" id="txt-in-drying">--/10</strong>
-                        </div>
                         <span id="txt-hud-ventilation" style="display: none;"></span>
                         <span id="box-hud-ventilation" style="display: none;"></span>
                     </div>
@@ -542,10 +528,6 @@
                             💧 <span id="txt-ext-rh-m" class="font-bold text-slate-100">--%</span> (<span id="txt-ext-ah-m" class="text-sky-300 font-bold">-- g/m³</span>)
                         </span>
                     </div>
-                    <div class="text-[9px] text-slate-400 mt-1 flex items-center justify-between border-t border-slate-800/80 pt-1">
-                        <span>🧺 Séchage ext. :</span>
-                        <strong class="text-amber-300 font-black" id="txt-ext-drying-m">--/10</strong>
-                    </div>
                 </div>
 
                 <!-- Carte 2 : Air Intérieur -->
@@ -563,10 +545,6 @@
                         <span class="text-[9px] text-slate-300">
                             💧 <span id="txt-in-rh-m" class="font-bold text-slate-100">--%</span> (<span id="txt-in-ah-m" class="text-sky-300 font-bold">-- g/m³</span>)
                         </span>
-                    </div>
-                    <div class="text-[9px] text-slate-400 mt-1 flex items-center justify-between border-t border-slate-800/80 pt-1">
-                        <span>🧺 Séchage int. :</span>
-                        <strong class="text-amber-300 font-black" id="txt-in-drying-m">--/10</strong>
                     </div>
                 </div>
 
@@ -587,6 +565,16 @@
                         <button onclick="resetClothing()" class="px-2 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 border border-white/20 rounded py-1 text-[10px] font-bold text-center" title="Réinitialiser saison">↺</button>
                     </div>
                 </div>
+            </div>
+
+            <!-- 3.1.5 REPÈRES TOP CONFORT / ATTENTION SOUS LA MAISON -->
+            <div id="box-room-extremes" class="flex flex-wrap items-center justify-center sm:justify-between gap-2 px-1 text-[11px] sm:text-xs">
+                <span id="badge-best-room" class="px-3 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-500/35 text-emerald-200 font-bold shadow-sm">
+                    🏆 Top confort : --
+                </span>
+                <span id="badge-worst-room" class="px-3 py-1.5 rounded-xl bg-amber-950/75 border border-amber-500/35 text-amber-200 font-bold shadow-sm">
+                    ⚠️ Point d'attention : --
+                </span>
             </div>
 
             <!-- ============================================================== -->

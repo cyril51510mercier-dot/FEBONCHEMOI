@@ -1407,7 +1407,7 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     let actionKey = 'comfort';
 
     const isColdPmv = pmv < -0.25;
-    const isHotPmv = pmv > 0.30;
+    const isHotPmv = (pmv > 0.30) && (ta >= 22.0 || tStruct >= 22.5);
     const isNeutralPmv = !isColdPmv && !isHotPmv;
     const isBuffer = isBufferZone(nomPiece, zoneConfig);
 
@@ -2876,10 +2876,11 @@ function mettreAJourTuile(nomPiece) {
         const cond = window.SolsticeInsights.calculateCondensationRisk(zoneConfig, data.ta, data.rh, effOut.tAir, tStruct);
         const prof = window.SolsticeInsights.calculateRoomThermalProfile(zoneConfig, data.ta, effOut.tAir);
         const sleep = window.SolsticeInsights.calculateSleepComfort(zoneConfig, data.ta, data.rh, tr, effOut.tAir - 3);
+        const isBedroomRoom = Boolean(sleep) || nomPiece.toLowerCase().includes('chambre');
         rowEl.setAttribute('data-pmv', pmv.toFixed(2));
         rowEl.setAttribute('data-condensation-risk', cond.status);
         rowEl.setAttribute('data-thermal-class', prof.classification);
-        rowEl.setAttribute('data-is-bedroom', sleep ? '1' : '0');
+        rowEl.setAttribute('data-is-bedroom', isBedroomRoom ? '1' : '0');
         rowEl.setAttribute('data-sleep-score', sleep ? String(sleep.score) : '');
         if (tStructEl && cond.status !== 'sain') {
             tStructEl.innerHTML = `${tStruct.toFixed(1)} °C <span title="${cond.label} (HR surface ${cond.rhSurfacePct}%)" style="font-size:0.78rem;">💧</span>`;
@@ -4091,18 +4092,19 @@ window.applyPiecesFilter = function(filterKey) {
         const isBed = row.getAttribute('data-is-bedroom') === '1';
 
         let show = true;
-        if (filterKey === 'pmv_alert') show = (pmv < -0.25 || pmv > 0.30);
+        if (filterKey === 'comfort_warn' || filterKey === 'pmv_alert') show = (pmv < -0.25 || pmv > 0.30);
         else if (filterKey === 'condensation') show = (cond !== 'sain');
         else if (filterKey === 'passoire') show = (tClass === 'passoire');
-        else if (filterKey === 'bedroom') show = isBed;
+        else if (filterKey === 'forteresse') show = (tClass === 'forteresse');
+        else if (filterKey === 'bedrooms' || filterKey === 'bedroom') show = isBed;
 
         row.style.display = show ? '' : 'none';
     });
     document.querySelectorAll('[data-pieces-filter]').forEach(btn => {
         const active = btn.getAttribute('data-pieces-filter') === filterKey;
-        btn.style.background = active ? '#0F172A' : '#F1F5F9';
+        btn.style.background = active ? '#1E293B' : '#F1F5F9';
         btn.style.color = active ? '#FFFFFF' : '#334155';
-        btn.style.borderColor = active ? '#0F172A' : '#CBD5E1';
+        btn.style.borderColor = active ? '#1E293B' : '#CBD5E1';
     });
 };
 
@@ -4870,6 +4872,66 @@ window.SolsticeEngine = {
 
         const pmvSim = this.calculatePMV(simTa, simTr, simVel, simRh, baseState.met, simClo);
         return { pmv: pmvSim, simTa, simTr, simVel, simRh, simClo };
+    },
+
+    simulateRoomWakeup07h2R2C(zoneConfig, taNow, tStructNow, extTempNow, extRhNow, isSunnyNow, forecastArrOpt) {
+        const now = new Date();
+        const currentH = now.getHours();
+        const hoursTo07h = currentH < 7 ? (7 - currentH) : (24 - currentH + 7);
+        const extT = (typeof extTempNow === 'number' && !isNaN(extTempNow)) ? extTempNow : getDailyOutdoorTemp();
+        const extRh = (typeof extRhNow === 'number' && !isNaN(extRhNow)) ? extRhNow : (outdoorHumidity || 65);
+        const sunNow = Boolean(isSunnyNow);
+
+        const forecastArr = (Array.isArray(forecastArrOpt) && forecastArrOpt.length >= hoursTo07h)
+            ? forecastArrOpt
+            : ((Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length >= hoursTo07h)
+                ? window.futureHourlyForecast
+                : generateSyntheticFutureForecast(extT, extRh, sunNow));
+
+        const p2r2c = this.calculateZone2R2CParams ? this.calculateZone2R2CParams(zoneConfig) : null;
+        const area = Math.max(4, parseFloat(zoneConfig?.area) || 15);
+        const height = Math.max(2.0, parseFloat(zoneConfig?.height) || 2.5);
+        const vol = area * height;
+
+        const hRapide = Math.max(2, p2r2c ? ((p2r2c.hWindows || 0) + (p2r2c.hVentilation || 0)) : (vol * 0.35));
+        const hOpaque = Math.max(2, p2r2c ? (p2r2c.hOpaque || 0) : (vol * 0.35));
+        const hCi = Math.max(15, p2r2c ? (p2r2c.hCi || (vol * 3.0)) : (vol * 3.0));
+        const cMassWh = Math.max(250, p2r2c ? (p2r2c.cMassWh || (vol * 45)) : (vol * 45));
+        const pIntNightW = (vol / 2.5) * 1.6;
+        const peakSolarW = this.calculateWindowSolarGainW
+            ? this.calculateWindowSolarGainW(zoneConfig, true, 1.0).totalW
+            : (vol * 3.5);
+
+        const sunriseH = window.solsticeEphemeris?.sunriseHour || 7;
+        const sunsetH = window.solsticeEphemeris?.sunsetHour || 19;
+
+        let simTAir = (typeof taNow === 'number' && !isNaN(taNow)) ? taNow : 20;
+        let simTMass = (typeof tStructNow === 'number' && !isNaN(tStructNow)) ? tStructNow : simTAir;
+
+        for (let s = 0; s < hoursTo07h; s++) {
+            const slot = forecastArr[s];
+            const tExtSlot = (slot && slot.temp !== undefined) ? slot.temp : (extT - 2.0);
+            const slotHour = (slot && slot.hour !== undefined) ? slot.hour : ((currentH + s + 1) % 24);
+
+            let solarStepW = 0;
+            if (slot && slot.isSunny && slotHour >= sunriseH && slotHour < sunsetH) {
+                const sunFactor = Math.max(0, Math.sin(((slotHour - 7) / 12) * Math.PI));
+                solarStepW = peakSolarW * sunFactor;
+            }
+
+            const tAirTarget = (hCi * simTMass + hRapide * tExtSlot + pIntNightW * 0.55 + solarStepW * 0.20) / Math.max(1, hCi + hRapide);
+            simTAir = simTAir + (tAirTarget - simTAir) * 0.78;
+
+            const qMassW = hOpaque * (tExtSlot - simTMass) + hCi * (simTAir - simTMass) + pIntNightW * 0.45 + solarStepW * 0.80;
+            simTMass = simTMass + (qMassW / cMassWh);
+        }
+
+        return {
+            proj07: parseFloat(simTAir.toFixed(1)),
+            projWall07: parseFloat(simTMass.toFixed(1)),
+            hoursTo07h,
+            tau: Math.round(p2r2c?.tauHours || (this.calculateDynamicTau ? this.calculateDynamicTau(zoneConfig) : 18))
+        };
     },
 
     generateRecommendations(zone, zoneId, roomData, envData) {

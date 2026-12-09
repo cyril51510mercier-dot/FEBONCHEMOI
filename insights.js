@@ -447,13 +447,22 @@
                 });
             }
 
-            // Projection 07h par pièce
-            const tau = (eng.calculateDynamicTau) ? eng.calculateDynamicTau(z) : 18;
-            const curH = now.getHours();
-            const hTo07 = (curH < 7) ? (7 - curH) : ((24 - curH) + 7);
-            const tNight = (typeof envData.t_ext === 'number' ? envData.t_ext : 10) - 3;
-            const proj07 = parseFloat((tNight + (rData.ta - tNight) * Math.exp(-hTo07 / Math.max(8, tau))).toFixed(1));
-            wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07, tau: Math.round(tau) });
+            // Projection 07h par pièce alignée sur le solveur horaire 2R2C
+            const tStructRoom = (typeof rData.tStruct === 'number' && !isNaN(rData.tStruct))
+                ? rData.tStruct
+                : (eng.updateStructureTemperature ? eng.updateStructureTemperature(zName, rData.ta) : rData.ta);
+            const isSunnyNow = (envData?.sun_status || '').toLowerCase().includes('clear') || (envData?.delta_t_sun || 0) >= 3.0;
+            if (eng.simulateRoomWakeup07h2R2C) {
+                const simW = eng.simulateRoomWakeup07h2R2C(z, rData.ta, tStructRoom, envData.t_ext, envData.rh_ext, isSunnyNow, slots);
+                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07: simW.proj07, projWall07: simW.projWall07, tau: simW.tau });
+            } else {
+                const tau = (eng.calculateDynamicTau) ? eng.calculateDynamicTau(z) : 18;
+                const curH = now.getHours();
+                const hTo07 = (curH < 7) ? (7 - curH) : ((24 - curH) + 7);
+                const tNight = (typeof envData.t_ext === 'number' ? envData.t_ext : 10) - 3;
+                const proj07 = parseFloat((tNight + (rData.ta - tNight) * Math.exp(-hTo07 / Math.max(8, tau))).toFixed(1));
+                wakeupByRoom.push({ name: zName, taNow: rData.ta, proj07, tau: Math.round(tau) });
+            }
         });
 
         if (countRooms > 0) {
@@ -1172,7 +1181,10 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         const currentMode = getHouseMode();
         const bProfile = getBuildingProfile(houseConfig);
 
-        // 1. Boutons mode contextuel & badge bâtiment
+        // 1. Sélecteur / boutons mode contextuel & badge bâtiment
+        const modeSelect = document.getElementById('house-mode-select');
+        if (modeSelect) modeSelect.value = currentMode;
+
         document.querySelectorAll('[data-house-mode]').forEach(btn => {
             const m = btn.getAttribute('data-house-mode');
             const isAct = (m === currentMode);
@@ -1276,28 +1288,35 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
 
             aiEl.innerHTML = `
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span class="text-xs font-bold text-slate-300">Points historiques enregistrés : <strong class="text-sky-300">${historyLen}</strong></span>
+                    <span class="text-xs font-bold text-slate-300">
+                        Relevés archivés : <strong class="text-sky-300">${historyLen}</strong>
+                        <span class="text-[11px] text-slate-500 font-normal">(${rep.daysCount || 0} jour${(rep.daysCount || 0) > 1 ? 's' : ''} sur ${period === 'annual' ? '12 mois' : '30 jours'})</span>
+                    </span>
                     <div class="flex gap-1.5">
                         <button type="button" onclick="localStorage.setItem('SOLSTICE_REPORT_PERIOD','monthly'); if(window.SolsticeInsights) window.SolsticeInsights.refreshIndex();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${period === 'monthly' ? 'bg-sky-500 text-slate-950 border-0' : 'bg-slate-800 text-slate-300 border border-slate-700'}">Bilan 30 jours</button>
                         <button type="button" onclick="localStorage.setItem('SOLSTICE_REPORT_PERIOD','annual'); if(window.SolsticeInsights) window.SolsticeInsights.refreshIndex();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${period === 'annual' ? 'bg-sky-500 text-slate-950 border-0' : 'bg-slate-800 text-slate-300 border border-slate-700'}">Bilan Annuel</button>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-                        <div class="text-[10px] text-slate-400">Confort neutre</div>
-                        <div class="text-sm font-black text-emerald-300">${rep.neutralComfortPct !== null ? rep.neutralComfortPct + ' %' : '--'}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3">
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Pourcentage de relevés durant lesquels l'habitat était dans la plage de confort PMV équilibrée (-0,25 à +0,30)">
+                        <div class="text-[11px] font-bold text-slate-200">🎯 Temps en zone de confort</div>
+                        <div class="text-sm font-black text-emerald-300 mt-0.5">${rep.neutralComfortPct !== null ? rep.neutralComfortPct + ' % des relevés' : '--'}</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">PMV équilibré (−0,25 à +0,30)</div>
                     </div>
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-                        <div class="text-[10px] text-slate-400">Moyenne Air / HR</div>
-                        <div class="text-sm font-black text-white">${rep.avgTa !== null ? `${rep.avgTa}°C / ${rep.avgRh}%` : '--'}</div>
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Moyenne des mesures de température d'air et d'humidité relative sur la période sélectionnée">
+                        <div class="text-[11px] font-bold text-slate-200">🌡️ Climat intérieur moyen</div>
+                        <div class="text-sm font-black text-white mt-0.5">${rep.avgTa !== null ? `${rep.avgTa} °C · ${rep.avgRh} % HR` : '--'}</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">Moyenne des pièces de vie</div>
                     </div>
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-                        <div class="text-[10px] text-slate-400">Soleil gratuit capté</div>
-                        <div class="text-sm font-black text-amber-300">${rep.solarKwhFree} kWh</div>
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Énergie thermique gratuite apportée par le soleil à travers vos fenêtres et stockée dans les parois">
+                        <div class="text-[11px] font-bold text-slate-200">☀️ Chaleur solaire gratuite</div>
+                        <div class="text-sm font-black text-amber-300 mt-0.5">${rep.solarKwhFree} kWh captés</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">Via vos vitrages exposés</div>
                     </div>
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-                        <div class="text-[10px] text-slate-400">Cagnotte économisée</div>
-                        <div class="text-sm font-black text-emerald-400">${rep.totalSavedEur.toFixed(2).replace('.', ',')} €</div>
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Cumul des économies issues des gestes validés dans le Plan d'Action">
+                        <div class="text-[11px] font-bold text-slate-200">💶 Économies validées</div>
+                        <div class="text-sm font-black text-emerald-400 mt-0.5">${rep.totalSavedEur.toFixed(2).replace('.', ',')} € <span class="text-[10px] font-semibold text-slate-400">(${rep.actionsCompletedToday} aujourd'hui)</span></div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">Actions cochées au Plan d'Action</div>
                     </div>
                 </div>
                 <div class="space-y-2">

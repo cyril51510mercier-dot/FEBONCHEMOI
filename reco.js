@@ -648,9 +648,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const roomPmv = engine.calculatePMV ? engine.calculatePMV(ta, tr, vel, rh, met, totalClo) : 0;
 
-            // PORTE D'ENTRÉE N°1 : PMV de la pièce
+            // PORTE D'ENTRÉE N°1 : PMV de la pièce (avec garde-fou anti-refroidissement à froid)
             const isColdPmv = roomPmv < -0.25;
-            const isHotPmv = roomPmv > 0.30;
+            const isHotPmv = (roomPmv > 0.30) && (ta >= 22.0 || tStruct >= 22.5);
             const isNeutralPmv = !isColdPmv && !isHotPmv;
 
             // Seuils existants pour les actionnables Tenue / Chauffage / Brasseur / Clim (conservés intacts)
