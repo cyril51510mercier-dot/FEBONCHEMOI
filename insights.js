@@ -553,12 +553,20 @@
             ? slots.slice(0, 36)
             : [{ hour: (now.getHours() + 1) % 24, temp: envData.t_ext ?? 15, humidity: envData.rh_ext ?? 60, isSunny: false }];
 
+        const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         effectiveSlots.forEach((s, idx) => {
-            const h = (typeof s.hour === 'number') ? s.hour : ((now.getHours() + idx) % 24);
+            const slotMs = (typeof s.dt === 'number' && s.dt > 0)
+                ? (s.dt * 1000)
+                : (now.getTime() + (idx * 3600000));
+            const slotDate = new Date(slotMs);
+            const h = (typeof s.hour === 'number') ? s.hour : slotDate.getHours();
             const t = (typeof s.temp === 'number') ? s.temp : (envData.t_ext ?? 15);
             const rh = (typeof s.humidity === 'number') ? s.humidity : (envData.rh_ext ?? 60);
             const ahExt = calcAH(t, rh);
-            const label = `${String(h).padStart(2, '0')}h00${idx >= 24 ? ' (J+1)' : ''}`;
+            const slotMidnight = new Date(slotDate.getFullYear(), slotDate.getMonth(), slotDate.getDate()).getTime();
+            const dayDiff = Math.round((slotMidnight - todayMidnight) / 86400000);
+            const dayTag = dayDiff === 1 ? ' (Demain)' : (dayDiff >= 2 ? ` (J+${dayDiff})` : '');
+            const label = `${String(h).padStart(2, '0')}h00${dayTag}`;
 
             // Meilleure heure aération : HA ext basse + peu d'écart thermique (ou frais si besoin)
             const ventScore = ((ahInt - ahExt) * 3.0) - (Math.abs(taAvg - t) * 0.25) + ((h >= 8 && h <= 21) ? 1.5 : 0);
@@ -1435,12 +1443,12 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                 const cond = calculateCondensationRisk(zone, rData.ta, rData.rh, tExt, tStruct);
 
                 condCards.push(`
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex flex-col gap-1">
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
-                            <strong class="text-xs text-slate-900">${zName}</strong>
+                            <strong class="text-xs text-white">${zName}</strong>
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white" style="background:${cond.color}">${cond.label}</span>
                         </div>
-                        <div class="text-[11px] text-slate-600">
+                        <div class="text-[11px] text-slate-300">
                             T° surface min : <strong>${cond.minSurfTemp}°C</strong> · Rosée : <strong>${cond.dewPointInt}°C</strong> · HR surface : <strong>${cond.rhSurfacePct}%</strong>
                         </div>
                     </div>
@@ -1449,17 +1457,17 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                 if (!isOutdoorOrBuffer(zName, zone, false)) {
                     const prof = calculateRoomThermalProfile(zone, rData.ta, tExt);
                     profileCards.push(`
-                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex flex-col gap-1.5">
+                        <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 flex flex-col gap-1.5">
                             <div class="flex items-center justify-between gap-2">
-                                <strong class="text-xs text-slate-900">${zName} (${prof.area} m²)</strong>
+                                <strong class="text-xs text-white">${zName} (${prof.area} m²)</strong>
                                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white" style="background:${prof.badgeColor}">${prof.badge}</span>
                             </div>
-                            <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-200">
+                            <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-800">
                                 <div style="width:${prof.pctWindows}%; background:#38BDF8;" title="Vitrages ${prof.pctWindows}%"></div>
                                 <div style="width:${prof.pctOpaque}%; background:#F59E0B;" title="Parois ${prof.pctOpaque}%"></div>
                                 <div style="width:${prof.pctVent}%; background:#10B981;" title="VMC ${prof.pctVent}%"></div>
                             </div>
-                            <div class="text-[10px] text-slate-600 flex justify-between">
+                            <div class="text-[10px] text-slate-300 flex justify-between">
                                 <span>🪟 ${prof.pctWindows}% · 🧱 ${prof.pctOpaque}% · 🌀 ${prof.pctVent}%</span>
                                 <span><strong>${prof.totalW} W</strong> (τ=${prof.tauHours}h)</span>
                             </div>
@@ -1471,11 +1479,11 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             healthEl.innerHTML = `
                 <div class="space-y-4">
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-500 m-0 mb-2">💧 Radar Risque Condensation & Moisissures (ISO 13788)</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">💧 Radar Risque Condensation & Moisissures (ISO 13788)</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${condCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce configurée.</span>'}</div>
                     </div>
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-500 m-0 mb-2">🏰 Décomposition des pertes : Pièce Passoire vs Forteresse</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">🏰 Décomposition des pertes : Pièce Passoire vs Forteresse</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${profileCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce habitable.</span>'}</div>
                     </div>
                 </div>
@@ -1491,25 +1499,22 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                 .map(([id, s]) => `<option value="${id}">${s.label}</option>`).join('');
 
             simEl.innerHTML = `
-                <div class="flex flex-wrap gap-2.5 items-end mb-3">
-                    <div class="flex-1 min-w-[180px]">
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Zone cible</label>
-                        <select id="sim-reno-zone" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-300 mb-1">Zone cible</label>
+                        <select id="sim-reno-zone" class="w-full px-3 py-2 rounded-xl border border-slate-700 text-xs font-semibold bg-slate-950 text-slate-100 outline-none">
                             <option value="all">🌐 Tout le bâtiment</option>
                             ${zoneOpts}
                         </select>
                     </div>
-                    <div class="flex-1 min-w-[220px]">
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Scénario de travaux (« Et si... ? »)</label>
-                        <select id="sim-reno-scenario" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-300 mb-1">Scénario de travaux (« Et si... ? »)</label>
+                        <select id="sim-reno-scenario" class="w-full px-3 py-2 rounded-xl border border-slate-700 text-xs font-semibold bg-slate-950 text-slate-100 outline-none">
                             ${scenOpts}
                         </select>
                     </div>
-                    <button type="button" id="sim-reno-run" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg border-0 cursor-pointer">
-                        🔬 Simuler sur 2R2C
-                    </button>
                 </div>
-                <div id="sim-reno-result" class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700"></div>
+                <div id="sim-reno-result" class="rounded-xl bg-slate-950/75 border border-slate-800 p-3.5 text-xs text-slate-200"></div>
             `;
 
             const runSimUI = () => {
@@ -1519,22 +1524,21 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                 if (!out) return;
                 const res = simulateRenovationScenario(safeJsonGet('HOUSE_CONFIG', {}), safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}), sVal, zVal, eng.getEffectiveOutdoorAir ? { t_ext: eng.getEffectiveOutdoorAir().tAir } : {});
                 if (!res) {
-                    out.innerHTML = '<span class="text-slate-500 italic">Configurez au moins une pièce habitable pour simuler.</span>';
+                    out.innerHTML = '<span class="text-slate-400 italic">Configurez au moins une pièce habitable pour simuler.</span>';
                     return;
                 }
                 out.innerHTML = `
-                    <div class="font-bold text-slate-900 mb-1">${res.scenarioLabel}</div>
-                    <div class="text-[11px] text-slate-600 mb-2">${res.scenarioDesc}</div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div class="bg-white border border-slate-200 rounded-lg p-2"><div class="text-[10px] text-slate-500">Déperditions évitées</div><strong class="text-emerald-700">-${res.deltaH} W/K</strong></div>
-                        <div class="bg-white border border-slate-200 rounded-lg p-2"><div class="text-[10px] text-slate-500">Économie annuelle</div><strong class="text-emerald-700">${res.savedKwhYear} kWh (~${res.savedEurYear} €/an)</strong></div>
-                        <div class="bg-white border border-slate-200 rounded-lg p-2"><div class="text-[10px] text-slate-500">Inertie & Réveil 07h</div><strong class="text-sky-700">+${res.deltaWakeup07h} °C (τ ${res.beforeTau}→${res.afterTau}h)</strong></div>
-                        <div class="bg-white border border-slate-200 rounded-lg p-2"><div class="text-[10px] text-slate-500">Pièces à risque condensation</div><strong class="text-indigo-700">${res.beforeRiskCount} → ${res.afterRiskCount}</strong></div>
+                    <div class="font-extrabold text-white mb-0.5">${res.scenarioLabel}</div>
+                    <div class="text-[11px] text-slate-400 mb-2.5">${res.scenarioDesc}</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Déperditions évitées</div><strong class="text-sm text-emerald-400">-${res.deltaH} W/K</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Économie annuelle</div><strong class="text-sm text-emerald-400">${res.savedKwhYear} kWh (~${res.savedEurYear} €/an)</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Inertie & Réveil 07h</div><strong class="text-sm text-sky-400">+${res.deltaWakeup07h} °C (τ ${res.beforeTau}→${res.afterTau}h)</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Pièces à risque condensation</div><strong class="text-sm text-indigo-300">${res.beforeRiskCount} → ${res.afterRiskCount}</strong></div>
                     </div>
                 `;
             };
 
-            document.getElementById('sim-reno-run')?.addEventListener('click', runSimUI);
             document.getElementById('sim-reno-zone')?.addEventListener('change', runSimUI);
             document.getElementById('sim-reno-scenario')?.addEventListener('change', runSimUI);
             runSimUI();

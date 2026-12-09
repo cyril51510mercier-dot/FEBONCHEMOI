@@ -38,99 +38,96 @@
         };
     </script>
 </head>
-<body style="background-color: #F1F5F9; font-family: system-ui, -apple-system, sans-serif; color: #0F172A; margin: 0; padding: 0;">
+<body class="solstice-dark-page" style="background-color: #070B14; font-family: system-ui, -apple-system, sans-serif; color: #F1F5F9; margin: 0; padding: 0;">
 
-    <main class="dashboard-container" style="max-width: 1240px; margin: 14px auto; padding: 0 12px; display: flex; flex-direction: column; gap: 16px;">
+    <main class="dashboard-container" style="max-width: 1180px; margin: 14px auto; padding: 0 12px; display: flex; flex-direction: column; gap: 16px;">
         
-        <!-- EN-TÊTE NAVIGATION & RÉSUMÉ PIÈCES -->
-        <div class="w-full bg-[#0B101D] border border-slate-800 rounded-3xl p-3.5 sm:p-5 shadow-[0_15px_40px_rgba(0,0,0,0.45)] text-slate-100 flex flex-col gap-3.5">
+        <!-- MASTER CARD SOMBRE HARMONISÉE AVEC LA SYNTHÈSE -->
+        <div class="w-full bg-[#0B101D] border border-slate-800/90 rounded-3xl p-3.5 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] text-slate-100 flex flex-col gap-4">
             
+            <!-- 1. EN-TÊTE SUPÉRIEUR : TITRE & CAPSULE NAVIGATION + SUPER SCAN -->
             <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
                 <div class="flex items-center gap-3">
                     <span class="text-3xl sm:text-4xl drop-shadow">🏡</span>
                     <div>
-                        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white m-0 leading-tight">
-                            SOLSTICE <span class="text-sky-400 font-light text-lg sm:text-xl">| Détail par Pièce</span>
+                        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white m-0 leading-tight">
+                            SOLSTICE <span class="text-[#D96B43] font-light text-xl sm:text-2xl">| Détail par pièce</span>
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-300 m-0 mt-0.5 font-medium">
-                            Mesures capteurs, température des parois, confort PMV et séchage pièce par pièce
+                        <p class="text-xs sm:text-sm text-slate-400 m-0 mt-0.5 font-medium">
+                            Suivez la température, l'humidité, l'état des parois et le confort de chaque pièce en direct
                         </p>
                     </div>
                 </div>
 
-                <!-- Barre de Navigation -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <a href="index.html" class="custom-pill-btn bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 no-underline whitespace-nowrap">
-                        ← 🏠 Synthèse
-                    </a>
+                <!-- Pôle Navigation & Action Capteurs -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <nav class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-xl p-1 shadow-md" aria-label="Navigation Solstice">
+                        <a href="index.html" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
+                            <span>🏠</span><span>Synthèse</span>
+                        </a>
+                        <button onclick="voirToutesLesRecommandations()" class="px-3 py-1.5 rounded-lg text-xs font-bold text-amber-200 bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/30 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <span>📋</span><span>Plan d'Action</span>
+                        </button>
+                        <a href="setup.html" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
+                            <span>⚙️</span><span>Config</span>
+                        </a>
+                    </nav>
 
-                    <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-[#D96B43] hover:bg-[#C25832] text-white border-0 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-md whitespace-nowrap">
-                        ⚡ Super Scan
-                    </button>
-
-                    <button onclick="voirToutesLesRecommandations()" class="custom-pill-btn bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                        📋 Plan d'Action
-                    </button>
-
-                    <a href="setup.html" class="custom-pill-btn bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 px-3.5 py-1.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 no-underline whitespace-nowrap">
-                        ⚙️ Config BEM
-                    </a>
-
-                    <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800">
-                        --:--
-                    </span>
+                    <div class="flex items-center gap-1.5">
+                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-gradient-to-r from-[#D96B43] to-[#E07A52] hover:brightness-110 text-white border-0 px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-lg shadow-orange-950/40 whitespace-nowrap">
+                            ⚡ Super Scan
+                        </button>
+                        <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800">
+                            --:--
+                        </span>
+                    </div>
                 </div>
             </div>
 
-            <!-- Bandeau Repères Rapides (Ville, Top/Flop Confort PMV, Tenue Clo & Pièces Tampons) -->
-            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-bold text-slate-300 flex items-center gap-1">
-                        <span>📍</span>
-                        <span id="summary-city-name" class="text-amber-400 font-black">Reims</span>
+            <!-- 2. BANDEAU STATUT (REPÈRES) & RÉGLAGES MODIFIABLES (2 PÔLES) -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <!-- Pôle Infos en lecture seule -->
+                <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
+                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-0.5">État</span>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold flex items-center gap-1">
+                        <span>📍</span><span id="summary-city-name" class="text-amber-300 font-bold">Reims</span>
                     </span>
-                    <span id="badge-best-room" class="px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-200 font-bold text-[11px]">
+                    <span id="badge-best-room" class="px-2.5 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/35 text-emerald-200 font-bold text-[11px] cursor-default select-none">
                         🏆 Top confort : --
                     </span>
-                    <span id="badge-worst-room" class="px-2.5 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/40 text-amber-200 font-bold text-[11px]">
+                    <span id="badge-worst-room" class="px-2.5 py-0.5 rounded-md bg-amber-950/70 border border-amber-500/35 text-amber-200 font-bold text-[11px] cursor-default select-none">
                         ⚠️ Point d'attention : --
                     </span>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <!-- Ajustement rapide Tenue (Clo) -->
-                    <div class="flex items-center gap-1.5 bg-slate-950/70 border border-slate-800 rounded-xl px-2.5 py-1">
-                        <span class="text-amber-400 font-bold">🧍 <span id="currentCloValue">1.00</span> Clo</span>
-                        <button onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/20 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">−0.2</button>
-                        <button onclick="adjustClothing(0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/20 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">+0.2</button>
+                <!-- Pôle Réglages modifiables -->
+                <div class="flex flex-wrap items-center gap-2.5 bg-slate-900/85 border border-slate-700/70 rounded-xl px-3 py-1.5">
+                    <div class="flex items-center gap-1.5 pr-2 border-r border-slate-800">
+                        <span class="text-amber-300 font-bold text-[11px]">🧍 <span id="currentCloValue">1.00</span> Clo</span>
+                        <button onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">−0.2</button>
+                        <button onclick="adjustClothing(0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">+0.2</button>
                     </div>
 
-                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 hover:text-white transition font-medium select-none bg-slate-950/60 border border-slate-800 rounded-xl px-2.5 py-1">
-                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="accent-[#D96B43] rounded cursor-pointer">
-                        <span>Pièces tampons</span>
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none" title="Inclure cave, garage ou cellier">
+                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="sr-only peer">
+                        <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-[#D96B43] transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
+                        <span class="text-[11px] font-semibold text-slate-300">🧱 Pièces tampons</span>
                     </label>
                 </div>
             </div>
 
-        </div>
-
-        <!-- ============================================================== -->
-        <!-- SECTION PIÈCES : SÉLECTEUR & AFFICHAGE ADAPTATIF MOBILE / PC   -->
-        <!-- ============================================================== -->
-        <section class="flex flex-col gap-3">
-            
-            <!-- Sélecteur Moderne de Pièces & Commutateur de Vue -->
-            <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2.5">
+            <!-- 3. SÉLECTEUR DE PIÈCES & FILTRES RAPIDES -->
+            <div class="bg-slate-900/75 p-3.5 sm:p-4 rounded-2xl border border-slate-800 flex flex-col gap-3">
                 <div class="flex flex-wrap justify-between items-center gap-2">
                     <div class="flex items-center gap-2">
                         <span class="text-base">🏡</span>
-                        <strong class="text-xs sm:text-sm text-slate-800">Pièces à afficher et scanner :</strong>
+                        <strong class="text-xs sm:text-sm text-white">Pièces affichées :</strong>
                     </div>
 
                     <div class="flex items-center gap-2">
                         <div class="flex gap-1.5">
-                            <button onclick="toggleAllRooms(true)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout cocher</button>
-                            <button onclick="toggleAllRooms(false)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout décocher</button>
+                            <button onclick="toggleAllRooms(true)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout cocher</button>
+                            <button onclick="toggleAllRooms(false)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout décocher</button>
                         </div>
 
                         <div class="view-mode-toggle ml-1">
@@ -144,22 +141,22 @@
                 <div id="room-checkboxes" class="flex flex-wrap gap-2 pt-1"></div>
 
                 <!-- Filtres rapides -->
-                <div id="pieces-quick-filters" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
-                    <span class="text-[11px] font-bold text-slate-500 mr-1">Filtres rapides :</span>
-                    <button type="button" data-pieces-filter="all" onclick="window.applyPiecesFilter?.('all')" class="px-2.5 py-1 rounded-full font-bold bg-slate-800 text-white cursor-pointer">Toutes</button>
-                    <button type="button" data-pieces-filter="comfort_warn" onclick="window.applyPiecesFilter?.('comfort_warn')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">⚠️ Confort hors plage</button>
-                    <button type="button" data-pieces-filter="condensation" onclick="window.applyPiecesFilter?.('condensation')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">💧 Risque condensation</button>
-                    <button type="button" data-pieces-filter="passoire" onclick="window.applyPiecesFilter?.('passoire')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">❄️ Passoires</button>
-                    <button type="button" data-pieces-filter="forteresse" onclick="window.applyPiecesFilter?.('forteresse')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">🏰 Forteresses</button>
-                    <button type="button" data-pieces-filter="bedrooms" onclick="window.applyPiecesFilter?.('bedrooms')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">😴 Chambres</button>
+                <div id="pieces-quick-filters" class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800 text-xs">
+                    <span class="text-[11px] font-bold text-slate-400 mr-1">Filtres :</span>
+                    <button type="button" data-pieces-filter="all" onclick="window.applyPiecesFilter?.('all')" class="px-2.5 py-1 rounded-full font-bold bg-[#D96B43] text-white border border-[#D96B43] cursor-pointer">Toutes</button>
+                    <button type="button" data-pieces-filter="comfort_warn" onclick="window.applyPiecesFilter?.('comfort_warn')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">⚠️ Confort hors plage</button>
+                    <button type="button" data-pieces-filter="condensation" onclick="window.applyPiecesFilter?.('condensation')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">💧 Risque condensation</button>
+                    <button type="button" data-pieces-filter="passoire" onclick="window.applyPiecesFilter?.('passoire')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">❄️ Passoires</button>
+                    <button type="button" data-pieces-filter="forteresse" onclick="window.applyPiecesFilter?.('forteresse')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">🏰 Forteresses</button>
+                    <button type="button" data-pieces-filter="bedrooms" onclick="window.applyPiecesFilter?.('bedrooms')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">😴 Chambres</button>
                 </div>
             </div>
 
-            <!-- Conteneur Adaptatif : Tableau Desktop & Cartes Mobile -->
-            <div id="dashboard-table-container" class="responsive-mobile-cards bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-                <table id="dashboard-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+            <!-- 4. TABLEAU / CARTES PAR PIÈCE -->
+            <div id="dashboard-table-container" class="responsive-mobile-cards bg-slate-900/75 rounded-2xl border border-slate-800 shadow-inner overflow-x-auto">
+                <table id="dashboard-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; color: #E2E8F0;">
                     <thead>
-                        <tr style="background: #F8FAFC; border-bottom: 2px solid #E2E8F0; color: #475569; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                        <tr style="background: #0F172A; border-bottom: 2px solid #1E293B; color: #94A3B8; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px;">
                             <th style="padding: 12px 14px;" data-base-text="Pièce / Zone">Pièce / Zone</th>
                             <th style="padding: 12px 10px; text-align: center;" data-base-text="Statut Capteur">Statut Capteur</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Température">Température</th>
@@ -180,34 +177,34 @@
 
             <div id="dashboard-grid" style="display: none;"></div>
 
-            <!-- Tiroir Santé du bâti : Condensation ISO 13788 & Passoire vs Forteresse -->
-            <details class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
-                <summary class="cursor-pointer font-extrabold text-sm text-slate-800 flex items-center justify-between select-none">
-                    <span>🧱 Santé du bâti : Radar Condensation (ISO 13788) & Passoires / Forteresses</span>
-                    <span class="text-xs font-semibold text-slate-500">Déplier ▾</span>
+            <!-- 5. SANTÉ DU BÂTI (DÉPLIÉ PAR DÉFAUT) -->
+            <details open class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
+                <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
+                    <span>🧱 Santé du bâti : Risque humidité & qualité d'isolation</span>
+                    <span class="text-xs font-semibold text-slate-400">Replier / Déplier ▾</span>
                 </summary>
-                <div id="building-health-container" class="pt-3 text-sm text-slate-700">
+                <div id="building-health-container" class="pt-3 text-sm text-slate-200">
                     Analyse de la santé des parois en cours...
                 </div>
             </details>
 
-            <!-- Tiroir Simulateur de travaux 2R2C -->
-            <details class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
-                <summary class="cursor-pointer font-extrabold text-sm text-slate-800 flex items-center justify-between select-none">
-                    <span>🛠️ Simulateur de travaux « Et si... ? » (Modèle 2R2C)</span>
-                    <span class="text-xs font-semibold text-slate-500">Déplier ▾</span>
+            <!-- 6. SIMULATEUR DE TRAVAUX (DÉPLIÉ PAR DÉFAUT, CALCUL INSTANTANÉ) -->
+            <details open class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
+                <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
+                    <span>🛠️ Simulateur de travaux « Et si... ? »</span>
+                    <span class="text-xs font-semibold text-slate-400">Replier / Déplier ▾</span>
                 </summary>
-                <div id="renovation-simulator-container" class="pt-3 text-sm text-slate-700">
+                <div id="renovation-simulator-container" class="pt-3 text-sm text-slate-200">
                     Initialisation du simulateur...
                 </div>
             </details>
 
-        </section>
+        </div>
 
     </main>
 
     <!-- Pied de Page -->
-    <footer style="text-align: center; padding: 18px; font-size: 0.8rem; color: #94A3B8; border-top: 1px solid #E2E8F0; margin-top: 24px;">
+    <footer style="text-align: center; padding: 18px; font-size: 0.8rem; color: #64748B; margin-top: 8px;">
         <p style="margin: 0;">Solstice Engine v3.6 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 

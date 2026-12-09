@@ -886,3 +886,34 @@ tr:last-child td {
     }
 }
 
+/* Thème sombre harmonisé pour la page Détail par pièce */
+.solstice-dark-page .view-mode-toggle {
+    background: #0F172A;
+    border: 1px solid #334155;
+}
+.solstice-dark-page .view-mode-btn {
+    color: #94A3B8;
+}
+.solstice-dark-page .view-mode-btn.active {
+    background: #1E293B;
+    color: #F8FAFC;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 768px) {
+    .solstice-dark-page .responsive-mobile-cards tr {
+        background: #0F172A;
+        border: 1px solid #1E293B;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .solstice-dark-page .responsive-mobile-cards td::before {
+        color: #94A3B8;
+    }
+    .solstice-dark-page .responsive-mobile-cards td:first-child {
+        border-bottom: 1px solid #1E293B !important;
+        color: #F8FAFC !important;
+    }
+    .solstice-dark-page .responsive-mobile-cards td:last-child {
+        border-top: 1px solid #1E293B !important;
+    }
+}
+

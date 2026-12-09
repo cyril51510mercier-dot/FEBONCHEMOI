@@ -550,13 +550,13 @@ function genererSelecteurPieces() {
             align-items: center; 
             gap: 6px; 
             cursor: pointer; 
-            background: ${isChecked ? '#FDF4F0' : '#F8FAFC'}; 
+            background: ${isChecked ? 'rgba(217, 107, 67, 0.18)' : '#0F172A'}; 
             padding: 5px 10px; 
-            border-radius: 6px; 
-            border: 1px solid ${isChecked ? '#D96B43' : '#CBD5E1'};
+            border-radius: 8px; 
+            border: 1px solid ${isChecked ? '#D96B43' : '#334155'};
             font-size: 0.82em;
-            color: #1E293B;
-            font-weight: 500;
+            color: ${isChecked ? '#FDBA74' : '#CBD5E1'};
+            font-weight: 600;
         `;
         label.innerHTML = `
             <input type="checkbox" value="${nomPiece}" ${isChecked ? 'checked' : ''} onchange="onRoomSelectionChange(this)">
@@ -581,22 +581,22 @@ function initialiserDashboard() {
             const zone = getZoneConfigByName(nomPiece) || {};
             const idCapteur = zone.sensorId || zone.id || capteursMaison[nomPiece];
             const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom: 1px solid #E2E8F0;';
+            tr.style.cssText = 'border-bottom: 1px solid #1E293B;';
             tr.setAttribute('data-room-name', nomPiece);
             const safeName = nomPiece.replace(/'/g, "\\'");
 
             tr.innerHTML = `
-                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #0F172A;">${nomPiece}</td>
-                <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #F1F5F9; color: #64748B; font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; font-weight: 600;">En attente</span></td>
-                <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #0F172A;" id="temp-${idCapteur}">-- °C</td>
-                <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #334155;" id="hum-${idCapteur}">-- %</td>
-                <td data-label="Humidité Abs." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #0284C7;" id="ah-${idCapteur}">-- g/m³</td>
-                <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: #EEF2FF; border: 1px solid #C7D2FE;"></span></td>
+                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;">${nomPiece}</td>
+                <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #1E293B; color: #94A3B8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; font-weight: 600;">En attente</span></td>
+                <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #F8FAFC;" id="temp-${idCapteur}">-- °C</td>
+                <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
+                <td data-label="Humidité Abs." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #38BDF8;" id="ah-${idCapteur}">-- g/m³</td>
+                <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: rgba(49, 46, 129, 0.55); border: 1px solid rgba(129, 140, 248, 0.45);"></span></td>
                 <td data-label="Bilan Net (24h)" style="padding: 12px 10px; text-align: right; font-weight: 600;" id="energy-${idCapteur}">-- kWh/j</td>
-                <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #D97706;" id="tstruct-${idCapteur}">-- °C</td>
+                <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #FBBF24;" id="tstruct-${idCapteur}">-- °C</td>
                 <td data-label="Séchage Linge" style="padding: 12px 10px; text-align: center; font-weight: 600;" id="drying-${idCapteur}">--</td>
                 <td data-label="Action" style="padding: 10px 12px; text-align: center;" id="action-${idCapteur}">
-                    <button onclick="voirRecommandations('${safeName}')" style="background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; padding: 5px 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer; color: #0F172A;">🔍 Diag</button>
+                    <button onclick="voirRecommandations('${safeName}')" style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 5px 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer; color: #F1F5F9;">🔍 Diag</button>
                 </td>
             `;
             tableBody.appendChild(tr);
@@ -4153,9 +4153,9 @@ window.applyPiecesFilter = function(filterKey) {
     });
     document.querySelectorAll('[data-pieces-filter]').forEach(btn => {
         const active = btn.getAttribute('data-pieces-filter') === filterKey;
-        btn.style.background = active ? '#1E293B' : '#F1F5F9';
-        btn.style.color = active ? '#FFFFFF' : '#334155';
-        btn.style.borderColor = active ? '#1E293B' : '#CBD5E1';
+        btn.style.background = active ? '#D96B43' : '#0F172A';
+        btn.style.color = active ? '#FFFFFF' : '#E2E8F0';
+        btn.style.borderColor = active ? '#D96B43' : '#334155';
     });
 };
 
