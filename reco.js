@@ -767,38 +767,38 @@ document.addEventListener('DOMContentLoaded', function() {
                 deltaHShuttersWPerK = realWindowAreaM2 * 0.35;
             }
 
-            // Métadonnées visuelles de l'actionnable équipé pour l'affichage direct
+            // Métadonnées visuelles de l'actionnable équipé pour l'affichage direct (Thème sombre)
             function getActionableVisualMeta(actionKey) {
                 const map = {
-                    open_win_humidity:    { icon: '🪟', equip: 'FENÊTRE', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
-                    open_win_humidify:    { icon: '💧', equip: 'FENÊTRE', bg: '#e0f2fe', color: '#0284c7', border: '#7dd3fc' },
-                    free_cooling:         { icon: '🪟', equip: 'FENÊTRES', bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
-                    free_heating:         { icon: '☀️', equip: 'FENÊTRES', bg: '#ffedd5', color: '#c2410c', border: '#fdba74' },
-                    wall_precool:         { icon: '🌙', equip: 'FENÊTRES (PAROIS)', bg: '#e0e7ff', color: '#3730a3', border: '#a5b4fc' },
-                    wall_preheat:         { icon: '🧱', equip: 'FENÊTRES (PAROIS)', bg: '#fef3c7', color: '#b45309', border: '#fcd34d' },
-                    vmc_boost:            { icon: '🌀', equip: 'VMC PILOTABLE', bg: '#ccfbf1', color: '#0f766e', border: '#5eead4' },
-                    vmc_reduce:           { icon: '🌀', equip: 'VMC PILOTABLE', bg: '#f0fdfa', color: '#115e59', border: '#99f6e4' },
-                    vmc_reduce_cold:      { icon: '🌀', equip: 'VMC PILOTABLE', bg: '#f0fdfa', color: '#115e59', border: '#99f6e4' },
-                    vmc_humidify:         { icon: '🌀', equip: 'VMC PILOTABLE', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
-                    vmc_night_cool:       { icon: '🌀', equip: 'VMC NOCTURNE', bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' },
-                    shutter_close:        { icon: '🛡️', equip: 'VOLETS / STORES', bg: '#fef3c7', color: '#b45309', border: '#fcd34d' },
-                    shutter_reopen_shade: { icon: '🌤️', equip: 'VOLETS / STORES', bg: '#fef9c3', color: '#854d0e', border: '#fde047' },
-                    shutter_open_night:   { icon: '🌬️', equip: 'VOLETS', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
-                    anticipate_sun:       { icon: '🛡️', equip: 'VOLETS / STORES', bg: '#ffedd5', color: '#c2410c', border: '#fdba74' },
-                    sun_heat:             { icon: '☀️', equip: 'VOLETS / RIDEAUX', bg: '#fef9c3', color: '#a16207', border: '#fde047' },
-                    shutter_close_night:  { icon: '🌙', equip: 'VOLETS', bg: '#e0e7ff', color: '#3730a3', border: '#a5b4fc' },
-                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: '#ede9fe', color: '#5b21b6', border: '#c4b5fd' },
-                    clothing_adjust_warm: { icon: '🧥', equip: 'TENUE (CLO)', bg: '#fae8ff', color: '#86198f', border: '#f0abfc' },
-                    clothing_adjust_cool: { icon: '👕', equip: 'TENUE (CLO)', bg: '#ecfeff', color: '#155e75', border: '#67e8f9' },
-                    heating_boost_comfort:{ icon: '🌡️', equip: 'THERMOSTAT', bg: '#ffedd5', color: '#9a3412', border: '#fdba74' },
-                    heating_cut:          { icon: '🌡️', equip: 'ROBINET / THERM.', bg: '#dcfce7', color: '#166534', border: '#86efac' },
-                    bedroom_temp:         { icon: '🛏️', equip: 'CONSIGNE NUIT', bg: '#dcfce7', color: '#15803d', border: '#86efac' },
-                    floor_inertia:        { icon: '♨️', equip: 'PLANCHER CHAUFF.', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' },
-                    fan_on:               { icon: '💨', equip: 'BRASSEUR D\'AIR', bg: '#e0f2fe', color: '#075985', border: '#7dd3fc' },
-                    fan_destrat:          { icon: '🔄', equip: 'BRASSEUR PLAFOND', bg: '#fef3c7', color: '#92400e', border: '#fcd34d' },
-                    cooling_setpoint_eco: { icon: '❄️', equip: 'CLIMATISATION', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' }
+                    open_win_humidity:    { icon: '🪟', equip: 'FENÊTRE', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
+                    open_win_humidify:    { icon: '💧', equip: 'FENÊTRE', bg: 'rgba(6, 182, 212, 0.15)', color: '#67E8F9', border: 'rgba(34, 211, 238, 0.35)' },
+                    free_cooling:         { icon: '🪟', equip: 'FENÊTRES', bg: 'rgba(59, 130, 246, 0.16)', color: '#93C5FD', border: 'rgba(96, 165, 250, 0.35)' },
+                    free_heating:         { icon: '☀️', equip: 'FENÊTRES', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
+                    wall_precool:         { icon: '🌙', equip: 'FENÊTRES (PAROIS)', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: 'rgba(129, 140, 248, 0.38)' },
+                    wall_preheat:         { icon: '🧱', equip: 'FENÊTRES (PAROIS)', bg: 'rgba(245, 158, 11, 0.16)', color: '#FCD34D', border: 'rgba(251, 191, 36, 0.38)' },
+                    vmc_boost:            { icon: '🌀', equip: 'VMC PILOTABLE', bg: 'rgba(20, 184, 166, 0.16)', color: '#5EEAD4', border: 'rgba(45, 212, 191, 0.35)' },
+                    vmc_reduce:           { icon: '🌀', equip: 'VMC PILOTABLE', bg: 'rgba(16, 185, 129, 0.14)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
+                    vmc_reduce_cold:      { icon: '🌀', equip: 'VMC PILOTABLE', bg: 'rgba(16, 185, 129, 0.14)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
+                    vmc_humidify:         { icon: '🌀', equip: 'VMC PILOTABLE', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
+                    vmc_night_cool:       { icon: '🌀', equip: 'VMC NOCTURNE', bg: 'rgba(59, 130, 246, 0.16)', color: '#93C5FD', border: 'rgba(96, 165, 250, 0.35)' },
+                    shutter_close:        { icon: '🛡️', equip: 'VOLETS / STORES', bg: 'rgba(245, 158, 11, 0.16)', color: '#FCD34D', border: 'rgba(251, 191, 36, 0.38)' },
+                    shutter_reopen_shade: { icon: '🌤️', equip: 'VOLETS / STORES', bg: 'rgba(234, 179, 8, 0.16)', color: '#FDE047', border: 'rgba(250, 204, 21, 0.35)' },
+                    shutter_open_night:   { icon: '🌬️', equip: 'VOLETS', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
+                    anticipate_sun:       { icon: '🛡️', equip: 'VOLETS / STORES', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
+                    sun_heat:             { icon: '☀️', equip: 'VOLETS / RIDEAUX', bg: 'rgba(234, 179, 8, 0.16)', color: '#FDE047', border: 'rgba(250, 204, 21, 0.35)' },
+                    shutter_close_night:  { icon: '🌙', equip: 'VOLETS', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: 'rgba(129, 140, 248, 0.38)' },
+                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', border: 'rgba(167, 139, 250, 0.38)' },
+                    clothing_adjust_warm: { icon: '🧥', equip: 'TENUE (CLO)', bg: 'rgba(217, 70, 239, 0.16)', color: '#F0ABFC', border: 'rgba(232, 121, 249, 0.35)' },
+                    clothing_adjust_cool: { icon: '👕', equip: 'TENUE (CLO)', bg: 'rgba(6, 182, 212, 0.16)', color: '#67E8F9', border: 'rgba(34, 211, 238, 0.35)' },
+                    heating_boost_comfort:{ icon: '🌡️', equip: 'THERMOSTAT', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
+                    heating_cut:          { icon: '🌡️', equip: 'ROBINET / THERM.', bg: 'rgba(16, 185, 129, 0.15)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
+                    bedroom_temp:         { icon: '🛏️', equip: 'CONSIGNE NUIT', bg: 'rgba(16, 185, 129, 0.15)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
+                    floor_inertia:        { icon: '♨️', equip: 'PLANCHER CHAUFF.', bg: 'rgba(239, 68, 68, 0.16)', color: '#FCA5A5', border: 'rgba(248, 113, 113, 0.35)' },
+                    fan_on:               { icon: '💨', equip: 'BRASSEUR D\'AIR', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
+                    fan_destrat:          { icon: '🔄', equip: 'BRASSEUR PLAFOND', bg: 'rgba(245, 158, 11, 0.16)', color: '#FCD34D', border: 'rgba(251, 191, 36, 0.38)' },
+                    cooling_setpoint_eco: { icon: '❄️', equip: 'CLIMATISATION', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' }
                 };
-                return map[actionKey] || { icon: '⚙️', equip: 'ÉQUIPEMENT', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' };
+                return map[actionKey] || { icon: '⚙️', equip: 'ÉQUIPEMENT', bg: 'rgba(30, 41, 59, 0.85)', color: '#CBD5E1', border: '#334155' };
             }
 
             // Résolution numérique exacte par dichotomie Fanger ISO 7730 :
@@ -2166,6 +2166,8 @@ document.addEventListener('DOMContentLoaded', function() {
             updateMetrics(recs);
         }
 
+        window.solsticeRefreshReco = render;
+
         // ============================================================
         // CENTRE DE NOTIFICATION DIRECT & ALERTES ÉQUIPEMENTS
         // ============================================================
@@ -2199,10 +2201,10 @@ document.addEventListener('DOMContentLoaded', function() {
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span style="font-size: 1.5rem;">✅</span>
                                 <div>
-                                    <div style="font-weight: 800; color: #14532d; font-size: 0.98rem;">
+                                    <div style="font-weight: 800; color: #A7F3D0; font-size: 0.98rem;">
                                         Aucune manipulation immédiate requise sur vos équipements
                                     </div>
-                                    <div style="font-size: 0.84rem; color: #166534; margin-top: 2px;">
+                                    <div style="font-size: 0.84rem; color: #6EE7B7; margin-top: 2px;">
                                         ${scheduledList.length > 0 ? `${scheduledList.length} rendez-vous d'anticipation sont programmés plus bas (24h-48h).` : `Tous les équipements de vos pièces sont dans leur configuration optimale.`}
                                     </div>
                                 </div>
@@ -2233,36 +2235,37 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const equipPillsHtml = Array.from(equipSummaryMap.entries()).map(([eqName, roomsSet]) => {
                 const rArr = Array.from(roomsSet);
-                return `<span style="background: #ffffff; border: 1px solid #f59e0b; color: #92400e; font-size: 0.78rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;">
-                    <strong>${eqName}</strong> <span style="color: #475569; font-weight: 600;">(${rArr.join(', ')})</span>
+                return `<span style="background: #070D19; border: 1px solid rgba(245, 158, 11, 0.55); color: #FDE68A; font-size: 0.78rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;">
+                    <strong>${eqName}</strong> <span style="color: #94A3B8; font-weight: 600;">(${rArr.join(', ')})</span>
                 </span>`;
             }).join('');
 
             const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
             const notifBtnHtml = (notifPerm !== 'granted')
-                ? `<button type="button" onclick="window.solsticeEnableActionNotifications()" style="background: #0f172a; color: #ffffff; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
+                ? `<button type="button" onclick="window.solsticeEnableActionNotifications()" style="background: #F59E0B; color: #0F172A; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
                     🔔 Activer alertes & son
                    </button>`
-                : `<span style="font-size: 0.75rem; font-weight: 700; color: #15803d; background: #dcfce7; padding: 4px 9px; border-radius: 999px; border: 1px solid #86efac;">🔔 Alertes actives</span>`;
+                : `<span style="font-size: 0.75rem; font-weight: 700; color: #6EE7B7; background: rgba(16, 185, 129, 0.18); padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(16, 185, 129, 0.4);">🔔 Alertes actives</span>`;
 
+            const isExpHub = Boolean(window.SolsticeInsights?.isExpertMode?.());
             hubEl.innerHTML = `
                 <div class="notif-hub-banner notif-hub-active">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <span style="font-size: 1.65rem; line-height: 1;">🔔</span>
                             <div>
-                                <div style="font-weight: 900; color: #78350f; font-size: 1.02rem;">
-                                    ${immediateList.length} action${immediateList.length > 1 ? 's' : ''} à réaliser maintenant dans votre habitat
+                                <div style="font-weight: 900; color: #FDE68A; font-size: 1.02rem;">
+                                    ${immediateList.length} action${immediateList.length > 1 ? 's' : ''} à réaliser maintenant dans votre bâtiment
                                 </div>
-                                <div style="font-size: 0.84rem; color: #92400e; margin-top: 2px;">
-                                    Potentiel immédiat : <strong>+${avgImmediatePmv.toFixed(2)} PMV</strong> de confort moyen ${totalImmediateEur > 0.01 ? `et <strong>+${totalImmediateEur.toFixed(2).replace('.', ',')} €</strong> d'économies` : ''}
+                                <div style="font-size: 0.84rem; color: #FCD34D; margin-top: 2px;">
+                                    ${isExpHub ? `Potentiel immédiat : <strong>+${avgImmediatePmv.toFixed(2)} PMV</strong> de confort moyen` : `Amélioration directe du confort`}${totalImmediateEur > 0.01 ? ` et <strong>+${totalImmediateEur.toFixed(2).replace('.', ',')} €</strong> d'économies` : ''}
                                 </div>
                             </div>
                         </div>
                         ${notifBtnHtml}
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px;">
-                        <span style="font-size: 0.76rem; font-weight: 800; color: #78350f; text-transform: uppercase;">Actionnables sollicités :</span>
+                        <span style="font-size: 0.76rem; font-weight: 800; color: #FCD34D; text-transform: uppercase;">Équipements concernés :</span>
                         ${equipPillsHtml}
                     </div>
                 </div>
@@ -2458,33 +2461,40 @@ document.addEventListener('DOMContentLoaded', function() {
             };
 
             return `
-                <div class="action-arbitrage-box" style="margin-top: 0.65rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px;">
-                    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 9px;">
-                        <div style="font-size: 0.72rem; font-weight: 800; color: #b45309; text-transform: uppercase; margin-bottom: 2px;">⚡ Vision Court Terme (&lt; 1h)</div>
-                        <div style="font-size: 0.78rem; color: #78350f; line-height: 1.35;">${v.short}</div>
+                <div class="action-arbitrage-box" style="margin-top: 0.65rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; background: #070D19; border: 1px solid #1E293B; border-radius: 10px; padding: 8px 10px;">
+                    <div style="background: rgba(120, 53, 15, 0.25); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 7px 10px;">
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #FCD34D; text-transform: uppercase; margin-bottom: 2px;">⚡ Vision Court Terme (&lt; 1h)</div>
+                        <div style="font-size: 0.78rem; color: #FDE68A; line-height: 1.38;">${v.short}</div>
                     </div>
-                    <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 6px 9px;">
-                        <div style="font-size: 0.72rem; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 2px;">🛡️ Vision Long Terme (24h–48h)</div>
-                        <div style="font-size: 0.78rem; color: #064e3b; line-height: 1.35;">${v.long}</div>
+                    <div style="background: rgba(6, 78, 59, 0.28); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 7px 10px;">
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #6EE7B7; text-transform: uppercase; margin-bottom: 2px;">🛡️ Vision Long Terme (24h–48h)</div>
+                        <div style="font-size: 0.78rem; color: #A7F3D0; line-height: 1.38;">${v.long}</div>
                     </div>
                 </div>
             `;
         }
 
-        // Formatage des badges visuels de gain (Confort PMV + Économie ou Coût financier honnête + Preuve physique 2R2C) selon le % de réactivité
+        // Formatage des badges visuels de gain (Confort PMV + Économie ou Coût financier honnête + Preuve physique 2R2C) selon le % de réactivité et Mode Simple/Expert
         function formatGainBadgeHtml(unitImpact, factor, pct) {
             if (!unitImpact) return '';
             const effPmvNum = unitImpact.deltaPmv100 * factor;
             const effKwhNum = unitImpact.kwh100 * factor;
             const effEurNum = unitImpact.eur100 * factor;
+            const isExp = Boolean(window.SolsticeInsights?.isExpertMode?.());
             const proofTip = unitImpact.physicsProof ? ` | Calcul physique 2R2C de la pièce : ${unitImpact.physicsProof}` : '';
 
             const pills = [];
             if (effPmvNum > 0.01) {
-                pills.push(`<span class="impact-pill-pmv" title="Gain de confort thermique ressenti pondéré par votre réactivité (${pct}%)${proofTip}">🌡️ Confort (${pct}%) : +${effPmvNum.toFixed(2)} PMV</span>`);
+                const pmvPillTxt = isExp
+                    ? `🌡️ Confort (${pct}%) : +${effPmvNum.toFixed(2)} PMV`
+                    : `🌡️ Confort amélioré (${pct}%)`;
+                pills.push(`<span class="impact-pill-pmv" title="Gain de confort thermique ressenti pondéré par votre réactivité (${pct}%)${proofTip}">${pmvPillTxt}</span>`);
             }
             if (effKwhNum > 0.01) {
-                pills.push(`<span class="impact-pill-eur-pos" title="Énergie et dépenses évitées grâce à cette action${proofTip}">💶 Économie : +${effEurNum.toFixed(2).replace('.', ',')} € (+${effKwhNum.toFixed(2)} kWh)</span>`);
+                const ecoTxt = isExp
+                    ? `💶 Économie : +${effEurNum.toFixed(2).replace('.', ',')} € (+${effKwhNum.toFixed(2)} kWh)`
+                    : `💶 Économie : +${effEurNum.toFixed(2).replace('.', ',')} €`;
+                pills.push(`<span class="impact-pill-eur-pos" title="Énergie et dépenses évitées grâce à cette action${proofTip}">${ecoTxt}</span>`);
             } else if (effKwhNum < -0.01) {
                 pills.push(`<span class="impact-pill-eur-neg" title="Coût énergétique de cet appoint actif (déduit de la cagnotte du jour)${proofTip}">⚡ Coût appoint (déduit cagnotte) : -${Math.abs(effEurNum).toFixed(2).replace('.', ',')} € (-${Math.abs(effKwhNum).toFixed(2)} kWh)</span>`);
             }
@@ -2494,7 +2504,7 @@ document.addEventListener('DOMContentLoaded', function() {
         function renderGroupedCards(groupList, container, emptyText) {
             if (!container) return;
             if (groupList.length === 0) {
-                container.innerHTML = `<div style="color: #7f8c8d; font-style: italic; padding: 0.5rem 0;">${emptyText}</div>`;
+                container.innerHTML = `<div style="color: #94A3B8; font-style: italic; padding: 0.5rem 0;">${emptyText}</div>`;
                 return;
             }
 
@@ -2502,7 +2512,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const totalRooms = group.items.length;
                 const firstItem = group.items[0];
                 const vMeta = firstItem?.visualMeta || lifecycleState.recos[firstItem?.id]?.visualMeta || {
-                    icon: '⚙️', equip: 'ÉQUIPEMENT', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1'
+                    icon: '⚙️', equip: 'ÉQUIPEMENT', bg: 'rgba(30, 41, 59, 0.85)', color: '#CBD5E1', border: '#334155'
                 };
                 const timingLabel = group.level === 1
                     ? '🟢 À FAIRE MAINTENANT'
@@ -2558,11 +2568,11 @@ document.addEventListener('DOMContentLoaded', function() {
                                 ${gainPills}
                             </div>
                             <details class="action-details-drawer" onclick="event.stopPropagation()" style="margin-top: 8px;">
-                                <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #64748b; user-select: none;">
+                                <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #94A3B8; user-select: none;">
                                     ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
                                 </summary>
                                 <div style="margin-top: 6px;">
-                                    ${uImp?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px;">📐 ${uImp.physicsProof}</div>` : ''}
+                                    ${uImp?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #CBD5E1; background: #070D19; border: 1px solid #334155; border-radius: 6px; padding: 5px 9px; margin-bottom: 6px;">📐 ${uImp.physicsProof}</div>` : ''}
                                     ${buildActionArbitrageHtml(item.actionKey, uImp, tInfo.factor, item)}
                                 </div>
                             </details>
@@ -2706,11 +2716,11 @@ document.addEventListener('DOMContentLoaded', function() {
                             ${groupGainPills}
                         </div>
                         <details class="action-details-drawer" style="margin-bottom: 0.65rem;">
-                            <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #64748b; user-select: none;">
+                            <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #94A3B8; user-select: none;">
                                 ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
                             </summary>
                             <div style="margin-top: 6px;">
-                                ${group.items[0]?.unitImpact?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px;">📐 ${group.items[0].unitImpact.physicsProof}</div>` : ''}
+                                ${group.items[0]?.unitImpact?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #CBD5E1; background: #070D19; border: 1px solid #334155; border-radius: 6px; padding: 5px 9px; margin-bottom: 6px;">📐 ${group.items[0].unitImpact.physicsProof}</div>` : ''}
                                 ${buildActionArbitrageHtml(group.actionKey, { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur }, 1.0, group.items[0])}
                             </div>
                         </details>
@@ -2742,7 +2752,7 @@ document.addEventListener('DOMContentLoaded', function() {
         function renderCompletedCards(completedList, container, emptyText) {
             if (!container) return;
             if (!completedList || completedList.length === 0) {
-                container.innerHTML = `<div style="color: #7f8c8d; font-style: italic; padding: 0.5rem 0;">${emptyText}</div>`;
+                container.innerHTML = `<div style="color: #94A3B8; font-style: italic; padding: 0.5rem 0;">${emptyText}</div>`;
                 return;
             }
 
@@ -2781,7 +2791,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             ${gainBadge}
                         </div>
                         <div class="reco-title" style="margin-bottom: 0.25rem; text-decoration: line-through; opacity: 0.85;">${item.title}</div>
-                        <div class="reco-text" style="font-size: 0.82rem; color: #64748B;">${item.text}</div>
+                        <div class="reco-text" style="font-size: 0.82rem; color: #94A3B8;">${item.text}</div>
                     </div>
                 `;
 
@@ -2979,19 +2989,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 if (isExpired) {
                     return `
-                        <div style="background: #fef2f2; border: 2px solid #ef4444; border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.15);">
+                        <div style="background: rgba(127, 29, 29, 0.4); border: 2px solid #EF4444; border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.25);">
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span style="font-size: 1.5rem;">🔔</span>
                                 <div>
-                                    <div style="font-weight: 800; color: #991b1b; font-size: 0.98rem;">
+                                    <div style="font-weight: 800; color: #FECACA; font-size: 0.98rem;">
                                         ${meta.endTitle} — 📍 ${t.zoneName}
                                     </div>
-                                    <div style="font-size: 0.85rem; color: #b91c1c; margin-top: 2px;">
+                                    <div style="font-size: 0.85rem; color: #FCA5A5; margin-top: 2px;">
                                         Les ${t.durationMin} min sont terminées : <strong>${meta.endBody}</strong>
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" onclick="window.solsticeDismissWindowTimer('${t.id}')" style="background: #16a34a; color: white; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 800; font-size: 0.85rem; cursor: pointer;">
+                            <button type="button" onclick="window.solsticeDismissWindowTimer('${t.id}')" style="background: #10B981; color: #052E16; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 800; font-size: 0.85rem; cursor: pointer;">
                                 ${meta.btnDone}
                             </button>
                         </div>
@@ -3001,23 +3011,23 @@ document.addEventListener('DOMContentLoaded', function() {
                     const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
                     const ss = String(totalSec % 60).padStart(2, '0');
                     return `
-                        <div style="background: #f0f9ff; border: 1px solid #38bdf8; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div style="background: rgba(12, 74, 110, 0.35); border: 1px solid #38BDF8; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span style="font-size: 1.35rem;">${meta.icon}</span>
                                 <div>
-                                    <div style="font-weight: 800; color: #0369a1; font-size: 0.92rem;">
-                                        ${meta.activeVerb} dans 📍 ${t.zoneName} — Rappel dans <span style="font-family: monospace; font-size: 1.05rem; background: #e0f2fe; padding: 2px 7px; border-radius: 6px; color: #0284c7;">${mm}:${ss}</span>
+                                    <div style="font-weight: 800; color: #BAE6FD; font-size: 0.92rem;">
+                                        ${meta.activeVerb} dans 📍 ${t.zoneName} — Rappel dans <span style="font-family: monospace; font-size: 1.05rem; background: rgba(14, 165, 233, 0.25); padding: 2px 7px; border-radius: 6px; color: #7DD3FC;">${mm}:${ss}</span>
                                     </div>
-                                    <div style="font-size: 0.8rem; color: #0c4a6e; margin-top: 2px;">
+                                    <div style="font-size: 0.8rem; color: #94A3B8; margin-top: 2px;">
                                         Vous serez notifié automatiquement dès la fin du compte à rebours (${t.durationMin} min).
                                     </div>
                                 </div>
                             </div>
                             <div style="display: flex; gap: 6px; align-items: center;">
-                                <button type="button" onclick="window.solsticeTestWindowTimerAlert('${t.id}')" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; border-radius: 6px; padding: 5px 10px; font-weight: 700; font-size: 0.75rem; cursor: pointer;" title="Tester l'alerte de fin de chrono dans 2 secondes">
+                                <button type="button" onclick="window.solsticeTestWindowTimerAlert('${t.id}')" style="background: rgba(14, 165, 233, 0.2); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 6px; padding: 5px 10px; font-weight: 700; font-size: 0.75rem; cursor: pointer;" title="Tester l'alerte de fin de chrono dans 2 secondes">
                                     🔔 Tester alerte (2s)
                                 </button>
-                                <button type="button" onclick="window.solsticeDismissWindowTimer('${t.id}')" style="background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 10px; font-weight: 700; font-size: 0.75rem; cursor: pointer;">
+                                <button type="button" onclick="window.solsticeDismissWindowTimer('${t.id}')" style="background: #1E293B; color: #E2E8F0; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; font-weight: 700; font-size: 0.75rem; cursor: pointer;">
                                     ${meta.btnShort}
                                 </button>
                             </div>

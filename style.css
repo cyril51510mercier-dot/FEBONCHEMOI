@@ -917,3 +917,146 @@ tr:last-child td {
     }
 }
 
+/* ================================================================== */
+/* 10. MODE SIMPLE / EXPERT, ANIMATIONS MÉTÉO CAD & CONFIG SOMBRE     */
+/* ================================================================== */
+
+body:not(.solstice-expert-mode) .expert-only {
+    display: none !important;
+}
+body.solstice-expert-mode .simple-only {
+    display: none !important;
+}
+
+@keyframes star-twinkle {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 0.95; }
+}
+@keyframes cloud-drift {
+    0%, 100% { transform: translateX(0px); }
+    50% { transform: translateX(18px); }
+}
+@keyframes rain-fall {
+    0% { stroke-dashoffset: 0; opacity: 0.75; }
+    100% { stroke-dashoffset: -28; opacity: 0.35; }
+}
+@keyframes sun-rays-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.anim-star-twinkle {
+    animation: star-twinkle 3.2s ease-in-out infinite;
+}
+.anim-cloud-drift {
+    animation: cloud-drift 12s ease-in-out infinite;
+}
+.anim-rain-fall {
+    stroke-dasharray: 5 9;
+    animation: rain-fall 1.1s linear infinite;
+}
+.anim-sun-rays {
+    transform-origin: 135px 98px;
+    animation: sun-rays-spin 36s linear infinite;
+}
+
+.cad-clickable-zone {
+    cursor: pointer;
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+.cad-clickable-zone:hover {
+    transform: translateY(-1px);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.38));
+}
+
+/* Thème sombre harmonisé pour setup.html (Console Configuration BEM) */
+body.solstice-setup-page {
+    background-color: #070B14;
+    color: #F1F5F9;
+    padding: 14px 12px 36px 12px;
+}
+.setup-master-card {
+    max-width: 1180px;
+    margin: 0 auto;
+    background: #0B101D;
+    border: 1px solid rgba(30, 41, 59, 0.9);
+    border-radius: 24px;
+    padding: 18px 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+.solstice-setup-page h1,
+.solstice-setup-page h2,
+.solstice-setup-page h3,
+.solstice-setup-page h4 {
+    color: #F8FAFC;
+}
+.solstice-setup-page label {
+    color: #CBD5E1;
+}
+.solstice-setup-page .config-card,
+.solstice-setup-page .zone-selector-container,
+.solstice-setup-page .config-section {
+    max-width: 100%;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #1E293B;
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.solstice-setup-page #expertForm {
+    max-width: 100%;
+}
+.solstice-setup-page input[type="text"],
+.solstice-setup-page input[type="number"],
+.solstice-setup-page select,
+.solstice-setup-page textarea {
+    background-color: #070D19;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    border-radius: 8px;
+}
+.solstice-setup-page input[type="text"]::placeholder,
+.solstice-setup-page input[type="number"]::placeholder {
+    color: #64748B;
+}
+.solstice-setup-page input:focus,
+.solstice-setup-page select:focus,
+.solstice-setup-page textarea:focus {
+    border-color: #D96B43;
+    box-shadow: 0 0 0 3px rgba(217, 107, 67, 0.22);
+}
+.solstice-setup-page .usage-grid label {
+    background: #0B1426;
+    border: 1px solid #334155;
+    color: #E2E8F0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.solstice-setup-page .usage-grid label:hover {
+    background: #1E293B;
+    border-color: #475569;
+}
+.solstice-setup-page .window-block {
+    background: #070D19;
+    border: 1px solid #1E293B;
+    border-left: 4px solid #D96B43;
+    color: #E2E8F0;
+}
+.solstice-setup-page #duplicateContainer {
+    background: #070D19 !important;
+    border: 1px solid #1E293B;
+}
+.solstice-setup-page #outdoorNotice {
+    background: rgba(14, 165, 233, 0.14) !important;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #BAE6FD !important;
+}
+.solstice-setup-page #supabaseHistorySqlBox {
+    background: #070D19 !important;
+    color: #7DD3FC !important;
+    border-color: #334155 !important;
+}
+

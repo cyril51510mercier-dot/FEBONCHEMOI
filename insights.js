@@ -6,6 +6,9 @@
 
 (function() {
     const STORAGE_MODE = 'SOLSTICE_HOUSE_MODE';
+    const STORAGE_DISPLAY_MODE = 'SOLSTICE_DISPLAY_MODE';
+    const STORAGE_CHART_PERIOD = 'SOLSTICE_CHART_PERIOD';
+    const STORAGE_CHART_ROOM = 'SOLSTICE_CHART_ROOM';
     const STORAGE_HISTORY = 'SOLSTICE_HISTORY_LOG';
     const STORAGE_DAILY = 'SOLSTICE_DAILY_STATS';
     const STORAGE_AI_MODEL = 'SOLSTICE_AI_MODEL';
@@ -64,9 +67,48 @@
     }
 
     // ========================================================================
-    // 1. MODES CONTEXTUELS & PROFIL MULTI-BÂTIMENTS
+    // 1. MODES CONTEXTUELS, AFFICHAGE SIMPLE/EXPERT & PROFIL MULTI-BÂTIMENTS
     // ========================================================================
     const VALID_MODES = ['normal', 'absence', 'canicule', 'grand_froid'];
+
+    function getDisplayMode() {
+        const m = localStorage.getItem(STORAGE_DISPLAY_MODE);
+        return (m === 'expert') ? 'expert' : 'simple';
+    }
+
+    function isExpertMode() {
+        return getDisplayMode() === 'expert';
+    }
+
+    function applyDisplayModeClass(mode) {
+        const isExp = (mode === 'expert');
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+            document.body.classList.toggle('solstice-expert-mode', isExp);
+            document.body.classList.toggle('solstice-simple-mode', !isExp);
+        }
+        if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+            const cb = document.getElementById('expert-mode-checkbox');
+            if (cb) cb.checked = isExp;
+        }
+        return isExp ? 'expert' : 'simple';
+    }
+
+    function setDisplayMode(mode) {
+        const clean = (mode === 'expert') ? 'expert' : 'simple';
+        localStorage.setItem(STORAGE_DISPLAY_MODE, clean);
+        return applyDisplayModeClass(clean);
+    }
+
+    function toggleExpertMode(isExpert) {
+        setDisplayMode(isExpert ? 'expert' : 'simple');
+        if (typeof window.recalculerToutLeDashboard === 'function') {
+            window.recalculerToutLeDashboard();
+        } else if (typeof window.solsticeRefreshReco === 'function') {
+            window.solsticeRefreshReco();
+        } else if (window.SolsticeInsights && typeof window.SolsticeInsights.refreshIndex === 'function') {
+            window.SolsticeInsights.refreshIndex();
+        }
+    }
 
     function getHouseMode() {
         const m = localStorage.getItem(STORAGE_MODE) || 'normal';
@@ -1255,11 +1297,288 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
     }
 
     // ========================================================================
+    // 4B. GRAPHIQUES D'HISTORIQUE 24H / 7 JOURS (SVG INTERACTIF)
+    // ========================================================================
+    function formatChartTimeLabel(ts, period) {
+        const d = new Date(ts);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        if (period === '7d') {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mo = String(d.getMonth() + 1).padStart(2, '0');
+            return `${dd}/${mo} ${hh}h`;
+        }
+        return `${hh}h${mm}`;
+    }
+
+    function buildHistoryChartData(period = '24h', roomFilter = 'all', houseConfigOpt = null) {
+        const cleanPeriod = (period === '7d') ? '7d' : '24h';
+        const history = safeJsonGet(STORAGE_HISTORY, []);
+        const houseCfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const now = Date.now();
+        const cutoffMs = now - (cleanPeriod === '7d' ? 7 * 86400000 : 86400000);
+
+        const roomNamesSet = new Set();
+        Object.entries(houseCfg).forEach(([zId, z]) => {
+            if (zId === 'global' || !z || typeof z !== 'object') return;
+            const n = z.name || zId;
+            if (!isOutdoorOrBuffer(n, z, true)) roomNamesSet.add(n);
+        });
+        (Array.isArray(history) ? history : []).forEach(pt => {
+            if (!pt || !pt.rooms || typeof pt.rooms !== 'object') return;
+            Object.keys(pt.rooms).forEach(rName => {
+                const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
+                if (!isOutdoorOrBuffer(rName, zCfg, true)) roomNamesSet.add(rName);
+            });
+        });
+        const availableRooms = Array.from(roomNamesSet).sort((a, b) => a.localeCompare(b, 'fr'));
+        const activeFilter = (roomFilter && roomFilter !== 'all' && availableRooms.includes(roomFilter)) ? roomFilter : 'all';
+
+        const points = [];
+        const sortedHist = (Array.isArray(history) ? history.slice() : []).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+        sortedHist.forEach(pt => {
+            if (!pt || typeof pt.ts !== 'number' || pt.ts < cutoffMs || !pt.rooms) return;
+            let tAir = null;
+            let tWalls = null;
+            const tExt = (typeof pt.tExt === 'number' && !isNaN(pt.tExt)) ? parseFloat(pt.tExt.toFixed(1)) : null;
+
+            if (activeFilter === 'all') {
+                let sAir = 0, sWall = 0, cAir = 0, cWall = 0;
+                const entries = Object.entries(pt.rooms);
+                entries.forEach(([rName, rVal]) => {
+                    if (!rVal || typeof rVal.ta !== 'number' || isNaN(rVal.ta)) return;
+                    const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
+                    if (isOutdoorOrBuffer(rName, zCfg, false)) return;
+                    sAir += rVal.ta;
+                    cAir++;
+                    if (typeof rVal.tStruct === 'number' && !isNaN(rVal.tStruct)) {
+                        sWall += rVal.tStruct;
+                        cWall++;
+                    }
+                });
+                if (cAir === 0) {
+                    entries.forEach(([rName, rVal]) => {
+                        if (!rVal || typeof rVal.ta !== 'number' || isNaN(rVal.ta)) return;
+                        const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
+                        if (isOutdoorOrBuffer(rName, zCfg, true)) return;
+                        sAir += rVal.ta;
+                        cAir++;
+                        if (typeof rVal.tStruct === 'number' && !isNaN(rVal.tStruct)) {
+                            sWall += rVal.tStruct;
+                            cWall++;
+                        }
+                    });
+                }
+                if (cAir > 0) {
+                    tAir = parseFloat((sAir / cAir).toFixed(1));
+                    tWalls = cWall > 0 ? parseFloat((sWall / cWall).toFixed(1)) : tAir;
+                }
+            } else {
+                const rVal = pt.rooms[activeFilter];
+                if (rVal && typeof rVal.ta === 'number' && !isNaN(rVal.ta)) {
+                    tAir = parseFloat(rVal.ta.toFixed(1));
+                    tWalls = (typeof rVal.tStruct === 'number' && !isNaN(rVal.tStruct)) ? parseFloat(rVal.tStruct.toFixed(1)) : tAir;
+                }
+            }
+
+            if (tAir !== null) {
+                points.push({
+                    ts: pt.ts,
+                    label: formatChartTimeLabel(pt.ts, cleanPeriod),
+                    tAir,
+                    tWalls,
+                    tExt
+                });
+            }
+        });
+
+        let rawMin = 19, rawMax = 22;
+        let sumAir = 0, sumWalls = 0, sumExt = 0, cExt = 0;
+        let minAir = 999, maxAir = -999;
+
+        points.forEach(p => {
+            sumAir += p.tAir;
+            sumWalls += (p.tWalls !== null ? p.tWalls : p.tAir);
+            if (p.tAir < minAir) minAir = p.tAir;
+            if (p.tAir > maxAir) maxAir = p.tAir;
+            rawMin = Math.min(rawMin, p.tAir, p.tWalls ?? p.tAir, p.tExt ?? p.tAir);
+            rawMax = Math.max(rawMax, p.tAir, p.tWalls ?? p.tAir, p.tExt ?? p.tAir);
+            if (p.tExt !== null) {
+                sumExt += p.tExt;
+                cExt++;
+            }
+        });
+
+        const minTemp = Math.floor(rawMin - 1.5);
+        const maxTemp = Math.ceil(rawMax + 1.5);
+        const n = points.length;
+
+        return {
+            period: cleanPeriod,
+            roomFilter: activeFilter,
+            points,
+            availableRooms,
+            minTemp,
+            maxTemp,
+            stats: {
+                count: n,
+                avgAir: n > 0 ? parseFloat((sumAir / n).toFixed(1)) : null,
+                minAir: n > 0 ? parseFloat(minAir.toFixed(1)) : null,
+                maxAir: n > 0 ? parseFloat(maxAir.toFixed(1)) : null,
+                avgWalls: n > 0 ? parseFloat((sumWalls / n).toFixed(1)) : null,
+                avgExt: cExt > 0 ? parseFloat((sumExt / cExt).toFixed(1)) : null
+            }
+        };
+    }
+
+    function renderHistoryChartHtml(periodOpt = null, roomFilterOpt = null, houseConfigOpt = null) {
+        const period = periodOpt || localStorage.getItem(STORAGE_CHART_PERIOD) || '24h';
+        const roomFilter = roomFilterOpt || localStorage.getItem(STORAGE_CHART_ROOM) || 'all';
+        const data = buildHistoryChartData(period, roomFilter, houseConfigOpt);
+
+        const roomOptionsHtml = [
+            `<option value="all" ${data.roomFilter === 'all' ? 'selected' : ''}>🌐 Moyenne du bâtiment</option>`,
+            ...data.availableRooms.map(r => `<option value="${r.replace(/"/g, '&quot;')}" ${data.roomFilter === r ? 'selected' : ''}>🏡 ${r}</option>`)
+        ].join('');
+
+        const controlsHtml = `
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                    <select aria-label="Choisir la pièce du graphique" onchange="window.SolsticeInsights?.setChartRoom(this.value)" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-100 outline-none cursor-pointer">
+                        ${roomOptionsHtml}
+                    </select>
+                </div>
+                <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+                    <button type="button" onclick="window.SolsticeInsights?.setChartPeriod('24h')" class="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer border-0 ${data.period === '24h' ? 'bg-sky-500 text-slate-950' : 'bg-transparent text-slate-300 hover:text-white'}">24 heures</button>
+                    <button type="button" onclick="window.SolsticeInsights?.setChartPeriod('7d')" class="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer border-0 ${data.period === '7d' ? 'bg-sky-500 text-slate-950' : 'bg-transparent text-slate-300 hover:text-white'}">7 jours</button>
+                </div>
+            </div>
+        `;
+
+        if (data.points.length < 2) {
+            return `
+                ${controlsHtml}
+                <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-4 py-6 text-center text-xs text-slate-400">
+                    📈 Collecte des relevés en cours (${data.points.length}/2 points sur ${data.period === '7d' ? '7 jours' : '24h'}).<br>
+                    <span class="text-[11px] text-slate-500">Lancez un <strong>⚡ Super Scan</strong> ou passez sur <strong>7 jours</strong> pour visualiser les courbes Air, Parois et Extérieur.</span>
+                </div>
+            `;
+        }
+
+        const W = 760, H = 225;
+        const padL = 42, padR = 16, padT = 16, padB = 28;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const tMin = data.minTemp;
+        const tMax = Math.max(tMin + 2, data.maxTemp);
+        const spanT = tMax - tMin;
+
+        const minTs = data.points[0].ts;
+        const maxTs = data.points[data.points.length - 1].ts;
+        const spanTs = Math.max(60000, maxTs - minTs);
+
+        const toX = (ts, idx) => (data.points.length === 1 || maxTs === minTs)
+            ? (padL + (idx / Math.max(1, data.points.length - 1)) * plotW)
+            : (padL + ((ts - minTs) / spanTs) * plotW);
+        const toY = (t) => padT + plotH - (((t - tMin) / spanT) * plotH);
+
+        // Grille horizontale (5 paliers)
+        const gridLines = [];
+        for (let i = 0; i <= 4; i++) {
+            const val = tMin + (spanT * i) / 4;
+            const y = toY(val).toFixed(1);
+            gridLines.push(`
+                <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1E293B" stroke-width="1" stroke-dasharray="3 4"/>
+                <text x="${padL - 6}" y="${parseFloat(y) + 3}" text-anchor="end" fill="#64748B" font-size="10" font-weight="600">${Math.round(val)}°</text>
+            `);
+        }
+
+        // Bande de confort 19–22 °C
+        const y22 = Math.max(padT, Math.min(padT + plotH, toY(22)));
+        const y19 = Math.max(padT, Math.min(padT + plotH, toY(19)));
+        const bandH = Math.max(0, y19 - y22);
+        const comfortBandHtml = bandH > 2 ? `
+            <rect x="${padL}" y="${y22.toFixed(1)}" width="${plotW}" height="${bandH.toFixed(1)}" fill="rgba(16, 185, 129, 0.11)" stroke="rgba(16, 185, 129, 0.28)" stroke-width="0.8"/>
+            <text x="${W - padR - 4}" y="${(y22 + 11).toFixed(1)}" text-anchor="end" fill="#34D399" font-size="9.5" font-weight="700" opacity="0.8">Zone confort 19–22°C</text>
+        ` : '';
+
+        const airPts = [];
+        const wallPts = [];
+        const extPts = [];
+        const stepSample = Math.max(1, Math.ceil(data.points.length / 36));
+        const dotTooltips = [];
+
+        data.points.forEach((p, idx) => {
+            const x = toX(p.ts, idx).toFixed(1);
+            const yAir = toY(p.tAir).toFixed(1);
+            airPts.push(`${x},${yAir}`);
+            if (p.tWalls !== null) wallPts.push(`${x},${toY(p.tWalls).toFixed(1)}`);
+            if (p.tExt !== null) extPts.push(`${x},${toY(p.tExt).toFixed(1)}`);
+
+            if (idx % stepSample === 0 || idx === data.points.length - 1) {
+                const tip = `${p.label} • Air ${p.tAir}°C | Parois ${p.tWalls ?? p.tAir}°C${p.tExt !== null ? ` | Ext. ${p.tExt}°C` : ''}`;
+                dotTooltips.push(`<circle cx="${x}" cy="${yAir}" r="3.4" fill="#38BDF8" stroke="#0B101D" stroke-width="1.2"><title>${tip}</title></circle>`);
+            }
+        });
+
+        // Axe X (5 repères)
+        const xLabelsHtml = [];
+        const labelCount = Math.min(5, data.points.length);
+        for (let i = 0; i < labelCount; i++) {
+            const idx = Math.round((i / Math.max(1, labelCount - 1)) * (data.points.length - 1));
+            const p = data.points[idx];
+            const x = toX(p.ts, idx).toFixed(1);
+            const anchor = i === 0 ? 'start' : (i === labelCount - 1 ? 'end' : 'middle');
+            xLabelsHtml.push(`<text x="${x}" y="${H - 7}" text-anchor="${anchor}" fill="#94A3B8" font-size="10" font-weight="600">${p.label}</text>`);
+        }
+
+        return `
+            ${controlsHtml}
+            <div class="rounded-xl bg-[#070D19] border border-slate-800 p-2 sm:p-3">
+                <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" role="img" aria-label="Évolution thermique Air, Parois et Extérieur">
+                    ${gridLines.join('')}
+                    ${comfortBandHtml}
+                    ${extPts.length >= 2 ? `<polyline fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round" points="${extPts.join(' ')}"/>` : ''}
+                    ${wallPts.length >= 2 ? `<polyline fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${wallPts.join(' ')}"/>` : ''}
+                    <polyline fill="none" stroke="#38BDF8" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" points="${airPts.join(' ')}"/>
+                    ${dotTooltips.join('')}
+                    ${xLabelsHtml.join('')}
+                </svg>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-800/80 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-sky-300 font-bold"><span style="display:inline-block;width:12px;height:3px;background:#38BDF8;border-radius:2px;"></span> Air intérieur (${data.stats.avgAir}°C moy · ${data.stats.minAir}→${data.stats.maxAir}°C)</span>
+                        <span class="inline-flex items-center gap-1.5 text-amber-300 font-bold"><span style="display:inline-block;width:12px;height:3px;background:#F59E0B;border-radius:2px;"></span> Parois (${data.stats.avgWalls}°C moy)</span>
+                        ${data.stats.avgExt !== null ? `<span class="inline-flex items-center gap-1.5 text-slate-300 font-semibold"><span style="display:inline-block;width:12px;border-top:2px dashed #94A3B8;"></span> Extérieur (${data.stats.avgExt}°C moy)</span>` : ''}
+                    </div>
+                    <span class="text-slate-500">${data.stats.count} relevés affichés</span>
+                </div>
+            </div>
+        `;
+    }
+
+    function setChartPeriod(period) {
+        const clean = (period === '7d') ? '7d' : '24h';
+        localStorage.setItem(STORAGE_CHART_PERIOD, clean);
+        const el = document.getElementById('history-chart-container');
+        if (el) el.innerHTML = renderHistoryChartHtml(clean, null);
+    }
+
+    function setChartRoom(roomName) {
+        const clean = roomName || 'all';
+        localStorage.setItem(STORAGE_CHART_ROOM, clean);
+        const el = document.getElementById('history-chart-container');
+        if (el) el.innerHTML = renderHistoryChartHtml(null, clean);
+    }
+
+    // ========================================================================
     // 5. RENDUS UI PROGRESSIFS (INDEX.HTML, PIECES.HTML, RECO.HTML)
     // ========================================================================
     function renderIndexInsights(metrics, envData, houseConfig, scanData) {
         const currentMode = getHouseMode();
         const bProfile = getBuildingProfile(houseConfig);
+        const isExp = isExpertMode();
+        applyDisplayModeClass(isExp ? 'expert' : 'simple');
 
         // 1. Interrupteur Absence, badge vigilance météo auto & badge bâtiment
         const absCb = document.getElementById('absence-mode-checkbox');
@@ -1353,6 +1672,12 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             `;
         }
 
+        // 3B. Courbes d'évolution 24h / 7 jours
+        const chartEl = document.getElementById('history-chart-container');
+        if (chartEl) {
+            chartEl.innerHTML = renderHistoryChartHtml(null, null, houseConfig);
+        }
+
         // 4. Tiroir Apprentissage IA & Bilans (Mensuel / Annuel)
         const aiEl = document.getElementById('ai-reports-container');
         if (aiEl) {
@@ -1366,13 +1691,16 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             const calibratedList = [];
             Object.entries(model.rooms || {}).forEach(([rName, info]) => {
                 if (info.confidencePct >= 10) {
-                    calibratedList.push(`<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200">${rName} : τ ×${info.learnedTauFactor} (${info.confidencePct}% conf.)</span>`);
+                    const calTxt = isExp
+                        ? `${rName} : τ ×${info.learnedTauFactor} (${info.confidencePct}% conf.)`
+                        : `${rName} : inertie apprise (${info.confidencePct}% fiable)`;
+                    calibratedList.push(`<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200">${calTxt}</span>`);
                 }
                 (info.anomalies || []).forEach(a => aiAnomalies.push(`<li><strong>${rName}</strong> : ${a}</li>`));
             });
 
             const proofsHtml = proofs.length > 0
-                ? proofs.map(p => `<div class="text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">✅ <strong>${p.zoneName}</strong> (${p.actionKey}) : ${p.beforeRh}%→${p.afterRh}% HR, ${p.beforeTa}→${p.afterTa}°C (durée IA ×${p.learnedFactorApplied || 1})</div>`).join('')
+                ? proofs.map(p => `<div class="text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">✅ <strong>${p.zoneName}</strong> (${p.actionKey}) : ${p.beforeRh}%→${p.afterRh}% HR, ${p.beforeTa}→${p.afterTa}°C${isExp ? ` (durée IA ×${p.learnedFactorApplied || 1})` : ''}</div>`).join('')
                 : `<div class="text-[11px] text-slate-500 italic">Les preuves Avant/Après apparaîtront 15 à 60 min après validation d'une action.</div>`;
 
             aiEl.innerHTML = `
@@ -1387,10 +1715,10 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3">
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Pourcentage de relevés durant lesquels l'habitat était dans la plage de confort PMV équilibrée (-0,25 à +0,30)">
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Pourcentage de relevés durant lesquels l'habitat était dans la plage de confort équilibrée">
                         <div class="text-[11px] font-bold text-slate-200">🎯 Temps en zone de confort</div>
                         <div class="text-sm font-black text-emerald-300 mt-0.5">${rep.neutralComfortPct !== null ? rep.neutralComfortPct + ' % des relevés' : '--'}</div>
-                        <div class="text-[10px] text-slate-500 mt-0.5">PMV équilibré (−0,25 à +0,30)</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">${isExp ? 'PMV équilibré (−0,25 à +0,30)' : 'Confort ressenti idéal'}</div>
                     </div>
                     <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5" title="Moyenne des mesures de température d'air et d'humidité relative sur la période sélectionnée">
                         <div class="text-[11px] font-bold text-slate-200">🌡️ Climat intérieur moyen</div>
@@ -1428,6 +1756,8 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         const simEl = document.getElementById('renovation-simulator-container');
         const eng = getEngine();
         const tExt = (typeof envData.t_ext === 'number') ? envData.t_ext : 10;
+        const isExp = isExpertMode();
+        applyDisplayModeClass(isExp ? 'expert' : 'simple');
 
         if (healthEl) {
             const condCards = [];
@@ -1442,6 +1772,10 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                 const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(zName, rData.ta) : rData.ta;
                 const cond = calculateCondensationRisk(zone, rData.ta, rData.rh, tExt, tStruct);
 
+                const condSubHtml = isExp
+                    ? `T° surface min : <strong>${cond.minSurfTemp}°C</strong> · Rosée : <strong>${cond.dewPointInt}°C</strong> · HR surface : <strong>${cond.rhSurfacePct}%</strong>`
+                    : `Paroi la plus froide : <strong>${cond.minSurfTemp}°C</strong> · Humidité paroi : <strong>${cond.rhSurfacePct}%</strong>`;
+
                 condCards.push(`
                     <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
@@ -1449,7 +1783,7 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white" style="background:${cond.color}">${cond.label}</span>
                         </div>
                         <div class="text-[11px] text-slate-300">
-                            T° surface min : <strong>${cond.minSurfTemp}°C</strong> · Rosée : <strong>${cond.dewPointInt}°C</strong> · HR surface : <strong>${cond.rhSurfacePct}%</strong>
+                            ${condSubHtml}
                         </div>
                     </div>
                 `);
@@ -1469,7 +1803,7 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                             </div>
                             <div class="text-[10px] text-slate-300 flex justify-between">
                                 <span>🪟 ${prof.pctWindows}% · 🧱 ${prof.pctOpaque}% · 🌀 ${prof.pctVent}%</span>
-                                <span><strong>${prof.totalW} W</strong> (τ=${prof.tauHours}h)</span>
+                                <span>${isExp ? `<strong>${prof.totalW} W</strong> (τ=${prof.tauHours}h)` : `<strong>${prof.totalW} W</strong>`}</span>
                             </div>
                         </div>
                     `);
@@ -1479,11 +1813,11 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             healthEl.innerHTML = `
                 <div class="space-y-4">
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">💧 Radar Risque Condensation & Moisissures (ISO 13788)</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">${isExp ? '💧 Radar Risque Condensation & Moisissures (ISO 13788)' : '💧 Risque d\'humidité & moisissures sur les parois'}</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${condCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce configurée.</span>'}</div>
                     </div>
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">🏰 Décomposition des pertes : Pièce Passoire vs Forteresse</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">${isExp ? '🏰 Décomposition des pertes : Pièce Passoire vs Forteresse' : '🏰 Qualité d\'isolation par pièce (Passoire vs Forteresse)'}</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${profileCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce habitable.</span>'}</div>
                     </div>
                 </div>
@@ -1527,41 +1861,58 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
                     out.innerHTML = '<span class="text-slate-400 italic">Configurez au moins une pièce habitable pour simuler.</span>';
                     return;
                 }
+                const expNow = isExpertMode();
+                const pctGain = Math.round((res.deltaH / Math.max(1, res.beforeH)) * 100);
                 out.innerHTML = `
                     <div class="font-extrabold text-white mb-0.5">${res.scenarioLabel}</div>
                     <div class="text-[11px] text-slate-400 mb-2.5">${res.scenarioDesc}</div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Déperditions évitées</div><strong class="text-sm text-emerald-400">-${res.deltaH} W/K</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Déperditions évitées</div><strong class="text-sm text-emerald-400">${expNow ? `-${res.deltaH} W/K` : `-${pctGain}% de fuites`}</strong></div>
                         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Économie annuelle</div><strong class="text-sm text-emerald-400">${res.savedKwhYear} kWh (~${res.savedEurYear} €/an)</strong></div>
-                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Inertie & Réveil 07h</div><strong class="text-sm text-sky-400">+${res.deltaWakeup07h} °C (τ ${res.beforeTau}→${res.afterTau}h)</strong></div>
-                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Pièces à risque condensation</div><strong class="text-sm text-indigo-300">${res.beforeRiskCount} → ${res.afterRiskCount}</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">${expNow ? 'Inertie & Réveil 07h' : 'Gain au réveil (07h)'}</div><strong class="text-sm text-sky-400">+${res.deltaWakeup07h} °C${expNow ? ` (τ ${res.beforeTau}→${res.afterTau}h)` : ''}</strong></div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5"><div class="text-[10px] text-slate-400">Pièces à risque humidité</div><strong class="text-sm text-indigo-300">${res.beforeRiskCount} → ${res.afterRiskCount}</strong></div>
                     </div>
                 `;
             };
 
             document.getElementById('sim-reno-zone')?.addEventListener('change', runSimUI);
             document.getElementById('sim-reno-scenario')?.addEventListener('change', runSimUI);
+            simEl._runSimUI = runSimUI;
             runSimUI();
+        } else if (simEl && typeof simEl._runSimUI === 'function') {
+            simEl._runSimUI();
         }
     }
 
     function renderCompletedProofsHtml() {
         const proofs = safeJsonGet(STORAGE_PROOFS, []).slice(-6).reverse();
         if (proofs.length === 0) return '';
+        const isExp = isExpertMode();
         const rows = proofs.map(p => {
             if (p.status === 'measured') {
-                return `<div style="font-size:0.8rem; padding:6px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; color:#166534;">
-                    ✅ <strong>${p.zoneName}</strong> (${p.actionKey}) — Mesuré : <strong>${p.beforeRh}% → ${p.afterRh}% HR</strong> | <strong>${p.beforeTa} → ${p.afterTa} °C</strong> (durée IA ×${p.learnedFactorApplied || 1})
+                return `<div style="font-size:0.8rem; padding:7px 11px; background:rgba(6,78,59,0.35); border:1px solid rgba(16,185,129,0.4); border-radius:8px; color:#A7F3D0;">
+                    ✅ <strong>${p.zoneName}</strong> (${p.actionKey}) — Mesuré : <strong>${p.beforeRh}% → ${p.afterRh}% HR</strong> | <strong>${p.beforeTa} → ${p.afterTa} °C</strong>${isExp ? ` (durée IA ×${p.learnedFactorApplied || 1})` : ''}
                 </div>`;
             }
-            return `<div style="font-size:0.8rem; padding:6px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#475569;">
+            return `<div style="font-size:0.8rem; padding:7px 11px; background:rgba(15,23,42,0.85); border:1px solid #334155; border-radius:8px; color:#CBD5E1;">
                 ⏳ <strong>${p.zoneName}</strong> (${p.actionKey}) — Référence avant action enregistrée (${p.beforeTa} °C, ${p.beforeRh}% HR), bilan après action en attente...
             </div>`;
         }).join('');
-        return `<div style="margin-top:0.75rem; display:flex; flex-direction:column; gap:6px;"><strong style="font-size:0.8rem; color:#334155;">📊 Preuves Avant / Après mesurées par vos capteurs :</strong>${rows}</div>`;
+        return `<div style="margin-top:0.75rem; display:flex; flex-direction:column; gap:6px;"><strong style="font-size:0.8rem; color:#CBD5E1;">📊 Preuves Avant / Après mesurées par vos capteurs :</strong>${rows}</div>`;
+    }
+
+    if (typeof document !== 'undefined') {
+        applyDisplayModeClass(getDisplayMode());
+        if (typeof document.addEventListener === 'function') {
+            document.addEventListener('DOMContentLoaded', () => applyDisplayModeClass(getDisplayMode()));
+        }
     }
 
     window.SolsticeInsights = {
+        getDisplayMode,
+        isExpertMode,
+        setDisplayMode,
+        toggleExpertMode,
         getHouseMode,
         setHouseMode,
         detectAutoWeatherRegime,
@@ -1590,6 +1941,10 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         hydrateHistoryFromCloud,
         exportCloudAIState,
         importCloudAIState,
+        buildHistoryChartData,
+        renderHistoryChartHtml,
+        setChartPeriod,
+        setChartRoom,
         learnRoomThermalParameters,
         getLearnedRoomFactors,
         registerActionBaseline,

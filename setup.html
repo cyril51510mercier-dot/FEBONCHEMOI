@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <link rel="stylesheet" href="style.css">
     <!-- 1. Charger d'abord le SDK Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -22,18 +21,65 @@
     </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Solstice - Configuration Expert BEM</title>
+    <meta name="theme-color" content="#0B101D">
+    <title>SOLSTICE • Configuration du Bâtiment</title>
     <link rel="stylesheet" href="style.css">
     <script src="insights.js"></script>
+    <style>
+        .setup-topbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+            border-bottom: 1px solid rgba(30, 41, 59, 0.85);
+        }
+        .setup-nav-capsule {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #0F172A;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 4px;
+            flex-wrap: wrap;
+        }
+        .setup-nav-pill {
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-decoration: none !important;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+    </style>
 </head>
-<body>
+<body class="solstice-dark-page solstice-setup-page">
 
-    <h1>⚙️ Console Expert Solstice</h1>
-    <p class="subtitle">Modélisation Thermique Bâtiment (BEM) & Cartographie IoT</p>
+    <main class="setup-master-card">
+    <header class="setup-topbar">
+        <div style="display:flex; align-items:center; gap:12px;">
+            <span style="font-size:2.1rem;">⚙️</span>
+            <div>
+                <h1 style="margin:0; font-size:1.65rem; font-weight:900; color:#FFFFFF; line-height:1.15;">SOLSTICE <span style="color:#D96B43; font-weight:300; font-size:1.3rem;">| Configuration du bâtiment</span></h1>
+                <p class="subtitle" style="margin:3px 0 0 0; color:#94A3B8; font-size:0.84rem;">Modélisation Thermique Bâtiment (BEM), profils d'occupation & capteurs IoT</p>
+            </div>
+        </div>
+        <nav class="setup-nav-capsule" aria-label="Navigation Solstice">
+            <a href="index.html" class="setup-nav-pill" style="color:#F1F5F9; background:#1E293B; border:1px solid rgba(71,85,105,0.6);"><span>🏠</span><span>Synthèse</span></a>
+            <a href="pieces.html" class="setup-nav-pill" style="color:#BAE6FD; background:rgba(12,74,110,0.45); border:1px solid rgba(56,189,248,0.3);"><span>🏡</span><span>Pièces</span></a>
+            <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:rgba(120,53,15,0.45); border:1px solid rgba(245,158,11,0.35);"><span>📋</span><span>Plan d'Action</span></a>
+        </nav>
+    </header>
 
-    <div style="margin-top: 15px;">
-    <label for="mainEnergySource" style="font-weight: 600;">Source d'énergie principale de chauffage du logement :</label>
-    <select id="mainEnergySource" style="width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; font-weight: 600;">
+    <div class="config-card">
+    <label for="mainEnergySource" style="font-weight: 700;">Source d'énergie principale de chauffage du logement :</label>
+    <select id="mainEnergySource" style="width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; font-weight: 600;">
         <option value="elec_direct" selected>Électricité directe (Convecteurs / Panneaux rayonnants)</option>
         <option value="pac_air_eau">Pompe à chaleur Air/Eau (COP moyen 3,2)</option>
         <option value="pac_air_air">Pompe à chaleur Air/Air / Climatisation réversible (COP 3,0)</option>
@@ -101,12 +147,12 @@
 
     <!-- Phase 3 : Historique Supabase & Réinitialisation IA -->
     <details class="config-card" style="cursor: default;">
-        <summary style="cursor: pointer; font-weight: 800; color: #0f172a; font-size: 1rem;">
+        <summary style="cursor: pointer; font-weight: 800; color: #F8FAFC; font-size: 1rem;">
             🗄️ Historique Supabase & Apprentissage IA (Cliquer pour déplier ▾)
         </summary>
-        <div style="margin-top: 12px; font-size: 0.88rem; color: #334155;">
+        <div style="margin-top: 12px; font-size: 0.88rem; color: #CBD5E1;">
             <p style="margin-top: 0;">L'IA hybride Solstice ajuste automatiquement l'inertie réelle (τ) et la durée optimale des minuteurs à partir de vos capteurs. Pour archiver aussi ces relevés dans Supabase, créez la table <code>solstice_history</code> :</p>
-            <textarea id="supabaseHistorySqlBox" readonly rows="7" style="width: 100%; font-family: monospace; font-size: 0.78rem; padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc;"></textarea>
+            <textarea id="supabaseHistorySqlBox" readonly rows="7" style="width: 100%; font-family: monospace; font-size: 0.78rem; padding: 8px; border-radius: 6px;"></textarea>
             <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
                 <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 Copier le script SQL</button>
                 <button type="button" id="btnResetAiLearning" style="background: #dc2626; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🧠 Réinitialiser l'apprentissage IA</button>
@@ -141,8 +187,8 @@
         </div>
 
         <!-- Duplication rapide d'une zone existante -->
-        <div id="duplicateContainer" style="margin-top:15px; padding:10px; background:#f1f5f9; border-radius:6px;">
-            <label for="copyFromZone" style="font-weight:bold; font-size:0.85em; color:#334155; display:block; margin-bottom:5px;">
+        <div id="duplicateContainer" style="margin-top:15px; padding:12px; border-radius:8px;">
+            <label for="copyFromZone" style="font-weight:bold; font-size:0.85em; color:#CBD5E1; display:block; margin-bottom:5px;">
                 💡 Copier la configuration d'une zone modèle :
             </label>
             <div style="display:flex; gap:10px;">
@@ -153,7 +199,7 @@
             </div>
         </div>
 
-        <label style="color:var(--primary, #2c3e50); font-size:0.9em; display:block; margin-bottom:8px; margin-top:15px; font-weight:bold;">Usages thermiques de cette zone :</label>
+        <label style="color:#CBD5E1; font-size:0.9em; display:block; margin-bottom:8px; margin-top:15px; font-weight:bold;">Usages thermiques de cette zone :</label>
         <div class="usage-grid" id="usageCheckboxes" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 20px;">
             <label><input type="checkbox" name="usage" value="living"> 🛋️ Salon / Repos</label>
             <label><input type="checkbox" name="usage" value="dining"> 🍽️ Repas</label>
@@ -192,7 +238,7 @@
                     <input type="number" id="ceilingHeight" step="0.05" min="1" value="2.5">
                 </div>
 
-                <div class="full-width" style="margin-top:10px;"><strong style="color:var(--primary, #2c3e50);">Structure des Murs :</strong></div>
+                <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Structure des Parois :</strong></div>
                 <div>
                     <label for="wallMaterial">Matériau des Murs</label>
                     <select id="wallMaterial">
@@ -223,7 +269,7 @@
     <input type="number" id="customWallU" step="0.01" min="0.1" max="4.0" placeholder="Auto si vide (ex: 0.22 DPE)">
 </div>
 
-                <div class="full-width" style="margin-top:10px;"><strong style="color:var(--primary, #2c3e50);">Plafond / Toiture :</strong></div>
+                <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Plafond / Toiture :</strong></div>
                 <div>
                     <label for="ceilingMaterial">Matériau / Inertie Plafond</label>
                     <select id="ceilingMaterial">
@@ -242,7 +288,7 @@
                     </select>
                 </div>
 
-                <div class="full-width" style="margin-top:10px;"><strong style="color:var(--primary, #2c3e50);">Plancher Bas :</strong></div>
+                <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Plancher Bas :</strong></div>
                 <div>
                     <label for="floorMaterial">Matériau / Inertie Plancher</label>
                     <select id="floorMaterial">
@@ -333,7 +379,7 @@
         <div class="config-section">
             <h2>C. Apports Solaires & Menuiseries Vitrées</h2>
             <div id="windowsContainer"></div>
-            <button type="button" id="addWindowBtn" style="background-color:var(--primary, #2c3e50); color:white; padding:10px 15px; border:none; border-radius:4px; cursor:pointer; margin-top:10px;">
+            <button type="button" id="addWindowBtn" style="background-color:#0284C7; color:white; padding:10px 15px; border:none; border-radius:8px; cursor:pointer; margin-top:10px;">
                 + Ajouter une baie / fenêtre à cette zone
             </button>
         </div>
@@ -343,7 +389,7 @@
             <h2>D. Équipements Actifs & Régulation</h2>
             
             <!-- Chauffage -->
-            <h4 style="margin-bottom:5px; color:#c0392b;">♨️ Chauffage</h4>
+            <h4 style="margin-bottom:5px; color:#FCA5A5;">♨️ Chauffage</h4>
             <div class="form-grid">
                 <div class="full-width">
                     <label for="heatingSystem">Générateur / Émetteur Chauffage</label>
@@ -358,7 +404,7 @@
 
                 <!-- Chauffage : Ajout de la Source d'Énergie -->
 <div class="full-width">
-    <label for="heatingEnergySource" style="font-weight: bold; color: #c0392b;">Source d'énergie de chauffage (pour cette zone) :</label>
+    <label for="heatingEnergySource" style="font-weight: bold; color: #FCA5A5;">Source d'énergie de chauffage (pour cette zone) :</label>
     <select id="heatingEnergySource">
         <option value="inherit">Identique au logement (Défaut global)</option>
         <option value="elec_direct">Électricité directe (Joule)</option>
@@ -389,7 +435,7 @@
             </div>
 
             <!-- Refroidissement -->
-            <h4 style="margin-bottom:5px; margin-top:15px; color:#2980b9;">❄️ Refroidissement / Climatisation</h4>
+            <h4 style="margin-bottom:5px; margin-top:15px; color:#7DD3FC;">❄️ Refroidissement / Climatisation</h4>
             <div class="form-grid">
                 <div class="full-width">
                     <label for="coolingSystem">Système de Refroidissement</label>
@@ -419,7 +465,7 @@
             </div>
 
             <!-- Auxiliaires et Ventilation -->
-            <h4 style="margin-bottom:5px; margin-top:15px; color:#27ae60;">🌀 Brassage d'Air & Ventilation</h4>
+            <h4 style="margin-bottom:5px; margin-top:15px; color:#6EE7B7;">🌀 Brassage d'Air & Ventilation</h4>
             <div class="form-grid">
                 <div>
                     <label for="fanSystem">Brassage de l'air</label>
@@ -466,9 +512,10 @@
         </div>
     </form>
 
-    <center style="margin-top:40px; margin-bottom:40px;">
-        <a href="index.html">← Retour à l'Espace Habitant</a>
+    <center style="margin-top:24px; margin-bottom:12px;">
+        <a href="index.html" style="color:#94A3B8; font-weight:700;">← Retour à la Synthèse du bâtiment</a>
     </center>
+    </main>
 
     <script src="engine.js"></script>
     <script>
@@ -792,12 +839,12 @@
             windowCounter++;
             const div = document.createElement('div');
             div.className = 'window-block';
-            div.style.cssText = "background: #f8f9fa; border-left: 4px solid var(--secondary, #e67e22); padding: 15px; margin-bottom: 15px; border-radius: 4px; position: relative;";
+            div.style.cssText = "padding: 15px; margin-bottom: 15px; border-radius: 8px; position: relative;";
             
             const orients = Array.isArray(data?.orient) ? data.orient : (data?.orient ? [data.orient] : ['S']);
 
             div.innerHTML = `
-                <h4 style="margin-top:0; color:var(--primary, #2c3e50);">Menuiserie Vitrée #${windowCounter}</h4>
+                <h4 style="margin-top:0; color:#F8FAFC;">Menuiserie Vitrée #${windowCounter}</h4>
                 <button type="button" class="btn-remove-window" style="background:#e74c3c; color:white; border:none; padding:5px 10px; font-size:0.8em; border-radius:3px; position:absolute; top:15px; right:15px; cursor:pointer;">Supprimer ✕</button>
                 <div class="form-grid">
                     <div>

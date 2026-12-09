@@ -590,7 +590,7 @@ function initialiserDashboard() {
                 <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #1E293B; color: #94A3B8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; font-weight: 600;">En attente</span></td>
                 <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #F8FAFC;" id="temp-${idCapteur}">-- °C</td>
                 <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
-                <td data-label="Humidité Abs." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #38BDF8;" id="ah-${idCapteur}">-- g/m³</td>
+                <td data-label="Humidité Abs." class="expert-only" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #38BDF8;" id="ah-${idCapteur}">-- g/m³</td>
                 <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: rgba(49, 46, 129, 0.55); border: 1px solid rgba(129, 140, 248, 0.45);"></span></td>
                 <td data-label="Bilan Net (24h)" style="padding: 12px 10px; text-align: right; font-weight: 600;" id="energy-${idCapteur}">-- kWh/j</td>
                 <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #FBBF24;" id="tstruct-${idCapteur}">-- °C</td>
@@ -2843,8 +2843,13 @@ function mettreAJourTuile(nomPiece) {
     }
 
     if (pmvBadge) {
+        const isExpMode = Boolean(window.SolsticeInsights?.isExpertMode?.());
         pmvBadge.title = `PMV Fanger ISO 7730 : Air=${data.ta.toFixed(1)}°C, Tmr(2R2C)=${tr.toFixed(1)}°C, HR=${data.rh}%, v=${vel.toFixed(2)}m/s, Met=${met}, Clo=${totalClo.toFixed(2)}`;
-        pmvBadge.textContent = (pmv > 0 ? "+" : "") + pmv.toFixed(2);
+        if (isExpMode) {
+            pmvBadge.textContent = (pmv > 0 ? "+" : "") + pmv.toFixed(2);
+        } else {
+            pmvBadge.textContent = pmv < -0.75 ? "Froid" : (pmv < -0.2 ? "Frais" : (pmv > 0.75 ? "Chaud" : (pmv > 0.2 ? "Doux" : "Confort")));
+        }
         if (pmv < -0.75) { 
             pmvBadge.style.backgroundColor = "#E0F2FE"; pmvBadge.style.color = "#0369A1";
         } else if (pmv < -0.2) {
@@ -3050,6 +3055,19 @@ function actualiserCockpitGlobal() {
         }
     }
 
+    // Calques météo SVG animés subtils (Étoiles, Nuages, Pluie, Rayons solaires)
+    const statusLow = (sunshineStatus || '').toLowerCase();
+    const isRainingSvg = statusLow.includes('rain') || statusLow.includes('drizzle') || statusLow.includes('storm');
+    const isCloudySvg = !isSunny && (statusLow.includes('cloud') || statusLow.includes('overcast') || statusLow.includes('mist') || statusLow.includes('fog') || isRainingSvg);
+    const elStars = document.getElementById('svg-weather-stars');
+    const elClouds = document.getElementById('svg-weather-clouds');
+    const elRain = document.getElementById('svg-weather-rain');
+    const elSunRays = document.getElementById('svg-sun-rays-anim');
+    if (elStars) elStars.style.display = isNight ? 'block' : 'none';
+    if (elClouds) elClouds.style.display = isCloudySvg ? 'block' : 'none';
+    if (elRain) elRain.style.display = isRainingSvg ? 'block' : 'none';
+    if (elSunRays) elSunRays.style.display = (!isNight && isSunny && !isRainingSvg) ? 'block' : 'none';
+
     // ============================================================
     // 2. BATTERIE DES MURS & AUTONOMIE (MODÈLE 2R2C)
     // ============================================================
@@ -3167,12 +3185,13 @@ function actualiserCockpitGlobal() {
         pmvClass = "bg-sky-950/80 border-sky-400/50 text-sky-200";
     }
     const signPmv = metrics.avgPMV > 0 ? "+" : "";
+    const isExpDisplay = Boolean(window.SolsticeInsights?.isExpertMode?.());
     if (txtPmvBadge) {
-        txtPmvBadge.textContent = `${pmvLabel} (${signPmv}${metrics.avgPMV.toFixed(2)})`;
+        txtPmvBadge.textContent = isExpDisplay ? `${pmvLabel} (${signPmv}${metrics.avgPMV.toFixed(2)})` : pmvLabel;
         txtPmvBadge.className = `hidden sm:inline text-[8px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full border text-crisp ${pmvClass}`;
     }
     if (txtPmvBadgeM) {
-        txtPmvBadgeM.textContent = `${pmvLabel} (${signPmv}${metrics.avgPMV.toFixed(2)})`;
+        txtPmvBadgeM.textContent = isExpDisplay ? `${pmvLabel} (${signPmv}${metrics.avgPMV.toFixed(2)})` : pmvLabel;
         txtPmvBadgeM.className = `text-[8px] font-extrabold px-1.5 py-0.5 rounded-full border text-crisp ${pmvClass}`;
     }
 
@@ -3775,7 +3794,9 @@ function actualiserCockpitGlobal() {
     if (badgeBestRoom && metrics.bestComfortRoom) {
         const b = metrics.bestComfortRoom;
         const bSign = b.pmv > 0 ? '+' : '';
-        badgeBestRoom.textContent = `🏆 Top confort : ${b.name} (PMV ${bSign}${b.pmv.toFixed(2)} · ${b.ta.toFixed(1)}°C)`;
+        badgeBestRoom.textContent = isExpDisplay
+            ? `🏆 Top confort : ${b.name} (PMV ${bSign}${b.pmv.toFixed(2)} · ${b.ta.toFixed(1)}°C)`
+            : `🏆 Top confort : ${b.name} (${b.ta.toFixed(1)}°C · Idéal)`;
         badgeBestRoom.title = `Pièce la plus proche du confort neutre (PMV 0.00) : ${b.name} — Air ${b.ta.toFixed(1)}°C, Parois ${b.tStruct.toFixed(1)}°C, HR ${b.rh}%`;
     }
     if (badgeWorstRoom && metrics.worstComfortRoom) {
@@ -3786,7 +3807,10 @@ function actualiserCockpitGlobal() {
             badgeWorstRoom.style.display = 'inline-block';
             const wSign = w.pmv > 0 ? '+' : '';
             const reasonTag = w.pmv < -0.5 ? 'fraîche' : (w.pmv > 0.5 ? 'chaude' : 'écart PMV');
-            badgeWorstRoom.textContent = `⚠️ Point d'attention : ${w.name} (PMV ${wSign}${w.pmv.toFixed(2)} · ${w.ta.toFixed(1)}°C)`;
+            const simpleReason = w.pmv < -0.25 ? 'Fraîche' : (w.pmv > 0.30 ? 'Chaude' : 'Écart ressenti');
+            badgeWorstRoom.textContent = isExpDisplay
+                ? `⚠️ Point d'attention : ${w.name} (PMV ${wSign}${w.pmv.toFixed(2)} · ${w.ta.toFixed(1)}°C)`
+                : `⚠️ Point d'attention : ${w.name} (${w.ta.toFixed(1)}°C · ${simpleReason})`;
             badgeWorstRoom.title = `Pièce la plus éloignée de la neutralité thermique (${reasonTag}) : ${w.name} — Air ${w.ta.toFixed(1)}°C, Parois ${w.tStruct.toFixed(1)}°C, HR ${w.rh}%`;
         }
     }
@@ -3942,9 +3966,89 @@ function actualiserCockpitGlobal() {
         timeEl.textContent = `(Calculé à ${timeStr})`;
     }
 
+    // Sauvegarde du contexte live pour le popover CAD cliquable
+    window.__SOLSTICE_CAD_CTX__ = {
+        extTemp, extRh, extAh, extLabel, extEmoji,
+        solRate, solWatts,
+        depRate, condRate, rapidNetRate: (condRate - depRate),
+        wallRate, wallWatts, fluxWallKw,
+        depOpaqueRate, gainsOpaqueRate,
+        netRate, netWatts,
+        metrics, globalReserve, pmvLabel,
+        hasGarden: Boolean(effOutdoor.gardenSensor),
+        hasStreet: Boolean(effOutdoor.streetSensor),
+        deltaSun: effOutdoor.deltaSun || 0
+    };
+
     // 7. Bandeau de Notification & Visuel Direct des Actions à Réaliser (Cœur du guidage habitant)
     updateLiveActionNotificationBanner(metrics);
 }
+
+window.closeCadZoneInfo = function() {
+    const pop = document.getElementById('cad-zone-popover');
+    if (pop) {
+        pop.classList.add('hidden');
+        pop.removeAttribute('data-active-zone');
+    }
+};
+
+window.openCadZoneInfo = function(zoneKey) {
+    const pop = document.getElementById('cad-zone-popover');
+    const ctx = window.__SOLSTICE_CAD_CTX__;
+    if (!pop || !ctx) return;
+
+    if (!pop.classList.contains('hidden') && pop.getAttribute('data-active-zone') === zoneKey) {
+        window.closeCadZoneInfo();
+        return;
+    }
+
+    const isExp = Boolean(window.SolsticeInsights?.isExpertMode?.());
+    const m = ctx.metrics || {};
+    let title = '', borderCls = 'border-sky-500/45', body = '';
+
+    if (zoneKey === 'ext') {
+        title = `🌍 Air Extérieur (${ctx.extEmoji} ${ctx.extLabel})`;
+        borderCls = 'border-sky-500/45';
+        const airMassInfo = isExp ? ` (${ctx.extAh.toFixed(1)} g/m³ d'eau absolue)` : '';
+        const sunInfo = ctx.hasStreet && ctx.deltaSun > 0
+            ? `La sonde façade rue capte +${ctx.deltaSun.toFixed(1)} °C de rayonnement par rapport à l'ombre du jardin.`
+            : `Référence météo / sonde extérieure servant à décider s'il faut ouvrir ou fermer les fenêtres.`;
+        body = `
+            <p class="m-0 mb-1.5">Il fait actuellement <strong>${ctx.extTemp.toFixed(1)} °C</strong> avec <strong>${Math.round(ctx.extRh)} % d'humidité</strong>${airMassInfo}.</p>
+            <p class="m-0 text-slate-400">${sunInfo} Apport solaire instantané : <strong>+${ctx.solWatts} W</strong> (${ctx.solRate.toFixed(2)} °C/h).</p>
+        `;
+    } else if (zoneKey === 'walls') {
+        title = `🧱 Parois du Bâtiment (${m.avgTStruct.toFixed(1)} °C en moyenne)`;
+        borderCls = 'border-amber-500/45';
+        const direction = ctx.fluxWallKw > 0.05
+            ? `Vos parois sont plus chaudes que l'air : elles <strong>restituent de la chaleur</strong> (+${ctx.wallRate.toFixed(2)} °C/h${isExp ? `, +${ctx.wallWatts} W` : ''}).`
+            : (ctx.fluxWallKw < -0.05
+                ? `Vos parois sont plus fraîches que l'air : elles <strong>absorbent une partie de la chaleur</strong> (${ctx.wallRate.toFixed(2)} °C/h${isExp ? `, ${ctx.wallWatts} W` : ''}).`
+                : `Vos parois et votre air intérieur sont en parfait équilibre.`);
+        body = `
+            <p class="m-0 mb-1.5">Les parois (murs, sols, plafonds) agissent comme une <strong>batterie thermique naturelle</strong> : ${direction}</p>
+            <p class="m-0 text-slate-400">${ctx.globalReserve?.autonomyDetail || `Inertie moyenne : τ ≈ ${m.avgTau}h.`}</p>
+        `;
+    } else {
+        title = `🌬️ Air Intérieur (${m.avgTemp.toFixed(1)} °C • ${ctx.pmvLabel})`;
+        borderCls = 'border-emerald-500/45';
+        const expTail = isExp ? ` | HA ${m.avgAH.toFixed(1)} g/m³ | PMV ${m.avgPMV > 0 ? '+' : ''}${m.avgPMV.toFixed(2)}` : '';
+        body = `
+            <p class="m-0 mb-1.5">Air ambiant moyen à <strong>${m.avgTemp.toFixed(1)} °C</strong> et <strong>${m.avgRH} % d'humidité</strong>${expTail}.</p>
+            <p class="m-0 text-slate-400">Échange rapide par les vitres & VMC : <strong>${ctx.rapidNetRate >= 0 ? '+' : ''}${ctx.rapidNetRate.toFixed(2)} °C/h</strong> • Tendance globale : <strong>${ctx.netRate >= 0 ? '+' : ''}${ctx.netRate.toFixed(2)} °C/h</strong>.</p>
+        `;
+    }
+
+    pop.className = `rounded-2xl bg-slate-950/95 border ${borderCls} p-3.5 text-xs text-slate-200 shadow-xl`;
+    pop.setAttribute('data-active-zone', zoneKey);
+    pop.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+            <strong class="text-sm text-white">${title}</strong>
+            <button type="button" onclick="window.closeCadZoneInfo?.()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] font-bold cursor-pointer">✕</button>
+        </div>
+        ${body}
+    `;
+};
 
 function updateLiveActionNotificationBanner(metrics) {
     if (!metrics || !Array.isArray(metrics.roomSnapshots)) return;

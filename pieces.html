@@ -113,6 +113,12 @@
                         <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-[#D96B43] transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
                         <span class="text-[11px] font-semibold text-slate-300">🧱 Pièces tampons</span>
                     </label>
+
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none pl-2 border-l border-slate-800" title="Mode Simple (langage courant) ou Mode Expert (PMV, g/m³, τ, ISO)">
+                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)" class="sr-only peer">
+                        <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
+                        <span class="text-[11px] font-semibold text-sky-300">🔬 Expert</span>
+                    </label>
                 </div>
             </div>
 
@@ -161,7 +167,7 @@
                             <th style="padding: 12px 10px; text-align: center;" data-base-text="Statut Capteur">Statut Capteur</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Température">Température</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité Rel.">Humidité Rel.</th>
-                            <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité Abs.">Humidité Abs.</th>
+                            <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité Abs." class="expert-only">Humidité Abs.</th>
                             <th style="padding: 12px 10px; text-align: center;" data-base-text="PMV (Confort)">PMV (Confort)</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Bilan Net (24h)">Bilan Net (24h)</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="T° Parois">T° Parois</th>
