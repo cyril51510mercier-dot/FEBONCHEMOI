@@ -3686,43 +3686,72 @@ function actualiserCockpitGlobal() {
         }
     }
 
-    // Encadrés du Bilan passif sur 24h : Effort de chauffe requis (24h) & Réveil demain 07h
+    // Encadrés du Bilan passif sur 24h : Effort de chauffe (en saison) / Gestion estivale ou équilibre (hors saison) & Réveil demain 07h
     const boxHeatingEffort = document.getElementById('box-heating-effort');
     const txtHeatingEffortTitle = document.getElementById('txt-heating-effort-title');
     const txtHeatingEffortVal = document.getElementById('txt-heating-effort-val');
     const txtHeatingEffortDesc = document.getElementById('txt-heating-effort-desc');
+    const isHeatingSeasonNow = typeof isHeatingSeasonActive === 'function' ? isHeatingSeasonActive() : true;
 
     if (boxHeatingEffort && txtHeatingEffortTitle && txtHeatingEffortVal && txtHeatingEffortDesc) {
-        if (valFinal < -0.15) {
-            const effortKwh = Math.abs(valFinal).toFixed(1);
-            boxHeatingEffort.className = "rounded-xl bg-amber-950/30 border border-amber-500/35 p-3 transition-colors";
-            txtHeatingEffortTitle.textContent = "🔥 Effort de chauffe requis (sur 24h)";
-            txtHeatingEffortTitle.className = "text-xs font-extrabold text-amber-200";
-            txtHeatingEffortVal.textContent = `~${effortKwh} kWh`;
-            txtHeatingEffortVal.className = "text-sm sm:text-base font-black text-amber-400";
-            txtHeatingEffortDesc.textContent = `Énergie à fournir par votre chauffage sur la journée pour compenser les pertes naturelles et maintenir ${metrics.avgTemp.toFixed(1)}°C.`;
-            boxHeatingEffort.title = `Bilan passif sur 24h : ${valFinal.toFixed(2)} kWh. Sans apport de chauffage de ~${effortKwh} kWh, la maison puiserait cette énergie dans ses parois.`;
+        if (isHeatingSeasonNow) {
+            if (valFinal < -0.15) {
+                const effortKwh = Math.abs(valFinal).toFixed(1);
+                boxHeatingEffort.className = "rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5 transition-colors flex flex-col justify-between";
+                txtHeatingEffortTitle.textContent = "🔥 Effort de chauffe (24h)";
+                txtHeatingEffortTitle.className = "text-xs font-extrabold text-amber-200";
+                txtHeatingEffortVal.textContent = `~${effortKwh} kWh`;
+                txtHeatingEffortVal.className = "text-base sm:text-lg font-black text-amber-400";
+                txtHeatingEffortDesc.textContent = `Énergie à apporter par le chauffage sur 24h pour maintenir ${metrics.avgTemp.toFixed(1)} °C.`;
+                boxHeatingEffort.title = `Bilan passif sur 24h : ${valFinal.toFixed(2)} kWh. Sans chauffage (~${effortKwh} kWh), le bâtiment puiserait cette énergie dans ses parois.`;
+            } else {
+                boxHeatingEffort.className = "rounded-xl bg-emerald-950/30 border border-emerald-500/35 p-3.5 transition-colors flex flex-col justify-between";
+                txtHeatingEffortTitle.textContent = "☀️ Autonomie passive (24h)";
+                txtHeatingEffortTitle.className = "text-xs font-extrabold text-emerald-200";
+                txtHeatingEffortVal.textContent = `0 kWh`;
+                txtHeatingEffortVal.className = "text-base sm:text-lg font-black text-emerald-400";
+                txtHeatingEffortDesc.textContent = `Le soleil et la chaleur stockée dans vos parois couvrent 100 % des besoins du jour (+${valFinal.toFixed(1)} kWh).`;
+                boxHeatingEffort.title = `Excédent thermique naturel de +${valFinal.toFixed(2)} kWh stocké dans vos parois.`;
+            }
         } else {
-            boxHeatingEffort.className = "rounded-xl bg-emerald-950/30 border border-emerald-500/35 p-3 transition-colors";
-            txtHeatingEffortTitle.textContent = "☀️ Autonomie passive (sur 24h)";
-            txtHeatingEffortTitle.className = "text-xs font-extrabold text-emerald-200";
-            txtHeatingEffortVal.textContent = `0 kWh requis (+${valFinal.toFixed(1)} kWh)`;
-            txtHeatingEffortVal.className = "text-sm sm:text-base font-black text-emerald-400";
-            txtHeatingEffortDesc.textContent = `Le soleil et l'inertie de vos parois couvrent 100% des pertes thermiques de la journée.`;
-            boxHeatingEffort.title = `Excédent thermique naturel de +${valFinal.toFixed(2)} kWh stocké dans vos parois (murs, sols, plafonds).`;
+            // Hors saison de chauffe
+            if (valFinal > 0.5 && (metrics.avgTemp >= 23.0 || extTemp >= 22.0)) {
+                const surplusKwh = valFinal.toFixed(1);
+                boxHeatingEffort.className = "rounded-xl bg-rose-950/30 border border-rose-500/35 p-3.5 transition-colors flex flex-col justify-between";
+                txtHeatingEffortTitle.textContent = "🌡️ Chaleur à évacuer (24h)";
+                txtHeatingEffortTitle.className = "text-xs font-extrabold text-rose-200";
+                txtHeatingEffortVal.textContent = `+${surplusKwh} kWh`;
+                txtHeatingEffortVal.className = "text-base sm:text-lg font-black text-rose-300";
+                txtHeatingEffortDesc.textContent = `Hors saison de chauffe : surplus de chaleur prévu. Volets au soleil et aération nocturne conseillés.`;
+                boxHeatingEffort.title = `Apports solaires et extérieurs excédentaires (+${surplusKwh} kWh sur 24h).`;
+            } else if (valFinal < -0.15 && metrics.avgTemp >= 21.0) {
+                const coolKwh = Math.abs(valFinal).toFixed(1);
+                boxHeatingEffort.className = "rounded-xl bg-sky-950/30 border border-sky-500/35 p-3.5 transition-colors flex flex-col justify-between";
+                txtHeatingEffortTitle.textContent = "❄️ Rafraîchissement naturel";
+                txtHeatingEffortTitle.className = "text-xs font-extrabold text-sky-200";
+                txtHeatingEffortVal.textContent = `-${coolKwh} kWh`;
+                txtHeatingEffortVal.className = "text-base sm:text-lg font-black text-sky-300";
+                txtHeatingEffortDesc.textContent = `Hors saison de chauffe : le bâtiment évacue naturellement sa chaleur sur 24h sans climatisation.`;
+                boxHeatingEffort.title = `Décharge passive naturelle de -${coolKwh} kWh sur 24h.`;
+            } else {
+                boxHeatingEffort.className = "rounded-xl bg-emerald-950/30 border border-emerald-500/35 p-3.5 transition-colors flex flex-col justify-between";
+                txtHeatingEffortTitle.textContent = "🌿 Équilibre passif (24h)";
+                txtHeatingEffortTitle.className = "text-xs font-extrabold text-emerald-200";
+                txtHeatingEffortVal.textContent = `0 kWh`;
+                txtHeatingEffortVal.className = "text-base sm:text-lg font-black text-emerald-400";
+                txtHeatingEffortDesc.textContent = `Hors saison de chauffe : aucun besoin de chauffage ni de refroidissement sur la journée.`;
+                boxHeatingEffort.title = `Bilan thermique équilibré (${valFinal >= 0 ? '+' : ''}${valFinal.toFixed(2)} kWh sur 24h).`;
+            }
         }
     }
 
     const boxWakeupForecast = document.getElementById('box-wakeup-forecast');
     const txtWakeupSummaryVal = document.getElementById('txt-wakeup-summary-val');
-    const txtWakeupSummaryDesc = document.getElementById('txt-wakeup-summary-desc');
-    if (boxWakeupForecast && txtWakeupSummaryVal && txtWakeupSummaryDesc) {
-        const signDeltaWake = deltaWakeupAir >= 0 ? '+' : '';
+    if (boxWakeupForecast && txtWakeupSummaryVal) {
         const avgNightRate = deltaWakeupAir / Math.max(1, hoursTo07h);
         const signNightRate = avgNightRate >= 0 ? '+' : '';
-        txtWakeupSummaryVal.textContent = `Air ~${wakeupAirTemp.toFixed(1)}°C · Parois ~${wakeupWallTemp.toFixed(1)}°C`;
-        txtWakeupSummaryDesc.textContent = `Évolution naturelle sur ${hoursTo07h}h : ${signDeltaWake}${deltaWakeupAir.toFixed(1)}°C (soit ${signNightRate}${avgNightRate.toFixed(2)} °C/h en moyenne, nuit à ${minExtNight07.toFixed(1)}°C amortie par vos parois).`;
-        boxWakeupForecast.title = `Simulation 2R2C sur ${hoursTo07h}h sans chauffage actif : l'air passera de ${metrics.avgTemp.toFixed(1)}°C à ~${wakeupAirTemp.toFixed(1)}°C (${signNightRate}${avgNightRate.toFixed(2)} °C/h en moyenne) et vos parois à ~${wakeupWallTemp.toFixed(1)}°C.`;
+        txtWakeupSummaryVal.textContent = `~${wakeupAirTemp.toFixed(1)} °C`;
+        boxWakeupForecast.title = `Simulation 2R2C sur ${hoursTo07h}h sans chauffage actif : l'air passera de ${metrics.avgTemp.toFixed(1)} °C à ~${wakeupAirTemp.toFixed(1)} °C (${signNightRate}${avgNightRate.toFixed(2)} °C/h en moyenne), parois à ~${wakeupWallTemp.toFixed(1)} °C (nuit ext. min ${minExtNight07.toFixed(1)} °C).`;
     }
 
     const radiatorGroup = document.getElementById('radiator-heating-group');

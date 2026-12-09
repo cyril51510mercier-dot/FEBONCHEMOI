@@ -623,7 +623,7 @@
         const dewExt = calcDewPoint(tGarden, rhGarden);
 
         let frostRisk = 'aucun';
-        let frostLabel = 'Aucun risque gel/givre';
+        let frostLabel = 'Conditions extérieures saines';
         let frostColor = '#10B981';
         if (tGarden <= 0.5) {
             frostRisk = 'gel';
@@ -631,11 +631,11 @@
             frostColor = '#38BDF8';
         } else if (tGarden <= 3.5 && (tGarden - dewExt) <= 2.0) {
             frostRisk = 'givre';
-            frostLabel = `Alerte givre pare-brise (${tGarden.toFixed(1)} °C, rosée ${dewExt} °C)`;
+            frostLabel = `Risque de givre (${tGarden.toFixed(1)} °C · pare-brise)`;
             frostColor = '#F59E0B';
         } else if ((tGarden - dewExt) <= 1.2) {
             frostRisk = 'rosee';
-            frostLabel = `Rosée extérieure forte (Td ${dewExt} °C)`;
+            frostLabel = `Rosée extérieure forte (air très humide)`;
             frostColor = '#60A5FA';
         }
 
@@ -1295,67 +1295,52 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             bBadge.textContent = `${ico} ${bProfile.buildingName} • ${occTxt}`;
         }
 
-        // 2. Barre compacte Autonomie & Duo Jardin/Rue (vue essentielle)
+        // 2. Barre compacte : Autonomie sans chauffage & Météo Jardin (sans Td ni Soleil capté)
         const strip = document.getElementById('compact-autonomy-strip');
         const duo = analyzeOutdoorDuo(houseConfig, scanData, envData);
         const autonomy = calculateThermalAutonomy(metrics, envData);
         if (strip) {
             strip.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400 font-semibold">⏳ Autonomie passive</span>
-                        <strong class="text-xs font-extrabold" style="color:${autonomy.color}">${autonomy.label}</strong>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5"><span>⏳</span><span>Autonomie sans chauffage</span></span>
+                        <strong class="text-xs sm:text-sm font-extrabold" style="color:${autonomy.color}">${autonomy.label}</strong>
                     </div>
-                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400 font-semibold">☀️ Soleil capté (Rue/Jardin)</span>
-                        <strong class="text-xs font-extrabold text-amber-300">${duo.instantSolarW} W (~${duo.solarCapturedKwhToday} kWh)</strong>
-                    </div>
-                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400 font-semibold">❄️ Météo Jardin</span>
-                        <strong class="text-xs font-extrabold" style="color:${duo.frostColor}">${duo.frostLabel}</strong>
+                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2" title="Capteur Jardin : ${duo.tGarden.toFixed(1)} °C · ${duo.rhGarden} % d'humidité">
+                        <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5"><span>🌿</span><span>Météo Jardin</span></span>
+                        <strong class="text-xs sm:text-sm font-extrabold" style="color:${duo.frostColor}">${duo.frostLabel}</strong>
                     </div>
                 </div>
             `;
         }
 
-        // 3. Tiroir Frise 24h-48h & Réveil par pièce
+        // 3. Meilleurs créneaux (Aération & Séchage extérieur uniquement)
         const tlEl = document.getElementById('timeline-48h-container');
         if (tlEl) {
             const tl = buildTimeline48h(houseConfig, scanData, envData);
-            const roadmapHtml = tl.shutterRoadmap.map(r => `
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200">
-                    <strong class="text-amber-300">${r.facade}</strong> (${r.windowHours}) : ${r.action}
-                </span>
-            `).join('');
-
-            const wakeHtml = tl.wakeupByRoom.slice(0, 8).map(w => `
-                <div class="flex items-center justify-between gap-1.5 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px]">
-                    <span class="text-slate-300 font-semibold truncate">${w.name}</span>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        ${w.sleep ? `<span class="px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-500/40 text-[10px] font-extrabold" style="color:${w.sleep.color}" title="Confort sommeil : ${w.sleep.verdict} (${w.sleep.score}/100) • 04h (2R2C) : ${w.sleep.proj04h} °C">🌙 ${w.sleep.score}</span>` : ''}
-                        <span class="text-purple-300 font-black">${w.proj07.toFixed(1)} °C <span class="text-[10px] text-slate-500">(τ=${w.tau}h)</span></span>
-                    </div>
-                </div>
-            `).join('');
 
             tlEl.innerHTML = `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
-                        <div class="text-xs font-bold text-sky-300 mb-1">🪟 Meilleur créneau d'aération (HA min)</div>
-                        <div class="text-xs text-slate-200">${tl.bestVentSlot ? `<strong>${tl.bestVentSlot.hourLabel}</strong> — ${tl.bestVentSlot.temp.toFixed(1)} °C · ${tl.bestVentSlot.rh}% HR (${tl.bestVentSlot.ahExt} g/m³)` : 'Données météo en attente'}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-xl shrink-0">🪟</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-sky-300">Meilleur moment pour aérer</div>
+                                <div class="text-[11px] text-slate-400 truncate">${tl.bestVentSlot ? `Air extérieur sec : ${tl.bestVentSlot.temp.toFixed(1)} °C · ${tl.bestVentSlot.rh}% d'humidité` : 'En attente des prévisions météo'}</div>
+                            </div>
+                        </div>
+                        <strong class="text-sm font-black text-white shrink-0">${tl.bestVentSlot ? tl.bestVentSlot.hourLabel : '--'}</strong>
                     </div>
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
-                        <div class="text-xs font-bold text-emerald-300 mb-1">👕 Séchage extérieur optimal</div>
-                        <div class="text-xs text-slate-200">${tl.bestDryingSlot ? `<strong>${tl.bestDryingSlot.hourLabel}</strong> — Indice ${tl.bestDryingSlot.scorePercent}% (~${tl.bestDryingSlot.estHours}h de séchage)` : 'Données météo en attente'}</div>
+                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-xl shrink-0">👕</span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-emerald-300">Meilleur moment pour étendre le linge</div>
+                                <div class="text-[11px] text-slate-400 truncate">${tl.bestDryingSlot ? `Efficacité ${tl.bestDryingSlot.scorePercent}% · séchage en ~${tl.bestDryingSlot.estHours}h` : 'En attente des prévisions météo'}</div>
+                            </div>
+                        </div>
+                        <strong class="text-sm font-black text-white shrink-0">${tl.bestDryingSlot ? tl.bestDryingSlot.hourLabel : '--'}</strong>
                     </div>
-                </div>
-                <div class="mb-3">
-                    <div class="text-[11px] font-bold uppercase text-slate-400 mb-1.5">🛡️ Feuille de route volets par façade</div>
-                    <div class="flex flex-wrap gap-2">${roadmapHtml}</div>
-                </div>
-                <div>
-                    <div class="text-[11px] font-bold uppercase text-slate-400 mb-1.5">🌅 Réveil demain 07h par pièce (sans chauffage)</div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${wakeHtml}</div>
                 </div>
             `;
         }
