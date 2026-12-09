@@ -27,14 +27,14 @@
 - **`insights.js`** : Module analytique transversal (`window.SolsticeInsights`) — bascule `Absence` + détection météo automatique 48h (`Canicule` / `Grand froid`), profils multi-bâtiments (`logement`/`ecole`/`bureau`), santé du bâti ISO 13788, classification `passoire`/`forteresse`, confort sommeil (04h sur solveur 2R2C), simulateur de travaux 2R2C, frise 48h, duo `Jardin`/`Rue`, autonomie passive, historique local + synchronisation Supabase (`solstice_history`), apprentissage IA hybride ($\tau$, déperditions, anomalies, durées de minuteur), preuves Avant/Après et bilans mensuel/annuel.
 - **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride lorsque la confiance est $\ge 25\,\%$), solveur horaire 2R2C par pièce (`simulateRoomTargetHour2R2C` pour 04h/07h), PMV Fanger ISO 7730, température radiante moyenne ($T_{mr}$), EN 16798-7, ISO 6946, potentiel de séchage, éphéméride solaire astronomique réel, auto-scan et passerelle directe optionnelle sans Make.com, synchronisation Supabase.
 - **`setup.html`** : Console de configuration BEM par pièce et globale — profil bâtiment (`Nom`, `Type`, jours et heures d'occupation), intervalle d'auto-scan, URL passerelle capteurs directe sans Make.com, bloc SQL `solstice_history` & réinitialisation de l'apprentissage IA.
-- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.23`).
+- **`login.html`, `style.css`, `manifest.json`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? »), styles globaux et service worker PWA (`solstice-v7.24`).
 
 ---
 
 ## 4. Fondations physiques & Modèle 2R2C (Invariants)
 - **Terminologie utilisateur** : Toujours utiliser le terme **« Parois »** (murs, sols, plafonds) plutôt que « Murs » seul.
 - **Séparation des nœuds 2R2C** :
-  - **Flux rapides (`Vitres & VMC ↔ Ext.`)** : conductance $H_{\text{rapide}}$, convertie en `°C/h` sur la **capacité propre de l'air seul** (`cAirTotalKwhPerK`, sans la capacité thermique des parois).
+  - **Flux rapides (`Vitres & VMC ↔ Ext.`)** : conductance $H_{\text{rapide}}$, convertie en `°C/h` sur la **capacité horaire couplée 2R2C (`cEffAirKwhPerK`)** afin que tous les flux agissant sur l'air intérieur (`Solaire`, `Parois ↔ Air`, `Vitres & VMC ↔ Ext.`) partagent la même base et s'additionnent exactement jusqu'au `Solde net` (l'équivalent sur l'air seul `cAirTotalKwhPerK` reste mentionné en infobulle).
   - **Flux lents (`Parois ↔ Ext.`)** : conductance $H_{\text{opaque}}$, convertie en `°C/h` sur la **vraie capacité thermique agrégée des matériaux** (`totalCMassWhPerK`).
   - **Couplage convectif interne (`Parois ↔ Air`)** : conductance purement convective $H_{ci}$.
 - **`Tendance actuelle` (`°C/h`)** : Utilise la capacité horaire couplée 2R2C (`cEffAirKwhPerK`) afin de rester mathématiquement cohérente avec la simulation passive `Réveil demain 07h`. Les puissances exactes en Watts restent affichées au survol.
@@ -97,6 +97,9 @@
   - **Régimes météo automatiques (`insights.js`, `index.html`, `reco.js`)** : suppression du sélecteur manuel de `Canicule` et `Grand froid` au profit d'un simple interrupteur `🧳 Absence` (`toggleAbsenceMode`) et d'une détection automatique sur les prévisions 48h (`detectAutoWeatherRegime` + `getEffectiveHouseMode`) affichant `#weather-regime-badge` uniquement lors des épisodes extrêmes.
   - **Confort de sommeil (Option A + solveur 2R2C)** : généralisation de `simulateRoomTargetHour2R2C` dans `engine.js` pour projeter `04h00` en modèle 2R2C dans `calculateSleepComfort` ; suppression de l'indice sommeil du tiroir *Santé du bâti* (`pieces.html`) au profit de badges discrets `🌙 XX/100` sur les lignes des chambres (`pieces.html` / `engine.js`) et dans le bloc `Réveil demain 07h par pièce` (`index.html` / `insights.js`).
   - **Tests & SW** : `sw.js` passé à `solstice-v7.23` et suite V8 validée sur 21 scénarios (`ALL_TESTS_PASSED`).
+- **2026-12-09 (Base couplée 2R2C unifiée pour les flux d'air `Vitres & VMC`)** :
+  - **`engine.js`** : passage de `depRate` / `condRate` (`Vitres & VMC ↔ Ext.`) sur la même capacité couplée 2R2C (`cEffAirKwhPerK`) que `solRate`, `wallRate` et `netRate`, avec mention secondaire *(air seul sans inertie)* et remplacement de « Murs » par « Parois » dans l'infobulle `Solde net`.
+  - **Tests & SW** : `sw.js` passé à `solstice-v7.24` et suite V8 validée sur 21 scénarios (`ALL_TESTS_PASSED`).
 
 ---
 

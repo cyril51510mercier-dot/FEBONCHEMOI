@@ -3210,18 +3210,20 @@ function actualiserCockpitGlobal() {
         if (txtFluxSolarVal.parentElement) txtFluxSolarVal.parentElement.title = solarTooltip;
     }
 
-    // 4.2 Flux Direct Rapide Air <-> Extérieur (Vitrages + Renouvellement d'air VMC, sans capacité thermique des parois)
+    // 4.2 Flux Direct Rapide Air <-> Extérieur (Vitrages + Renouvellement d'air VMC, ramené sur la même capacité couplée 2R2C que les autres flux)
     const depEnveloppeKw = metrics.totalDeperditionsKw || 0;
     const condGainKw = metrics.totalGainsConductionKw || 0;
     const depOpaqueKw = metrics.totalDepOpaqueMassKw || 0;
     const gainsOpaqueKw = metrics.totalGainsOpaqueMassKw || 0;
-    const depRate = depEnveloppeKw / cAirTotalKwhPerK;
-    const condRate = condGainKw / cAirTotalKwhPerK;
+    const depRate = depEnveloppeKw / cEffAirKwhPerK;
+    const condRate = condGainKw / cEffAirKwhPerK;
+    const depRateAirOnly = depEnveloppeKw / cAirTotalKwhPerK;
+    const condRateAirOnly = condGainKw / cAirTotalKwhPerK;
     const depWatts = Math.round(depEnveloppeKw * 1000);
     const condWatts = Math.round(condGainKw * 1000);
     const lossTooltip = depEnveloppeKw >= condGainKw
-        ? `❄️ Échange direct rapide Vitrages & VMC ↔ Extérieur : -${depRate.toFixed(2)} °C/h sur l'air seul (-${depWatts} W / -${depEnveloppeKw.toFixed(2)} kW)\n• Éléments sans inertie des parois (Vitres + VMC/Infiltrations) : H_rapide = ${metrics.totalHRapideWPerK || 0} W/K\n• Air intérieur : ${metrics.avgTemp.toFixed(1)} °C ↔ Air extérieur : ${extTemp.toFixed(1)} °C`
-        : `🌡️ Gain direct rapide Vitrages & VMC ↔ Extérieur : +${condRate.toFixed(2)} °C/h sur l'air seul (+${condWatts} W / +${condGainKw.toFixed(2)} kW)\n• Éléments sans inertie des parois (Vitres + VMC/Infiltrations) : H_rapide = ${metrics.totalHRapideWPerK || 0} W/K\n• Air intérieur : ${metrics.avgTemp.toFixed(1)} °C ↔ Air extérieur : ${extTemp.toFixed(1)} °C`;
+        ? `❄️ Échange rapide Vitrages & VMC ↔ Extérieur : -${depRate.toFixed(2)} °C/h en base couplée 2R2C (-${depWatts} W / -${depEnveloppeKw.toFixed(2)} kW)\n• Équivalent sur l'air seul sans inertie des parois : -${depRateAirOnly.toFixed(2)} °C/h\n• Éléments rapides (Vitres + VMC/Infiltrations) : H_rapide = ${metrics.totalHRapideWPerK || 0} W/K\n• Air intérieur : ${metrics.avgTemp.toFixed(1)} °C ↔ Air extérieur : ${extTemp.toFixed(1)} °C`
+        : `🌡️ Gain rapide Vitrages & VMC ↔ Extérieur : +${condRate.toFixed(2)} °C/h en base couplée 2R2C (+${condWatts} W / +${condGainKw.toFixed(2)} kW)\n• Équivalent sur l'air seul sans inertie des parois : +${condRateAirOnly.toFixed(2)} °C/h\n• Éléments rapides (Vitres + VMC/Infiltrations) : H_rapide = ${metrics.totalHRapideWPerK || 0} W/K\n• Air intérieur : ${metrics.avgTemp.toFixed(1)} °C ↔ Air extérieur : ${extTemp.toFixed(1)} °C`;
 
     const txtFluxExtTag = document.getElementById('txt-flux-ext-tag');
     const txtFluxExtVal = document.getElementById('txt-flux-ext-val');
@@ -3424,7 +3426,11 @@ function actualiserCockpitGlobal() {
 
     const signRate = netRate > 0 ? '+' : '';
     const rateFormatted = `${signRate}${netRate.toFixed(2)} °C/h`;
-    const netTooltip = `Solde net sur l'air intérieur : ${rateFormatted} (${netWatts >= 0 ? '+' : ''}${netWatts} W / ${valFlux >= 0 ? '+' : ''}${valFlux.toFixed(2)} kW)\n• Solaire vitres : +${solRate.toFixed(2)} °C/h (+${solWatts} W)\n• Échange Murs ↔ Air : ${wallRate >= 0 ? '+' : ''}${wallRate.toFixed(2)} °C/h (${wallWatts >= 0 ? '+' : ''}${wallWatts} W)\n• Vitres & VMC ↔ Ext. : -${depRate.toFixed(2)} °C/h (-${depWatts} W)`;
+    const rapidNetRate = condRate - depRate;
+    const rapidNetAirOnly = condRateAirOnly - depRateAirOnly;
+    const rapidNetWatts = condWatts - depWatts;
+    const rapidNetStr = `${rapidNetRate >= 0 ? '+' : ''}${rapidNetRate.toFixed(2)} °C/h (${rapidNetWatts >= 0 ? '+' : ''}${rapidNetWatts} W, air seul sans inertie : ${rapidNetAirOnly >= 0 ? '+' : ''}${rapidNetAirOnly.toFixed(2)} °C/h)`;
+    const netTooltip = `Solde net sur l'air intérieur : ${rateFormatted} (${netWatts >= 0 ? '+' : ''}${netWatts} W / ${valFlux >= 0 ? '+' : ''}${valFlux.toFixed(2)} kW)\n• Solaire vitres : +${solRate.toFixed(2)} °C/h (+${solWatts} W)\n• Échange Parois ↔ Air : ${wallRate >= 0 ? '+' : ''}${wallRate.toFixed(2)} °C/h (${wallWatts >= 0 ? '+' : ''}${wallWatts} W)\n• Vitres & VMC ↔ Ext. : ${rapidNetStr}`;
 
     if (txtKwFlux) {
         txtKwFlux.textContent = rateFormatted;
