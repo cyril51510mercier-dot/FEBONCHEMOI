@@ -7,6 +7,8 @@
 (function() {
     const STORAGE_MODE = 'SOLSTICE_HOUSE_MODE';
     const STORAGE_DISPLAY_MODE = 'SOLSTICE_DISPLAY_MODE';
+    const STORAGE_DEMO_MODE = 'SOLSTICE_DEMO_MODE';
+    const STORAGE_REAL_BACKUP = 'SOLSTICE_REAL_BACKUP';
     const STORAGE_CHART_PERIOD = 'SOLSTICE_CHART_PERIOD';
     const STORAGE_CHART_ROOM = 'SOLSTICE_CHART_ROOM';
     const STORAGE_HISTORY = 'SOLSTICE_HISTORY_LOG';
@@ -14,6 +16,13 @@
     const STORAGE_AI_MODEL = 'SOLSTICE_AI_MODEL';
     const STORAGE_PROOFS = 'SOLSTICE_ACTION_PROOFS';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
+    const DEMO_BACKUP_KEYS = [
+        'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
+        'SOLSTICE_HISTORY_LOG', 'SOLSTICE_DAILY_STATS', 'SOLSTICE_AI_MODEL',
+        'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE',
+        'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'outdoorTemp',
+        'outdoorHumidity', 'sunshineStatus', 'location', 'SOLSTICE_EPHEMERIS'
+    ];
 
     function safeJsonGet(key, fallback) {
         try {
@@ -181,6 +190,15 @@
         const buildingName = g.buildingName || (buildingType === 'ecole' ? 'Établissement scolaire' : (buildingType === 'bureau' ? 'Bâtiment tertiaire' : 'Habitat principal'));
         const autoScanIntervalMin = Math.max(0, parseInt(g.autoScanIntervalMin || 0, 10) || 0);
         const directSensorsEndpoint = (g.directSensorsEndpoint || '').trim();
+        const directSensorsToken = (g.directSensorsToken || '').trim();
+        const shellyServerUri = (g.shellyServerUri || '').trim();
+        const shellyAuthKey = (g.shellyAuthKey || '').trim();
+        let sensorSource = g.sensorSource;
+        if (!['shelly_cloud', 'direct_json', 'make_legacy'].includes(sensorSource)) {
+            if (shellyServerUri && shellyAuthKey) sensorSource = 'shelly_cloud';
+            else if (directSensorsEndpoint) sensorSource = 'direct_json';
+            else sensorSource = 'make_legacy';
+        }
 
         function isOccupiedNow(dateObj = new Date()) {
             if (buildingType === 'logement' && occDays === 'all' && occStartHour === 0 && occEndHour >= 24) {
@@ -203,8 +221,273 @@
             occEndHour,
             autoScanIntervalMin,
             directSensorsEndpoint,
+            directSensorsToken,
+            shellyServerUri,
+            shellyAuthKey,
+            sensorSource,
             isOccupiedNow
         };
+    }
+
+    // ========================================================================
+    // 1B. MODE DÉMO ISOLÉ (PRÉSENTATION CLIENT SANS COMPTE NI ÉCRITURE CLOUD)
+    // ========================================================================
+    function isDemoMode() {
+        return localStorage.getItem(STORAGE_DEMO_MODE) === '1';
+    }
+
+    function createDemoDataset(nowMs = Date.now()) {
+        const houseConfig = {
+            global: {
+                buildingName: 'Maison Témoin 115 m² (Démo)',
+                buildingType: 'logement',
+                mainEnergySource: 'gaz_condens',
+                forcedSeason: 'auto',
+                occDays: 'all',
+                occStartHour: 0,
+                occEndHour: 24,
+                autoScanIntervalMin: 0,
+                sensorSource: 'shelly_cloud'
+            },
+            salon: {
+                id: 'salon', name: 'Salon Sud-Ouest', sensorName: 'Shelly BLU Salon', sensorId: 'blu-salon-01',
+                area: 32, height: 2.5, wallMat: 'cinderblock', wallThick: 20, insulation: 'iti_recent',
+                ceilingMat: 'leger', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'iti_recent',
+                usages: ['living', 'dining'],
+                adj: { wall1: 'outside', wall2: 'outside', wall3: 'heated', wall4: 'heated', ceiling: ['heated'], floor: ['unheated'] },
+                windows: [
+                    { area: 3.6, orient: ['S'], mask: 'none', glass: 'double_recent', tilt: 'verticale', vent: 'total', shutter: 'roulant_pvc' },
+                    { area: 2.2, orient: ['W'], mask: 'partial', glass: 'double_recent', tilt: 'verticale', vent: 'total', shutter: 'roulant_pvc' }
+                ],
+                equipment: { heating: { system: 'radiator_steel', energySource: 'inherit', regulation: ['thermostat_central'], intermittency: 'yes' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'none', vmcType: 'sf_hygro' }
+            },
+            cuisine: {
+                id: 'cuisine', name: 'Cuisine', sensorName: 'Shelly BLU Cuisine', sensorId: 'blu-cuisine-02',
+                area: 14, height: 2.5, wallMat: 'cinderblock', wallThick: 20, insulation: 'iti_recent',
+                ceilingMat: 'leger', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'iti_recent',
+                usages: ['kitchen'],
+                adj: { wall1: 'outside', wall2: 'heated', wall3: 'heated', wall4: 'heated', ceiling: ['heated'], floor: ['unheated'] },
+                windows: [
+                    { area: 1.8, orient: ['N', 'E'], mask: 'none', glass: 'double_recent', tilt: 'verticale', vent: 'oscillo', shutter: 'roulant_pvc' }
+                ],
+                equipment: { heating: { system: 'radiator_steel', energySource: 'inherit', regulation: ['thermostatic_valve'], intermittency: 'yes' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'marche_forcee', vmcType: 'sf_hygro', vmcAirflow: 45 }
+            },
+            chambre_parentale: {
+                id: 'chambre_parentale', name: 'Chambre Parentale', sensorName: 'Shelly BLU Ch. Parentale', sensorId: 'blu-ch1-03',
+                area: 16, height: 2.5, wallMat: 'cinderblock', wallThick: 20, insulation: 'iti_recent',
+                ceilingMat: 'leger', ceilingInsulation: 'ite_heavy', floorMat: 'leger', floorInsulation: 'iti_recent',
+                usages: ['bedroom'],
+                adj: { wall1: 'outside', wall2: 'outside', wall3: 'heated', wall4: 'heated', ceiling: ['unheated'], floor: ['heated'] },
+                windows: [
+                    { area: 2.0, orient: ['S'], mask: 'none', glass: 'double_recent', tilt: 'verticale', vent: 'total', shutter: 'battant_bois' }
+                ],
+                equipment: { heating: { system: 'radiator_steel', energySource: 'inherit', regulation: ['thermostatic_valve'], intermittency: 'yes' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'none', vmcType: 'sf_hygro' }
+            },
+            chambre_enfant: {
+                id: 'chambre_enfant', name: 'Chambre Enfant', sensorName: 'Shelly BLU Ch. Enfant', sensorId: 'blu-ch2-04',
+                area: 12, height: 2.5, wallMat: 'cinderblock', wallThick: 20, insulation: 'iti_old',
+                ceilingMat: 'leger', ceilingInsulation: 'iti_old', floorMat: 'leger', floorInsulation: 'iti_recent',
+                usages: ['bedroom', 'office'],
+                adj: { wall1: 'outside', wall2: 'outside', wall3: 'heated', wall4: 'heated', ceiling: ['outside'], floor: ['heated'] },
+                windows: [
+                    { area: 1.8, orient: ['N'], mask: 'none', glass: 'double_old', tilt: 'verticale', vent: 'total', shutter: 'roulant_pvc' }
+                ],
+                equipment: { heating: { system: 'radiator_steel', energySource: 'inherit', regulation: ['thermostatic_valve'], intermittency: 'yes' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'none', vmcType: 'sf_hygro' }
+            },
+            sdb: {
+                id: 'sdb', name: 'Salle de Bain', sensorName: 'Shelly BLU SDB', sensorId: 'blu-sdb-05',
+                area: 8, height: 2.5, wallMat: 'cinderblock', wallThick: 20, insulation: 'iti_recent',
+                ceilingMat: 'leger', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'iti_recent',
+                usages: ['bath'],
+                adj: { wall1: 'outside', wall2: 'heated', wall3: 'heated', wall4: 'heated', ceiling: ['outside'], floor: ['heated'] },
+                windows: [
+                    { area: 0.9, orient: ['E'], mask: 'none', glass: 'double_recent', tilt: 'verticale', vent: 'oscillo', shutter: 'roulant_pvc' }
+                ],
+                equipment: { heating: { system: 'radiator_steel', energySource: 'inherit', regulation: ['thermostatic_valve'], intermittency: 'yes' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'marche_forcee', vmcType: 'sf_hygro', vmcAirflow: 30 }
+            },
+            cave: {
+                id: 'cave', name: 'Cave', sensorName: 'Shelly BLU Cave', sensorId: 'blu-cave-06',
+                area: 22, height: 2.1, wallMat: 'concrete', wallThick: 25, insulation: 'none',
+                ceilingMat: 'lourd', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'none',
+                usages: ['buffer'],
+                adj: { wall1: 'outside', wall2: 'outside', wall3: 'outside', wall4: 'outside', ceiling: ['heated'], floor: ['outside'] },
+                windows: [],
+                equipment: { heating: { system: 'none', energySource: 'inherit', regulation: [], intermittency: 'no' }, cooling: { system: 'aucun', regulation: [], intermittency: 'no' }, fanSystem: 'aucun', vmcSystem: 'none', vmcType: 'none' }
+            },
+            jardin: { id: 'jardin', name: 'Jardin (Ombre)', sensorName: 'Shelly BLU Jardin', sensorId: 'blu-jardin-01', usages: ['outdoor'], windows: [], equipment: {} },
+            rue: { id: 'rue', name: 'Façade Rue (Soleil)', sensorName: 'Shelly BLU Rue', sensorId: 'blu-rue-02', usages: ['outdoor'], windows: [], equipment: {} }
+        };
+
+        const envData = {
+            t_ext: 11.2, rh_ext: 72, sun_status: 'Clear', wind_speed: 11, p_ext: 1018,
+            t_ext_garden: 11.2, rh_ext_garden: 72, t_ext_street: 15.4, rh_ext_street: 58,
+            delta_t_sun: 4.2, has_direct_sun: true, source: 'demo_in_situ'
+        };
+
+        const scanData = {
+            'Salon Sud-Ouest': { ta: 20.8, rh: 52, tStruct: 20.5 },
+            'Cuisine': { ta: 19.6, rh: 65, tStruct: 19.3 },
+            'Chambre Parentale': { ta: 18.6, rh: 53, tStruct: 18.5 },
+            'Chambre Enfant': { ta: 17.4, rh: 66, tStruct: 16.8 },
+            'Salle de Bain': { ta: 21.2, rh: 73, tStruct: 20.4 },
+            'Cave': { ta: 13.8, rh: 72, tStruct: 13.8 },
+            'Jardin (Ombre)': { ta: 11.2, rh: 72 },
+            'Façade Rue (Soleil)': { ta: 15.4, rh: 58 },
+            '__ENV__': {
+                outdoorTemp: 11.2, outdoorHumidity: 72, outdoorWind: 11, sunshineStatus: 'Clear',
+                t_ext_garden: 11.2, rh_ext_garden: 72, t_ext_street: 15.4, rh_ext_street: 58,
+                delta_t_sun: 4.2, has_direct_sun: true, source: 'demo_in_situ'
+            },
+            '__BUFFER_TOGGLE__': false
+        };
+
+        // 56 points sur 7 jours (pas de 3h) pour alimenter les graphiques 24h & 7 jours
+        const historyLog = [];
+        for (let i = 55; i >= 0; i--) {
+            const ts = nowMs - i * 3 * 3600000;
+            const h = new Date(ts).getHours();
+            const dayWave = Math.sin(((h - 8) / 24) * 2 * Math.PI);
+            const weekShift = Math.sin((i / 56) * Math.PI * 2) * 1.4;
+            const tExt = parseFloat((10.8 + dayWave * 3.4 + weekShift).toFixed(1));
+            const rhExt = Math.round(Math.max(48, Math.min(88, 72 - dayWave * 11)));
+            const makeR = (baseTa, amp, baseRh) => {
+                const ta = parseFloat((baseTa + dayWave * amp + weekShift * 0.2).toFixed(2));
+                const tStruct = parseFloat((baseTa + dayWave * amp * 0.45 + weekShift * 0.25 - 0.2).toFixed(2));
+                const rh = Math.round(baseRh - dayWave * 3);
+                return { ta, rh, ah: parseFloat(calcAH(ta, rh).toFixed(2)), pmv: 0, tStruct };
+            };
+            historyLog.push({
+                ts,
+                tExt,
+                rhExt,
+                deltaSun: (h >= 10 && h <= 16) ? 3.8 : 0.2,
+                rooms: {
+                    'Salon Sud-Ouest': makeR(20.6, 0.9, 52),
+                    'Cuisine': makeR(19.5, 0.7, 63),
+                    'Chambre Parentale': makeR(18.5, 0.6, 53),
+                    'Chambre Enfant': makeR(17.5, 0.9, 65),
+                    'Salle de Bain': makeR(20.8, 0.8, 70)
+                }
+            });
+        }
+
+        const dailyStats = {};
+        for (let d = 13; d >= 0; d--) {
+            const dk = new Date(nowMs - d * 86400000).toISOString().slice(0, 10);
+            dailyStats[dk] = { samples: 8, neutralSamples: (d % 3 === 0 ? 6 : 7), sumTa: 158.4, sumRh: 448, sumPmv: -0.64, maxSolarKwh: 3.4 };
+        }
+
+        const aiModel = {
+            updatedAt: nowMs,
+            rooms: {
+                'Salon Sud-Ouest': { learnedTauFactor: 1.08, learnedLossFactor: 0.93, observationsCount: 9, confidencePct: 75, eventsDetected: [], anomalies: [], durationFactors: { sun_heat: 0.92 } },
+                'Chambre Enfant': { learnedTauFactor: 0.84, learnedLossFactor: 1.19, observationsCount: 8, confidencePct: 67, eventsDetected: [], anomalies: ['Refroidissement nocturne légèrement supérieur à la théorie : vérifier joint fenêtre Nord.'], durationFactors: { open_win_humidity: 1.05 } },
+                'Salle de Bain': { learnedTauFactor: 0.98, learnedLossFactor: 1.02, observationsCount: 6, confidencePct: 50, eventsDetected: [], anomalies: [], durationFactors: { vmc_boost: 0.90 } }
+            }
+        };
+
+        const proofs = [
+            {
+                id: 'demo_proof_sdb', actionKey: 'vmc_boost', zoneName: 'Salle de Bain',
+                startedAt: nowMs - 3600000, evaluatedAt: nowMs - 1800000,
+                plannedDurationMin: 20, beforeTa: 21.5, beforeRh: 79, afterTa: 21.1, afterRh: 67,
+                status: 'measured', learnedFactorApplied: 0.90
+            },
+            {
+                id: 'demo_proof_cuisine', actionKey: 'open_win_humidity', zoneName: 'Cuisine',
+                startedAt: nowMs - 7200000, evaluatedAt: nowMs - 6000000,
+                plannedDurationMin: 8, beforeTa: 20.1, beforeRh: 72, afterTa: 19.5, afterRh: 61,
+                status: 'measured', learnedFactorApplied: 1.00
+            }
+        ];
+
+        const forecast48h = [];
+        for (let h = 1; h <= 48; h++) {
+            const slotDt = Math.floor((nowMs + h * 3600000) / 1000);
+            const hour = new Date(slotDt * 1000).getHours();
+            const wave = Math.sin(((hour - 8) / 24) * 2 * Math.PI);
+            const temp = parseFloat((10.5 + wave * 3.8).toFixed(1));
+            const rh = Math.round(Math.max(48, Math.min(86, 70 - wave * 12)));
+            const isSunny = hour >= 9 && hour <= 17 && (h % 5 !== 0);
+            forecast48h.push({ dt: slotDt, hour, temp, humidity: rh, wind: 11, isSunny });
+        }
+
+        return { houseConfig, scanData, envData, historyLog, dailyStats, aiModel, proofs, forecast48h };
+    }
+
+    function enterDemoMode(options = {}) {
+        const shouldReset = Boolean(options && options.reset);
+        if (!isDemoMode() && !localStorage.getItem(STORAGE_REAL_BACKUP)) {
+            const backup = {};
+            DEMO_BACKUP_KEYS.forEach(k => {
+                backup[k] = localStorage.getItem(k);
+            });
+            safeJsonSet(STORAGE_REAL_BACKUP, backup);
+        }
+        if (shouldReset || !isDemoMode()) {
+            const ds = createDemoDataset();
+            safeJsonSet('HOUSE_CONFIG', ds.houseConfig);
+            safeJsonSet('SOLSTICE_DONNEES_HABITAT', ds.scanData);
+            safeJsonSet('SOLSTICE_ENV_DATA', ds.envData);
+            safeJsonSet(STORAGE_HISTORY, ds.historyLog);
+            safeJsonSet(STORAGE_DAILY, ds.dailyStats);
+            safeJsonSet(STORAGE_AI_MODEL, ds.aiModel);
+            safeJsonSet(STORAGE_PROOFS, ds.proofs);
+            safeJsonSet('SOLSTICE_FUTURE_FORECAST', ds.forecast48h);
+            safeJsonSet('SOLSTICE_CHECKED_RECOS', {});
+            localStorage.removeItem('SOLSTICE_RECO_LIFECYCLE');
+            localStorage.setItem('SOLSTICE_HOUSE_MODE', 'normal');
+            localStorage.setItem('outdoorTemp', String(ds.envData.t_ext));
+            localStorage.setItem('outdoorHumidity', String(ds.envData.rh_ext));
+            localStorage.setItem('sunshineStatus', ds.envData.sun_status);
+            localStorage.setItem('location', 'Reims');
+            safeJsonSet('SOLSTICE_EPHEMERIS', { sunriseHour: 7, sunsetHour: 18, sunriseStr: '07:00', sunsetStr: '18:00' });
+        }
+        localStorage.setItem(STORAGE_DEMO_MODE, '1');
+        return true;
+    }
+
+    function exitDemoMode(options = {}) {
+        localStorage.removeItem(STORAGE_DEMO_MODE);
+        const backup = safeJsonGet(STORAGE_REAL_BACKUP, null);
+        if (backup && typeof backup === 'object') {
+            DEMO_BACKUP_KEYS.forEach(k => {
+                const v = backup[k];
+                if (v === null || v === undefined) localStorage.removeItem(k);
+                else localStorage.setItem(k, v);
+            });
+            localStorage.removeItem(STORAGE_REAL_BACKUP);
+        } else {
+            DEMO_BACKUP_KEYS.forEach(k => localStorage.removeItem(k));
+        }
+        if (options && options.redirect && typeof window !== 'undefined' && window.location) {
+            window.location.href = 'login.html';
+        }
+        return true;
+    }
+
+    function renderDemoBanner() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const existing = document.getElementById('solstice-demo-banner');
+        if (!isDemoMode()) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing) return;
+        const bar = document.createElement('div');
+        bar.id = 'solstice-demo-banner';
+        bar.style.cssText = 'background: linear-gradient(90deg, #1E1B4B 0%, #312E81 55%, #78350F 100%); border-bottom: 1px solid rgba(251, 191, 36, 0.45); color: #F8FAFC; padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; font-family: system-ui, -apple-system, sans-serif; z-index: 9999; position: relative;';
+        bar.innerHTML = `
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="background:#F59E0B; color:#0F172A; font-weight:900; font-size:0.7rem; padding:2px 8px; border-radius:999px; letter-spacing:0.04em;">MODE DÉMO</span>
+                <span><strong>Maison Témoin 115 m²</strong> — Données simulées en local (aucun impact sur vos vraies données).</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" onclick="window.SolsticeInsights?.enterDemoMode({reset:true}); window.location.reload();" style="background:rgba(255,255,255,0.12); color:#F8FAFC; border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:4px 10px; font-weight:700; font-size:0.75rem; cursor:pointer;">🔄 Réinitialiser</button>
+                <button type="button" onclick="window.SolsticeInsights?.exitDemoMode({redirect:true});" style="background:#EF4444; color:#FFFFFF; border:none; border-radius:8px; padding:4px 10px; font-weight:800; font-size:0.75rem; cursor:pointer;">🚪 Quitter la démo</button>
+            </div>
+        `;
+        document.body.insertBefore(bar, document.body.firstChild);
     }
 
     // ========================================================================
@@ -843,8 +1126,8 @@
         // Relancer apprentissage IA hybride à chaque nouveau point
         learnRoomThermalParameters(houseCfg);
 
-        // Synchronisation non bloquante vers Supabase (si table solstice_history existante)
-        if (supabaseClientOpt && typeof supabaseClientOpt.from === 'function') {
+        // Synchronisation non bloquante vers Supabase (désactivée en mode démo)
+        if (!isDemoMode() && supabaseClientOpt && typeof supabaseClientOpt.from === 'function') {
             try {
                 const resolvedHouseId = (options && options.houseId) || window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal';
                 const rowPayload = {
@@ -873,7 +1156,7 @@
     }
 
     async function hydrateHistoryFromCloud(supabaseClientOpt, houseIdOpt = null, houseConfigOpt = null) {
-        if (!supabaseClientOpt || typeof supabaseClientOpt.from !== 'function') {
+        if (isDemoMode() || !supabaseClientOpt || typeof supabaseClientOpt.from !== 'function') {
             return { loadedCount: 0, mergedCount: 0 };
         }
         try {
@@ -1294,6 +1577,86 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
             )
         )
     );`;
+    }
+
+    function getMultiHouseSetupSql() {
+        return `-- ============================================================
+-- SOLSTICE MULTI-MAISONS (EXPERT MULTI-CLIENTS + CLIENT ISOLÉ)
+-- À exécuter dans Supabase -> SQL Editor
+-- ============================================================
+
+-- 1. Créer un nouveau logement client
+INSERT INTO public.houses (id, name)
+VALUES ('client_dupont_01', 'Maison Dupont — Reims')
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Donner l'accès Expert (plusieurs maisons possibles pour votre compte)
+-- Remplacez <VOTRE_USER_UUID_EXPERT> et <CLIENT_USER_UUID> depuis Authentication -> Users
+INSERT INTO public.house_members (house_id, user_id, role)
+VALUES
+    ('client_dupont_01', '<VOTRE_USER_UUID_EXPERT>', 'admin'),
+    ('client_dupont_01', '<CLIENT_USER_UUID>', 'member')
+ON CONFLICT DO NOTHING;
+
+-- 3. RLS stricte sur solstice_store (chaque utilisateur ne voit que ses maisons)
+ALTER TABLE public.solstice_store ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "solstice_store_auth" ON public.solstice_store;
+CREATE POLICY "solstice_store_auth" ON public.solstice_store
+    FOR ALL
+    USING (
+        auth.role() = 'authenticated'
+        AND (
+            solstice_store.house_id = 'foyer_principal'
+            OR EXISTS (
+                SELECT 1 FROM public.house_members hm
+                WHERE hm.user_id::text = auth.uid()::text
+                  AND hm.house_id::text = solstice_store.house_id::text
+            )
+        )
+    )
+    WITH CHECK (
+        auth.role() = 'authenticated'
+        AND (
+            solstice_store.house_id = 'foyer_principal'
+            OR EXISTS (
+                SELECT 1 FROM public.house_members hm
+                WHERE hm.user_id::text = auth.uid()::text
+                  AND hm.house_id::text = solstice_store.house_id::text
+            )
+        )
+    );`;
+    }
+
+    function getShellyBluGatewayGuide() {
+        return `// Script à coller sur votre Passerelle Shelly (Shelly BLU Gateway / Plus Plug S)
+// Remonte les capteurs Shelly BLU H&T (Bluetooth BTHome v2) SANS Make.com
+let ENDPOINT_URL = "https://VOTRE_PROJET.supabase.co/functions/v1/solstice-shelly-ingest";
+let HOUSE_TOKEN  = "VOTRE_TOKEN_MAISON";
+let latest = {};
+
+BLE.Scanner.Subscribe(function (ev, res) {
+  if (ev !== BLE.Scanner.SCAN_RESULT || !res || !res.service_data || !res.service_data.fcd2) return;
+  let bth = BTHome.parse(res.service_data.fcd2);
+  if (!bth) return;
+  let mac = res.addr.toLowerCase();
+  if (!latest[mac]) latest[mac] = { id: mac, mac: mac };
+  if (typeof bth.temperature === "number") latest[mac].temperature = bth.temperature;
+  if (typeof bth.humidity === "number") latest[mac].humidity = bth.humidity;
+  if (typeof bth.battery === "number") latest[mac].battery = bth.battery;
+  if (typeof bth.window === "boolean") latest[mac].actualWindowOpen = bth.window;
+});
+BLE.Scanner.Start({ duration_ms: BLE.Scanner.INFINITE_SCAN, active: false });
+
+Timer.set(60000, true, function () {
+  let list = [];
+  for (let k in latest) list.push(latest[k]);
+  if (list.length === 0) return;
+  Shelly.call("HTTP.POST", {
+    url: ENDPOINT_URL,
+    headers: { "Authorization": "Bearer " + HOUSE_TOKEN },
+    body: JSON.stringify({ sensors: list })
+  });
+});`;
     }
 
     // ========================================================================
@@ -1903,12 +2266,21 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
 
     if (typeof document !== 'undefined') {
         applyDisplayModeClass(getDisplayMode());
+        if (document.body) renderDemoBanner();
         if (typeof document.addEventListener === 'function') {
-            document.addEventListener('DOMContentLoaded', () => applyDisplayModeClass(getDisplayMode()));
+            document.addEventListener('DOMContentLoaded', () => {
+                applyDisplayModeClass(getDisplayMode());
+                renderDemoBanner();
+            });
         }
     }
 
     window.SolsticeInsights = {
+        isDemoMode,
+        createDemoDataset,
+        enterDemoMode,
+        exitDemoMode,
+        renderDemoBanner,
         getDisplayMode,
         isExpertMode,
         setDisplayMode,
@@ -1953,6 +2325,8 @@ CREATE POLICY "solstice_history_auth" ON public.solstice_history
         computePeriodicReports,
         resetAILearning,
         getSupabaseHistorySql,
+        getMultiHouseSetupSql,
+        getShellyBluGatewayGuide,
         renderIndexInsights,
         renderPiecesInsights,
         renderCompletedProofsHtml,

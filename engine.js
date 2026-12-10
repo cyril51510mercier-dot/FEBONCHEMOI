@@ -81,28 +81,112 @@ function applySharedEnvironment(data) {
 }
 
 // ============================================================
-// SOLSTICE STORE — GESTION DU STOCKAGE CENTRALISÉ & CLOUD
+// SOLSTICE STORE — GESTION DU STOCKAGE CENTRALISÉ & MULTI-MAISONS
 // ============================================================
+const STORAGE_ACTIVE_HOUSE_ID = 'SOLSTICE_ACTIVE_HOUSE_ID';
+const STORAGE_LAST_LOADED_HOUSE_ID = 'SOLSTICE_LAST_LOADED_HOUSE_ID';
+
+function renderHouseSwitcher(houses, activeHouseId) {
+    const wrap = document.getElementById('house-switcher-wrap');
+    const sel = document.getElementById('house-switcher-select');
+    if (!wrap || !sel) return;
+
+    if (!Array.isArray(houses) || houses.length <= 1) {
+        wrap.style.display = 'none';
+        return;
+    }
+
+    sel.innerHTML = '';
+    houses.forEach(h => {
+        const opt = document.createElement('option');
+        opt.value = h.house_id;
+        const roleTag = (h.role === 'admin' || h.role === 'expert') ? ' (Expert)' : '';
+        opt.textContent = `🏠 ${h.name || h.house_id}${roleTag}`;
+        if (h.house_id === activeHouseId) opt.selected = true;
+        sel.appendChild(opt);
+    });
+    wrap.style.display = 'inline-flex';
+}
+
+window.switchActiveHouse = function(newHouseId) {
+    if (!newHouseId) return;
+    const prevId = localStorage.getItem(STORAGE_ACTIVE_HOUSE_ID) || window.__SOLSTICE_HOUSE_ID__;
+    if (prevId === newHouseId) return;
+
+    localStorage.setItem(STORAGE_ACTIVE_HOUSE_ID, newHouseId);
+    // Purger les caches locaux du logement précédent pour éviter tout mélange de pièces
+    [
+        'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
+        'SOLSTICE_HISTORY_LOG', 'SOLSTICE_DAILY_STATS', 'SOLSTICE_AI_MODEL',
+        'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE',
+        STORAGE_LAST_LOADED_HOUSE_ID
+    ].forEach(k => localStorage.removeItem(k));
+    window.location.reload();
+};
+
+async function getUserAccessibleHouses() {
+    if (!supabaseClient) return [];
+    try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session) return [];
+
+        const { data: memberships, error } = await supabaseClient
+            .from('house_members')
+            .select('house_id, role')
+            .eq('user_id', session.user.id);
+
+        if (error || !Array.isArray(memberships) || memberships.length === 0) {
+            return [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+        }
+
+        const houseIds = memberships.map(m => m.house_id).filter(Boolean);
+        const namesMap = {};
+        if (houseIds.length > 0) {
+            try {
+                const { data: housesRows } = await supabaseClient
+                    .from('houses')
+                    .select('id, name')
+                    .in('id', houseIds);
+                if (Array.isArray(housesRows)) {
+                    housesRows.forEach(hr => {
+                        if (hr && hr.id) namesMap[hr.id] = hr.name || hr.id;
+                    });
+                }
+            } catch (e) {}
+        }
+
+        const enriched = memberships.map(m => ({
+            house_id: m.house_id,
+            role: m.role || 'member',
+            name: namesMap[m.house_id] || m.house_id
+        }));
+        window.__SOLSTICE_USER_HOUSES__ = enriched;
+        return enriched;
+    } catch (e) {
+        return [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+    }
+}
+
 async function getConnectedHouseId() {
+    if (window.SolsticeInsights?.isDemoMode?.()) {
+        window.__SOLSTICE_HOUSE_ID__ = 'demo_house';
+        renderHouseSwitcher([], 'demo_house');
+        return 'demo_house';
+    }
     if (!supabaseClient) {
         window.__SOLSTICE_HOUSE_ID__ = 'foyer_principal';
         return 'foyer_principal';
     }
     try {
-        const { data: { session } } = await supabaseClient.auth.getSession();
-        if (!session) {
-            window.__SOLSTICE_HOUSE_ID__ = 'foyer_principal';
-            return 'foyer_principal';
-        }
+        const houses = await getUserAccessibleHouses();
+        const savedPref = localStorage.getItem(STORAGE_ACTIVE_HOUSE_ID);
+        let resolvedId = (savedPref && houses.some(h => h.house_id === savedPref))
+            ? savedPref
+            : (houses[0]?.house_id || 'foyer_principal');
 
-        const { data } = await supabaseClient
-            .from('house_members')
-            .select('house_id')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
-
-        const resolvedId = data?.house_id || 'foyer_principal';
         window.__SOLSTICE_HOUSE_ID__ = resolvedId;
+        localStorage.setItem(STORAGE_ACTIVE_HOUSE_ID, resolvedId);
+        renderHouseSwitcher(houses, resolvedId);
         return resolvedId;
     } catch (e) {
         window.__SOLSTICE_HOUSE_ID__ = window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal';
@@ -114,13 +198,17 @@ window.SolsticeStore = {
     STORAGE_KEY: 'HOUSE_CONFIG',
     
     async init() {
+        const isDemo = Boolean(window.SolsticeInsights?.isDemoMode?.());
         const localConfig = this.getZones();
         const localScan = this.getScanData();
         const localRecos = this.getCheckedRecos();
         
-        if (supabaseClient) {
+        if (!isDemo && supabaseClient) {
             try {
                 const houseId = await getConnectedHouseId();
+                const prevLoadedHouse = localStorage.getItem(STORAGE_LAST_LOADED_HOUSE_ID);
+                const houseChanged = Boolean(prevLoadedHouse && prevLoadedHouse !== houseId);
+
                 const { data, error } = await supabaseClient
                     .from('solstice_store')
                     .select('*')
@@ -132,14 +220,16 @@ window.SolsticeStore = {
                     const remoteScan = data.donnees_habitat || {};
                     const remoteRecos = data.checked_recos || {};
 
-                    const mergedConfig = { ...localConfig, ...remoteConfig };
-                    const mergedScan = { ...localScan, ...remoteScan };
-                    const mergedRecos = { ...localRecos, ...remoteRecos };
+                    const mergedConfig = houseChanged ? remoteConfig : { ...localConfig, ...remoteConfig };
+                    const mergedScan = houseChanged ? remoteScan : { ...localScan, ...remoteScan };
+                    const mergedRecos = houseChanged ? remoteRecos : { ...localRecos, ...remoteRecos };
 
                     localStorage.setItem(this.STORAGE_KEY, JSON.stringify(mergedConfig));
                     localStorage.setItem('SOLSTICE_DONNEES_HABITAT', JSON.stringify(mergedScan));
                     localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(mergedRecos));
+                    localStorage.setItem(STORAGE_LAST_LOADED_HOUSE_ID, houseId);
 
+                    this.config = mergedConfig;
                     GLOBAL_HOUSE_CONFIG = mergedConfig;
                     DONNEES_HABITAT = mergedScan;
 
@@ -147,6 +237,13 @@ window.SolsticeStore = {
 
                     rafraichirCapteursDepuisConfig();
                     recalculerToutLeDashboard();
+                } else {
+                    localStorage.setItem(STORAGE_LAST_LOADED_HOUSE_ID, houseId);
+                    if (houseChanged) {
+                        this.config = { global: {} };
+                        GLOBAL_HOUSE_CONFIG = { global: {} };
+                        DONNEES_HABITAT = {};
+                    }
                 }
 
                 if (window.SolsticeInsights && typeof window.SolsticeInsights.hydrateHistoryFromCloud === 'function') {
@@ -163,7 +260,7 @@ window.SolsticeStore = {
     },
 
     async syncAllToCloud() {
-        if (!supabaseClient) return;
+        if (!supabaseClient || window.SolsticeInsights?.isDemoMode?.()) return;
         try {
             const houseId = await getConnectedHouseId();
             const scanPayload = { ...(this.getScanData() || {}) };
@@ -4601,8 +4698,117 @@ function updateWeatherUI(loading = false, error = false, errorMsg = "") {
 }
 
 // ============================================================
-// SUPER SCAN MAKE.COM
+// SUPER SCAN & NORMALISATION UNIVERSELLE SHELLY BLUETOOTH / CLOUD
 // ============================================================
+function normalizeSensorId(rawId) {
+    return String(rawId || '').trim().toLowerCase().replace(/[:\-\s]/g, '');
+}
+
+function normalizeSensorPayload(rawData) {
+    const out = [];
+    if (!rawData) return out;
+
+    // Cas 1 : Réponse native Shelly Cloud (/device/all_status -> data.devices_status)
+    const shellyDevices = rawData?.data?.devices_status || rawData?.devices_status;
+    if (shellyDevices && typeof shellyDevices === 'object' && !Array.isArray(shellyDevices)) {
+        const bluByAddr = {};
+        Object.entries(shellyDevices).forEach(([devId, dev]) => {
+            if (!dev || typeof dev !== 'object') return;
+            const mac = dev.sys?.mac || dev.mac || devId;
+
+            // 1A. Capteur Wi-Fi Shelly H&T Gen2/Gen3 ou Gen1
+            const tWiFi = dev['temperature:0']?.tC ?? dev.tmp?.tC;
+            const hWiFi = dev['humidity:0']?.rh ?? dev.hum?.value;
+            if (typeof tWiFi === 'number' && typeof hWiFi === 'number') {
+                out.push({
+                    id: String(devId),
+                    mac: String(mac),
+                    temperature: tWiFi,
+                    humidity: hWiFi,
+                    battery: dev['devicepower:0']?.battery?.percent ?? dev.bat?.value ?? null
+                });
+            }
+
+            // 1B. Passerelle Shelly BLU (composants bthomesensor:* & bthomedevice:*)
+            const bthSensors = Object.entries(dev).filter(([k]) => k.startsWith('bthomesensor:') || k.startsWith('bthomedevice:'));
+            if (bthSensors.length > 0) {
+                const devAddrByIdx = {};
+                bthSensors.forEach(([k, v]) => {
+                    if (k.startsWith('bthomedevice:') && v && typeof v === 'object' && (v.addr || v.mac)) {
+                        devAddrByIdx[k.split(':')[1]] = v.addr || v.mac;
+                    }
+                });
+
+                bthSensors.forEach(([k, v]) => {
+                    if (!k.startsWith('bthomesensor:') || !v || typeof v !== 'object') return;
+                    const addr = String(v.addr || v.mac || devAddrByIdx[v.device_id] || dev.addr || '').trim();
+                    if (!addr) return;
+                    const keyAddr = normalizeSensorId(addr);
+                    if (!bluByAddr[keyAddr]) {
+                        bluByAddr[keyAddr] = { id: addr, mac: addr, temperature: null, humidity: null, battery: null };
+                    }
+                    const rec = bluByAddr[keyAddr];
+
+                    if (typeof v.temperature === 'number') rec.temperature = v.temperature;
+                    if (typeof v.humidity === 'number') rec.humidity = v.humidity;
+                    if (typeof v.battery === 'number') rec.battery = v.battery;
+                    if (typeof v.window === 'boolean') rec.actualWindowOpen = v.window;
+
+                    // Format standard bthomesensor:{obj_id, value, type, unit}
+                    const val = v.value;
+                    if (val !== undefined && val !== null) {
+                        const objId = Number(v.obj_id);
+                        const typ = String(v.type || v.name || '').toLowerCase();
+                        const unit = String(v.unit || '').toLowerCase();
+                        if (objId === 2 || typ.includes('temp') || unit === 'c' || unit === '°c') {
+                            rec.temperature = parseFloat(val);
+                        } else if (objId === 3 || typ.includes('hum') || unit === '%rh' || unit === '%') {
+                            rec.humidity = parseFloat(val);
+                        } else if (objId === 1 || typ.includes('bat')) {
+                            rec.battery = parseFloat(val);
+                        } else if (objId === 45 || typ.includes('window')) {
+                            rec.actualWindowOpen = Boolean(val);
+                        }
+                    }
+                });
+            }
+        });
+
+        Object.values(bluByAddr).forEach(rec => {
+            if (typeof rec.temperature === 'number' || typeof rec.humidity === 'number') {
+                out.push(rec);
+            }
+        });
+        return out;
+    }
+
+    // Cas 2 : Tableau direct ou { data | sensors | devices } (Edge Function, Passerelle Shelly BLU, Make)
+    const list = Array.isArray(rawData)
+        ? rawData
+        : (rawData.sensors || rawData.data || rawData.devices || []);
+
+    if (Array.isArray(list)) {
+        list.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            const rawId = item.id || item.sensorId || item.device_id || item.mac || item.addr || item.address;
+            const temp = item.temperature ?? item.tC ?? item.temp ?? item.ta;
+            const hum = item.humidity ?? item.rh ?? item.hum;
+            if (!rawId || temp === undefined || temp === null || hum === undefined || hum === null) return;
+            const entry = {
+                id: String(rawId),
+                mac: String(item.mac || item.addr || item.address || rawId),
+                temperature: parseFloat(temp),
+                humidity: parseFloat(hum)
+            };
+            if (typeof item.actualWindowOpen === 'boolean') entry.actualWindowOpen = item.actualWindowOpen;
+            else if (typeof item.window === 'boolean') entry.actualWindowOpen = item.window;
+            if (typeof item.actualShutterClosed === 'boolean') entry.actualShutterClosed = item.actualShutterClosed;
+            else if (typeof item.shutterClosed === 'boolean') entry.actualShutterClosed = item.shutterClosed;
+            out.push(entry);
+        });
+    }
+    return out;
+}
 
 window.synchroniserTouteLaMaison = async function(event) {
     if (event && event.target) {
@@ -4624,26 +4830,67 @@ window.synchroniserTouteLaMaison = async function(event) {
     }
 
     try {
+        let dataPack = [];
+        const isDemo = Boolean(window.SolsticeInsights?.isDemoMode?.());
         const bProfileScan = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
-        const scanUrl = (bProfileScan && bProfileScan.directSensorsEndpoint)
-            ? bProfileScan.directSensorsEndpoint
-            : 'https://hook.eu1.make.com/0jz9xnz6phk3nmn5pdwkijlylowdxosd';
-        const response = await fetch(scanUrl);
-        if (!response.ok) throw new Error("Erreur Serveur Capteurs (HTTP " + response.status + ")");
-        
-        const rawData = await response.json();
-        const dataPack = Array.isArray(rawData) ? rawData : (rawData.data || rawData.sensors || []);
+
+        if (isDemo) {
+            // Simulation réaliste en Mode Démo sans appel réseau externe
+            const zonesConfigDemo = GLOBAL_HOUSE_CONFIG.zones || GLOBAL_HOUSE_CONFIG;
+            Object.values(zonesConfigDemo || {}).forEach(z => {
+                if (!z || typeof z !== 'object' || !z.name || !z.sensorId) return;
+                const cur = DONNEES_HABITAT[z.name] || { ta: 20.0, rh: 52 };
+                const jitterT = ((Math.random() - 0.5) * 0.3);
+                const jitterRh = Math.round((Math.random() - 0.5) * 2);
+                dataPack.push({
+                    id: z.sensorId,
+                    mac: z.sensorId,
+                    temperature: parseFloat((cur.ta + jitterT).toFixed(1)),
+                    humidity: Math.max(25, Math.min(95, Math.round(cur.rh + jitterRh)))
+                });
+            });
+        } else if (bProfileScan && bProfileScan.sensorSource === 'shelly_cloud' && bProfileScan.shellyServerUri && bProfileScan.shellyAuthKey) {
+            const baseUri = bProfileScan.shellyServerUri.replace(/\/+$/, '');
+            const response = await fetch(`${baseUri}/device/all_status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `auth_key=${encodeURIComponent(bProfileScan.shellyAuthKey)}`
+            });
+            if (!response.ok) throw new Error("Erreur API Shelly Cloud (HTTP " + response.status + ")");
+            const rawData = await response.json();
+            dataPack = normalizeSensorPayload(rawData);
+        } else {
+            const scanUrl = (bProfileScan && bProfileScan.directSensorsEndpoint)
+                ? bProfileScan.directSensorsEndpoint
+                : 'https://hook.eu1.make.com/0jz9xnz6phk3nmn5pdwkijlylowdxosd';
+            const fetchOpts = {};
+            if (bProfileScan && bProfileScan.directSensorsToken) {
+                fetchOpts.headers = { 'Authorization': `Bearer ${bProfileScan.directSensorsToken}` };
+            }
+            const response = await fetch(scanUrl, fetchOpts);
+            if (!response.ok) throw new Error("Erreur Serveur Capteurs (HTTP " + response.status + ")");
+            const rawData = await response.json();
+            dataPack = normalizeSensorPayload(rawData);
+        }
         
         const zonesConfig = GLOBAL_HOUSE_CONFIG.zones || GLOBAL_HOUSE_CONFIG;
         const zonesArray = Object.values(zonesConfig || {});
 
         for (const capteur of dataPack) {
-            const idCapteur = capteur.id;
-            
-            const zone = zonesArray.find(z => z && (z.sensorId === idCapteur || z.id === idCapteur));
+            const normCapId = normalizeSensorId(capteur.id);
+            const normCapMac = normalizeSensorId(capteur.mac);
+
+            const zone = zonesArray.find(z => {
+                if (!z || typeof z !== 'object') return false;
+                const zSid = normalizeSensorId(z.sensorId);
+                const zId = normalizeSensorId(z.id);
+                return (zSid && (zSid === normCapId || zSid === normCapMac || zSid === ('shellyblu' + normCapMac)))
+                    || (zId && (zId === normCapId || zId === normCapMac));
+            });
+            const idCapteur = zone ? (zone.sensorId || zone.id || capteur.id) : capteur.id;
             const nomPiece = zone ? (zone.name || zone.nom || zone.title) : null;
             
-            if (nomPiece && capteur.temperature !== null && capteur.humidity !== null) {
+            if (nomPiece && capteur.temperature !== null && !isNaN(capteur.temperature) && capteur.humidity !== null && !isNaN(capteur.humidity)) {
                 if (!DONNEES_HABITAT[nomPiece]) DONNEES_HABITAT[nomPiece] = {};
                 
                 DONNEES_HABITAT[nomPiece].ta = parseFloat(capteur.temperature);
@@ -4814,6 +5061,9 @@ window.SolsticeEngine = {
     calculateHabitatAccordageScore: typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null,
     calculateHabitatHarmonyScore: typeof calculateHabitatHarmonyScore !== 'undefined' ? calculateHabitatHarmonyScore : (typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null),
     hasOpenableWindows: typeof hasOpenableWindows !== 'undefined' ? hasOpenableWindows : null,
+    normalizeSensorPayload: typeof normalizeSensorPayload !== 'undefined' ? normalizeSensorPayload : null,
+    getConnectedHouseId: typeof getConnectedHouseId !== 'undefined' ? getConnectedHouseId : null,
+    getUserAccessibleHouses: typeof getUserAccessibleHouses !== 'undefined' ? getUserAccessibleHouses : null,
 
     evaluateSimulatedPMV(baseState, checkedActionKeys, envData, zoneConfigOpt = null) {
         let simTa = baseState.ta;
@@ -5208,7 +5458,7 @@ document.addEventListener('visibilitychange', async () => {
     }
 });
 
-if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+if (typeof supabaseClient !== 'undefined' && supabaseClient && !window.SolsticeInsights?.isDemoMode?.()) {
     getConnectedHouseId().then(houseId => {
         supabaseClient
             .channel('solstice_realtime_sync')

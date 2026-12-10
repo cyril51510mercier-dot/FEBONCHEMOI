@@ -7,6 +7,7 @@
     <!-- 2. Exécuter la vérification dans une balise <script> -->
     <script>
         (async function verifierAuthentification() {
+            if (localStorage.getItem('SOLSTICE_DEMO_MODE') === '1') return;
             const SUPABASE_URL = 'https://hgmvwaehgedudklftltb.supabase.co';
             const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhnbXZ3YWVoZ2VkdWRrbGZ0bHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAyNTczMDEsImV4cCI6MjEwNTgzMzMwMX0.-w01Tc3baMZ0gCc4DMIH3VKI7P32m1wSifiWsruDKps';
             
@@ -70,11 +71,16 @@
                 <p class="subtitle" style="margin:3px 0 0 0; color:#94A3B8; font-size:0.84rem;">Modélisation Thermique Bâtiment (BEM), profils d'occupation & capteurs IoT</p>
             </div>
         </div>
-        <nav class="setup-nav-capsule" aria-label="Navigation Solstice">
-            <a href="index.html" class="setup-nav-pill" style="color:#F1F5F9; background:#1E293B; border:1px solid rgba(71,85,105,0.6);"><span>🏠</span><span>Synthèse</span></a>
-            <a href="pieces.html" class="setup-nav-pill" style="color:#BAE6FD; background:rgba(12,74,110,0.45); border:1px solid rgba(56,189,248,0.3);"><span>🏡</span><span>Pièces</span></a>
-            <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:rgba(120,53,15,0.45); border:1px solid rgba(245,158,11,0.35);"><span>📋</span><span>Plan d'Action</span></a>
-        </nav>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div id="house-switcher-wrap" style="display:none; align-items:center;">
+                <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment client" style="background:#070D19; border:1px solid rgba(245,158,11,0.5); color:#FDE68A; border-radius:10px; padding:7px 10px; font-size:0.78rem; font-weight:800; cursor:pointer;"></select>
+            </div>
+            <nav class="setup-nav-capsule" aria-label="Navigation Solstice">
+                <a href="index.html" class="setup-nav-pill" style="color:#F1F5F9; background:#1E293B; border:1px solid rgba(71,85,105,0.6);"><span>🏠</span><span>Synthèse</span></a>
+                <a href="pieces.html" class="setup-nav-pill" style="color:#BAE6FD; background:rgba(12,74,110,0.45); border:1px solid rgba(56,189,248,0.3);"><span>🏡</span><span>Pièces</span></a>
+                <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:rgba(120,53,15,0.45); border:1px solid rgba(245,158,11,0.35);"><span>📋</span><span>Plan d'Action</span></a>
+            </nav>
+        </div>
     </header>
 
     <div class="config-card">
@@ -97,13 +103,13 @@
         </label>
     </div>
 
-    <!-- Phase 4 : Profil Bâtiment, Occupation & Auto-Scan sans Make.com -->
+    <!-- Phase 4 : Profil Bâtiment, Occupation & Capteurs Shelly BLU (sans Make.com) -->
     <div class="config-card">
-        <h3>🏢 Profil Bâtiment, Occupation & Auto-Scan</h3>
+        <h3>🏢 Profil Bâtiment, Occupation & Capteurs Shelly BLU</h3>
         <div class="form-grid">
             <div>
                 <label for="buildingName">Nom du bâtiment :</label>
-                <input type="text" id="buildingName" placeholder="ex : Habitat principal, École Pasteur...">
+                <input type="text" id="buildingName" placeholder="ex : Habitat principal, Maison Dupont...">
             </div>
             <div>
                 <label for="buildingType">Type de bâtiment (métabolisme & horaires) :</label>
@@ -139,22 +145,44 @@
                 <input type="number" id="occEndHour" min="1" max="24" value="24">
             </div>
             <div class="full-width">
-                <label for="directSensorsEndpoint">Passerelle capteurs directe (URL JSON optionnelle sans Make.com) :</label>
-                <input type="text" id="directSensorsEndpoint" placeholder="ex : http://192.168.1.50/solstice-sensors.json ou URL API locale">
+                <label for="sensorSource">Architecture de remontée des capteurs :</label>
+                <select id="sensorSource">
+                    <option value="shelly_cloud">🔵 Shelly BLU / Cloud API (direct sans Make.com)</option>
+                    <option value="direct_json">⚡ Passerelle JSON / Edge Function directe (sans Make.com)</option>
+                    <option value="make_legacy">🔗 Webhook Make.com (historique)</option>
+                </select>
+            </div>
+            <div>
+                <label for="shellyServerUri">Serveur Shelly Cloud (ex : https://shelly-77-eu.shelly.cloud) :</label>
+                <input type="text" id="shellyServerUri" placeholder="https://shelly-xx-eu.shelly.cloud">
+            </div>
+            <div>
+                <label for="shellyAuthKey">Clé Auth Shelly Cloud (du foyer client) :</label>
+                <input type="password" id="shellyAuthKey" placeholder="Clé secrète Shelly Cloud..." style="width:100%; padding:10px 12px; border:1px solid #334155; border-radius:8px; background:#070D19; color:#F8FAFC;">
+            </div>
+            <div>
+                <label for="directSensorsEndpoint">URL Passerelle JSON / Edge Function (optionnelle) :</label>
+                <input type="text" id="directSensorsEndpoint" placeholder="ex : https://.../functions/v1/solstice-shelly">
+            </div>
+            <div>
+                <label for="directSensorsToken">Token Bearer passerelle (optionnel) :</label>
+                <input type="password" id="directSensorsToken" placeholder="Token d'accès sécurisé..." style="width:100%; padding:10px 12px; border:1px solid #334155; border-radius:8px; background:#070D19; color:#F8FAFC;">
             </div>
         </div>
     </div>
 
-    <!-- Phase 3 : Historique Supabase & Réinitialisation IA -->
+    <!-- Phase 3 & Multi-Maisons : Historique Supabase, Multi-Clients & Passerelle Shelly BLU -->
     <details class="config-card" style="cursor: default;">
         <summary style="cursor: pointer; font-weight: 800; color: #F8FAFC; font-size: 1rem;">
-            🗄️ Historique Supabase & Apprentissage IA (Cliquer pour déplier ▾)
+            🗄️ Base Supabase, Multi-Maisons Expert & Passerelle Shelly BLU (Cliquer pour déplier ▾)
         </summary>
         <div style="margin-top: 12px; font-size: 0.88rem; color: #CBD5E1;">
-            <p style="margin-top: 0;">L'IA hybride Solstice ajuste automatiquement l'inertie réelle (τ) et la durée optimale des minuteurs à partir de vos capteurs. Pour archiver aussi ces relevés dans Supabase, créez la table <code>solstice_history</code> :</p>
+            <p style="margin-top: 0;">Copiez ces scripts prêts à l'emploi pour l'historique (<code>solstice_history</code>), l'isolation Multi-Maisons (Expert ↔ Clients) ou le script local pour passerelle <strong>Shelly BLU Gateway</strong> :</p>
             <textarea id="supabaseHistorySqlBox" readonly rows="7" style="width: 100%; font-family: monospace; font-size: 0.78rem; padding: 8px; border-radius: 6px;"></textarea>
             <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
-                <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 Copier le script SQL</button>
+                <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 SQL Historique</button>
+                <button type="button" id="btnCopyMultiHouseSql" style="background: #7C3AED; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🏘️ SQL Multi-Maisons (Expert + Client)</button>
+                <button type="button" id="btnCopyShellyScript" style="background: #059669; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📡 Script Shelly BLU Gateway</button>
                 <button type="button" id="btnResetAiLearning" style="background: #dc2626; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🧠 Réinitialiser l'apprentissage IA</button>
             </div>
             <div id="aiConfigFeedback" style="margin-top: 8px; font-weight: 700; font-size: 0.84rem;"></div>
@@ -563,8 +591,8 @@
         const usageOutdoorCb = document.getElementById('usageOutdoor');
         const deleteZoneBtn = document.getElementById('deleteZoneBtn');
 
-        window.addEventListener('DOMContentLoaded', () => {
-            SolsticeStore.init();
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (SolsticeStore.init) await SolsticeStore.init();
             refreshExistingZonesDropdown();
             loadUserProfile();
             initEventListeners();
@@ -585,7 +613,7 @@
                 heatingCb.checked = (globalCfg.forcedSeason === 'heating' || globalCfg.heatingSeasonActive === true);
             }
 
-            // Restauration du profil bâtiment, horaires & auto-scan (Phase 4)
+            // Restauration du profil bâtiment, horaires & capteurs Shelly BLU
             const bNameEl = document.getElementById('buildingName');
             if (bNameEl) bNameEl.value = globalCfg.buildingName || '';
             const bTypeEl = document.getElementById('buildingType');
@@ -598,8 +626,18 @@
             if (occEndEl) occEndEl.value = (globalCfg.occEndHour ?? 24);
             const autoScanEl = document.getElementById('autoScanIntervalMin');
             if (autoScanEl) autoScanEl.value = String(globalCfg.autoScanIntervalMin ?? 0);
+            const srcEl = document.getElementById('sensorSource');
+            if (srcEl) {
+                srcEl.value = globalCfg.sensorSource || (globalCfg.shellyServerUri ? 'shelly_cloud' : (globalCfg.directSensorsEndpoint ? 'direct_json' : 'make_legacy'));
+            }
+            const shUriEl = document.getElementById('shellyServerUri');
+            if (shUriEl) shUriEl.value = globalCfg.shellyServerUri || '';
+            const shKeyEl = document.getElementById('shellyAuthKey');
+            if (shKeyEl) shKeyEl.value = globalCfg.shellyAuthKey || '';
             const directEpEl = document.getElementById('directSensorsEndpoint');
             if (directEpEl) directEpEl.value = globalCfg.directSensorsEndpoint || '';
+            const directTokEl = document.getElementById('directSensorsToken');
+            if (directTokEl) directTokEl.value = globalCfg.directSensorsToken || '';
 
             const sqlBox = document.getElementById('supabaseHistorySqlBox');
             if (sqlBox && window.SolsticeInsights && typeof window.SolsticeInsights.getSupabaseHistorySql === 'function') {
@@ -619,8 +657,13 @@
             allConfig.global.occStartHour = isNaN(sH) ? (bType === 'logement' ? 0 : 8) : sH;
             allConfig.global.occEndHour = isNaN(eH) ? (bType === 'logement' ? 24 : 18) : eH;
             allConfig.global.autoScanIntervalMin = parseInt(document.getElementById('autoScanIntervalMin')?.value || '0', 10) || 0;
+            allConfig.global.sensorSource = document.getElementById('sensorSource')?.value || 'make_legacy';
+            allConfig.global.shellyServerUri = (document.getElementById('shellyServerUri')?.value || '').trim();
+            allConfig.global.shellyAuthKey = (document.getElementById('shellyAuthKey')?.value || '').trim();
             allConfig.global.directSensorsEndpoint = (document.getElementById('directSensorsEndpoint')?.value || '').trim();
+            allConfig.global.directSensorsToken = (document.getElementById('directSensorsToken')?.value || '').trim();
             localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
+            if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
         }
 
         function initEventListeners() {
@@ -633,6 +676,7 @@
                     allConfig.global = allConfig.global || {};
                     allConfig.global.mainEnergySource = mainEnergySelect.value;
                     localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
+                    if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
                 });
             }
 
@@ -646,11 +690,12 @@
                     allConfig.global.forcedSeason = isChecked ? 'heating' : 'auto';
                     allConfig.global.heatingSeasonActive = isChecked;
                     localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
+                    if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
                 });
             }
 
-            // Écouteurs Phase 3 & 4 (Profil bâtiment, auto-scan, SQL & reset IA)
-            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'directSensorsEndpoint'].forEach(elId => {
+            // Écouteurs Phase 3 & 4 (Profil bâtiment, Shelly BLU, SQL & reset IA)
+            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken'].forEach(elId => {
                 const el = document.getElementById(elId);
                 if (!el) return;
                 el.addEventListener('change', () => {
@@ -677,9 +722,38 @@
                 btnCopySql.addEventListener('click', () => {
                     const box = document.getElementById('supabaseHistorySqlBox');
                     const fb = document.getElementById('aiConfigFeedback');
-                    if (box && navigator.clipboard) {
-                        navigator.clipboard.writeText(box.value).then(() => {
-                            if (fb) { fb.style.color = '#16a34a'; fb.textContent = '✅ Script SQL copié dans le presse-papiers.'; }
+                    if (box && window.SolsticeInsights?.getSupabaseHistorySql) {
+                        box.value = window.SolsticeInsights.getSupabaseHistorySql();
+                        navigator.clipboard?.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#34D399'; fb.textContent = '✅ Script SQL Historique copié.'; }
+                        }).catch(() => {});
+                    }
+                });
+            }
+
+            const btnCopyMulti = document.getElementById('btnCopyMultiHouseSql');
+            if (btnCopyMulti) {
+                btnCopyMulti.addEventListener('click', () => {
+                    const box = document.getElementById('supabaseHistorySqlBox');
+                    const fb = document.getElementById('aiConfigFeedback');
+                    if (box && window.SolsticeInsights?.getMultiHouseSetupSql) {
+                        box.value = window.SolsticeInsights.getMultiHouseSetupSql();
+                        navigator.clipboard?.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#C4B5FD'; fb.textContent = '✅ Script SQL Multi-Maisons (Expert + Client) affiché et copié.'; }
+                        }).catch(() => {});
+                    }
+                });
+            }
+
+            const btnCopyShelly = document.getElementById('btnCopyShellyScript');
+            if (btnCopyShelly) {
+                btnCopyShelly.addEventListener('click', () => {
+                    const box = document.getElementById('supabaseHistorySqlBox');
+                    const fb = document.getElementById('aiConfigFeedback');
+                    if (box && window.SolsticeInsights?.getShellyBluGatewayGuide) {
+                        box.value = window.SolsticeInsights.getShellyBluGatewayGuide();
+                        navigator.clipboard?.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#6EE7B7'; fb.textContent = '✅ Script passerelle Shelly BLU Gateway affiché et copié.'; }
                         }).catch(() => {});
                     }
                 });

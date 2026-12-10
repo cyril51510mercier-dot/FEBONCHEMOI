@@ -11,6 +11,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         (async function verifierAuthentification() {
+            if (localStorage.getItem('SOLSTICE_DEMO_MODE') === '1') return;
             const SUPABASE_URL = 'https://hgmvwaehgedudklftltb.supabase.co';
             const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhnbXZ3YWVoZ2VkdWRrbGZ0bHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAyNTczMDEsImV4cCI6MjEwNTgzMzMwMX0.-w01Tc3baMZ0gCc4DMIH3VKI7P32m1wSifiWsruDKps';
             
@@ -102,6 +103,9 @@
                 <!-- Pôle Infos en lecture seule (étiquettes plates sans aspect bouton) -->
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
                     <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-0.5">État</span>
+                    <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
+                        <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
+                    </div>
                     <span id="heating-season-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 bg-slate-900/80 text-slate-200 cursor-default select-none">
                         ⏳ Analyse...
                     </span>

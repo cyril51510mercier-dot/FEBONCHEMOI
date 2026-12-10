@@ -1,45 +1,62 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <link rel="stylesheet" href="style.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Solstice — Connexion</title>
+    <meta name="theme-color" content="#0B101D">
+    <title>SOLSTICE • Connexion & Démo</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="insights.js"></script>
 </head>
-<body style="background: #0F172A; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0;">
+<body class="solstice-dark-page" style="background: #070B14; color: #F1F5F9; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px;">
 
-    <div style="background: white; padding: 30px; border-radius: 12px; width: 100%; max-width: 380px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);">
-        <h2 style="text-align: center; margin-bottom: 8px;">☀️ SOLSTICE</h2>
-        <p style="text-align: center; color: #64748B; font-size: 0.85rem; margin-top: 0;">Diagnostic & Suivi Thera-Aéraulique</p>
+    <div style="background: #0B101D; border: 1px solid #1E293B; padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; box-shadow: 0 24px 60px rgba(0,0,0,0.75);">
+        <h2 style="text-align: center; margin-bottom: 6px; color: #FFFFFF; font-size: 1.65rem;">☀️ SOLSTICE</h2>
+        <p style="text-align: center; color: #94A3B8; font-size: 0.85rem; margin-top: 0;">Jumeau Thermique & Pilotage du Confort</p>
 
         <form id="login-form" style="display: flex; flex-direction: column; gap: 14px; margin-top: 20px;">
             <div>
-                <label for="email">Adresse Email</label>
-                <input type="email" id="email" required placeholder="nom@exemple.fr">
+                <label for="email" style="color: #CBD5E1;">Adresse Email</label>
+                <input type="email" id="email" required placeholder="nom@exemple.fr" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #070D19; color: #F8FAFC;">
             </div>
             <div>
-                <label for="password">Mot de passe</label>
-                <input type="password" id="password" required placeholder="••••••••">
+                <label for="password" style="color: #CBD5E1;">Mot de passe</label>
+                <input type="password" id="password" required placeholder="••••••••" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #070D19; color: #F8FAFC;">
             </div>
-            <button type="submit" id="btn-submit" class="btn-primary" style="padding: 12px; font-size: 1rem; margin-top: 10px;">
+            <button type="submit" id="btn-submit" class="btn-primary" style="padding: 12px; font-size: 1rem; margin-top: 6px; border-radius: 10px;">
                 Se connecter
             </button>
         </form>
         <div style="text-align: center; margin-top: 10px;">
-            <button type="button" id="btn-forgot-password" style="background: none; border: none; color: #3b82f6; font-size: 0.82rem; font-weight: 600; cursor: pointer; text-decoration: underline;">
+            <button type="button" id="btn-forgot-password" style="background: none; border: none; color: #38BDF8; font-size: 0.82rem; font-weight: 600; cursor: pointer; text-decoration: underline;">
                 Mot de passe oublié ?
             </button>
         </div>
         <div id="reset-feedback-msg" style="font-size: 0.82rem; margin-top: 8px; text-align: center; display: none;"></div>
-        <div id="error-msg" style="color: #EF4444; font-size: 0.85rem; margin-top: 12px; text-align: center; display: none;"></div>
+        <div id="error-msg" style="color: #F87171; font-size: 0.85rem; margin-top: 12px; text-align: center; display: none;"></div>
+
+        <div style="margin-top: 22px; padding-top: 18px; border-top: 1px solid #1E293B; text-align: center;">
+            <p style="margin: 0 0 10px 0; font-size: 0.78rem; color: #94A3B8;">Découvrir l'outil sans compte ni capteurs :</p>
+            <button type="button" id="btn-enter-demo" onclick="window.lancerModeDemo()" style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid rgba(245, 158, 11, 0.5); background: linear-gradient(135deg, rgba(49, 46, 129, 0.65), rgba(120, 53, 15, 0.45)); color: #FDE68A; font-weight: 800; font-size: 0.88rem; cursor: pointer;">
+                🎭 Essayer la Démo interactive (Maison témoin)
+            </button>
+        </div>
     </div>
 
     <script>
         const SUPABASE_URL = 'https://hgmvwaehgedudklftltb.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhnbXZ3YWVoZ2VkdWRrbGZ0bHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAyNTczMDEsImV4cCI6MjEwNTgzMzMwMX0.-w01Tc3baMZ0gCc4DMIH3VKI7P32m1wSifiWsruDKps';
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        window.lancerModeDemo = function() {
+            if (window.SolsticeInsights && typeof window.SolsticeInsights.enterDemoMode === 'function') {
+                window.SolsticeInsights.enterDemoMode({ reset: true });
+            } else {
+                localStorage.setItem('SOLSTICE_DEMO_MODE', '1');
+            }
+            window.location.href = 'index.html';
+        };
 
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -58,6 +75,11 @@
                 errorEl.style.display = 'block';
                 btn.textContent = "Se connecter";
             } else {
+                if (window.SolsticeInsights && window.SolsticeInsights.isDemoMode && window.SolsticeInsights.isDemoMode()) {
+                    window.SolsticeInsights.exitDemoMode({ redirect: false });
+                }
+                localStorage.removeItem('SOLSTICE_DEMO_MODE');
+                localStorage.removeItem('SOLSTICE_ACTIVE_HOUSE_ID');
                 window.location.href = 'index.html';
             }
         });
@@ -67,7 +89,7 @@
             const feedbackEl = document.getElementById('reset-feedback-msg');
             const email = (emailEl?.value || '').trim();
             if (!email) {
-                feedbackEl.style.color = '#ef4444';
+                feedbackEl.style.color = '#F87171';
                 feedbackEl.textContent = "Saisissez d'abord votre adresse email ci-dessus.";
                 feedbackEl.style.display = 'block';
                 return;
@@ -76,10 +98,10 @@
                 redirectTo: window.location.origin + '/login.html'
             });
             if (error) {
-                feedbackEl.style.color = '#ef4444';
+                feedbackEl.style.color = '#F87171';
                 feedbackEl.textContent = "Impossible d'envoyer l'email de réinitialisation : " + error.message;
             } else {
-                feedbackEl.style.color = '#16a34a';
+                feedbackEl.style.color = '#34D399';
                 feedbackEl.textContent = "Email de réinitialisation envoyé à " + email + " !";
             }
             feedbackEl.style.display = 'block';
