@@ -220,25 +220,22 @@
         .reco-card.type-heat, .reco-card-single.type-heat { border-left: 4px solid #F87171; }
         .reco-card.type-eco, .reco-card-single.type-eco { border-left: 4px solid #10B981; }
 
-        /* Cockpit HUD Strip sombre & moderne */
+        /* Cockpit HUD Strip sobre & homogène (3 cartes uniformes) */
         .hud-cockpit-strip {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(3, 1fr);
             gap: 12px;
-            background: rgba(15, 23, 42, 0.85);
+            background: #070D19;
             border: 1px solid #1E293B;
             border-radius: 16px;
-            padding: 1rem 1.2rem;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+            padding: 0.9rem 1.1rem;
         }
-        @media (max-width: 900px) { .hud-cockpit-strip { grid-template-columns: repeat(2, 1fr); } }
-        @media (max-width: 540px) { .hud-cockpit-strip { grid-template-columns: 1fr; } }
-        .hud-col { display: flex; flex-direction: column; padding: 0 0.5rem; border-right: 1px solid #1E293B; }
-        .hud-col:last-child { border-right: none; }
-        @media (max-width: 900px) {
-            .hud-col:nth-child(2) { border-right: none; }
-            .hud-col { border-bottom: 1px solid #1E293B; padding-bottom: 0.75rem; margin-bottom: 0.75rem; }
-            .hud-col:nth-child(3), .hud-col:nth-child(4) { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        @media (max-width: 760px) { .hud-cockpit-strip { grid-template-columns: 1fr; } }
+        .hud-col { display: flex; flex-direction: column; padding: 0 0.65rem; border-right: 1px solid #1E293B; }
+        .hud-col:last-of-type { border-right: none; }
+        @media (max-width: 760px) {
+            .hud-col { border-right: none; border-bottom: 1px solid #1E293B; padding: 0 0 0.75rem 0; }
+            .hud-col:last-of-type { border-bottom: none; padding-bottom: 0; }
         }
         .hud-col-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
         .hud-col-icon { font-size: 1rem; }
@@ -318,90 +315,75 @@
 
     <main class="reco-master-card">
 
-        <!-- 1. EN-TÊTE UNIFIÉ SOMBRE -->
-        <header class="solstice-topbar">
-            <div class="solstice-brand-wrap">
-                <span style="font-size: 2.1rem;">📋</span>
+        <!-- 1. EN-TÊTE UNIFIÉ CLOISONNÉ : IDENTITÉ & MENU -->
+        <header class="solstice-app-header" style="margin-bottom: 0;">
+            <div class="solstice-app-brand">
+                <span class="solstice-app-brand-icon">📋</span>
                 <div>
-                    <h1 class="solstice-brand-title">SOLSTICE <span>| Plan d'Action</span></h1>
-                    <p class="solstice-brand-sub">Gestes concrets sur vos fenêtres, volets et VMC pour optimiser confort et économies</p>
+                    <div class="solstice-app-title-row">
+                        <h1 class="solstice-app-title">SOLSTICE</h1>
+                        <span class="solstice-app-page-badge">Plan d'Action</span>
+                    </div>
+                    <p class="solstice-app-sub">Gestes concrets sur vos fenêtres, volets et VMC pour optimiser confort et économies</p>
                 </div>
             </div>
 
-            <nav class="solstice-nav-capsule" aria-label="Navigation Solstice">
-                <a href="index.html" class="solstice-nav-pill pill-home"><span>🏠</span><span>Synthèse</span></a>
-                <a href="pieces.html" class="solstice-nav-pill pill-pieces"><span>🏡</span><span>Pièces</span></a>
-                <span class="solstice-nav-pill pill-active" aria-current="page"><span>📋</span><span>Plan d'Action</span></span>
-                <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-nav-pill pill-setup" title="Paramètres et Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
-            </nav>
+            <div class="solstice-app-controls">
+                <nav class="solstice-app-nav" aria-label="Navigation Solstice">
+                    <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                    <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
+                    <span class="solstice-app-tab is-active" aria-current="page"><span>📋</span><span>Plan d'Action</span></span>
+                    <span class="solstice-app-nav-sep" aria-hidden="true"></span>
+                    <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Mode Expert, Saison &amp; Configuration des pièces"><span>⚙️</span><span>Paramètres</span></button>
+                </nav>
+            </div>
         </header>
 
-        <!-- 2. BANDEAU STATUT & RÉGLAGES -->
+        <!-- 2. BANDEAU STATUT ÉPURÉ -->
         <div class="status-settings-row">
-            <div class="pole-box pole-status">
-                <span class="pole-tag">État</span>
-                <span id="profileIndicator">⚖️ Tous les horizons actifs (Immédiat, 24h & 48–72h)</span>
+            <div class="pole-box pole-status" style="width: 100%; justify-content: space-between;">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <span class="pole-tag">État</span>
+                    <span id="profileIndicator">⚖️ Conseils ciblés en temps réel (Immédiat &amp; 24–48h)</span>
+                </div>
                 <span id="reco-mode-badge" class="mode-badge-pill">🏠 Normal</span>
-            </div>
-            <div class="pole-box pole-settings">
-                <button type="button" onclick="openSolsticeSettingsModal(true)" style="background:transparent; border:none; color:#E2E8F0; font-size:0.78rem; font-weight:700; cursor:pointer; padding:0;">
-                    🎛️ Réglages &amp; Config Expert ▸
-                </button>
             </div>
         </div>
 
         <!-- CENTRE DE NOTIFICATION DIRECT & ALERTE ÉQUIPEMENTS -->
         <div id="live-reco-notification-hub"></div>
 
-        <!-- BANDEAU COCKPIT UNIFIÉ (HUD COMPACT & MODERNE) -->
+        <!-- BANDEAU COCKPIT UNIFIÉ (3 CARTES SOBRES & HOMOGÈNES) -->
         <div class="hud-cockpit-strip">
-            <!-- Cellule 1 : Score de Maîtrise du Confort -->
-            <div class="hud-col">
-                <div class="hud-col-header">
-                    <span class="hud-col-icon">🎯</span>
-                    <span class="hud-col-title">Maîtrise Confort</span>
-                    <span id="disp-accordage-badge" class="hud-badge-pill">Maîtrise Optimale</span>
-                </div>
-                <div class="hud-col-main">
-                    <div id="disp-accordage-score" class="hud-score-hero">-- <span class="hud-unit">/ 100</span></div>
-                </div>
-                <div class="hud-progress-wrap">
-                    <div id="accordageBar" class="hud-progress-fill" style="width: 80%;"></div>
-                    <div id="scoreBar" style="display: none;"></div>
-                </div>
-                <div class="hud-col-sub">
-                    <span id="roomScoreTitle">Actions du jour :</span>
-                    <strong id="disp-today-score">+0 / +0 pts</strong>
-                </div>
-            </div>
-
-            <!-- Cellule 2 : Confort PMV Volumique -->
+            <!-- Cellule 1 : Ressenti & Confort -->
             <div class="hud-col">
                 <div class="hud-col-header">
                     <span class="hud-col-icon">🌡️</span>
-                    <span class="hud-col-title">Ressenti Thermal (PMV)</span>
+                    <span class="hud-col-title">Confort thermique</span>
+                    <span id="disp-accordage-badge" class="hud-badge-pill">Optimisé</span>
                 </div>
                 <div class="hud-col-main hud-pmv-flow">
                     <div class="hud-pmv-chip">
-                        <span class="hud-pmv-chip-label">Mesuré</span>
+                        <span class="hud-pmv-chip-label">Actuel</span>
                         <span id="disp-pmv-init" class="hud-pmv-chip-val">0.00</span>
                     </div>
                     <div class="hud-pmv-arrow">➔</div>
                     <div class="hud-pmv-chip hud-pmv-chip-active">
-                        <span class="hud-pmv-chip-label">Simulé</span>
+                        <span class="hud-pmv-chip-label">Après gestes</span>
                         <span id="disp-pmv-sim" class="hud-pmv-chip-val">0.00</span>
                     </div>
                 </div>
                 <div class="hud-col-sub" style="margin-top: auto;">
-                    <span>Pondération volumique</span>
+                    <span>Indice global</span>
+                    <span id="disp-accordage-score" style="color:#E2E8F0; font-weight:700;">-- <span class="hud-unit">/ 100</span></span>
                 </div>
             </div>
 
-            <!-- Cellule 3 : Économies & Cagnotte -->
+            <!-- Cellule 2 : Économies estimées -->
             <div class="hud-col">
                 <div class="hud-col-header">
                     <span class="hud-col-icon">🌱</span>
-                    <span class="hud-col-title">Économies & Cagnotte</span>
+                    <span class="hud-col-title">Économies estimées</span>
                 </div>
                 <div class="hud-col-main">
                     <div id="disp-daily-savings-eur" class="hud-val-highlight">0,00 €</div>
@@ -410,23 +392,31 @@
                     <span id="disp-daily-savings-kwh">0.00 kWh/j évités</span>
                 </div>
                 <div class="hud-col-sub" style="margin-top: 4px;">
-                    <span>Cagnotte : <strong id="disp-cagnotte-total" style="color: #34D399;">0,00 €</strong></span>
+                    <span>Cumul cagnotte : <strong id="disp-cagnotte-total" style="color: #34D399;">0,00 €</strong></span>
                 </div>
             </div>
 
-            <!-- Cellule 4 : Éco-Score Cumulé (XP) -->
-            <div class="hud-col">
+            <!-- Cellule 3 : Avancement du jour -->
+            <div class="hud-col" style="border-right: none;">
                 <div class="hud-col-header">
-                    <span class="hud-col-icon">⚡</span>
-                    <span class="hud-col-title">Éco-Score Cumulé</span>
+                    <span class="hud-col-icon">✅</span>
+                    <span class="hud-col-title">Avancement du jour</span>
                 </div>
                 <div class="hud-col-main">
-                    <div id="disp-total-xp" class="hud-val-xp">0 <span class="hud-unit">pts XP</span></div>
+                    <strong id="disp-today-score" class="hud-val-highlight">+0 / +0 pts</strong>
                 </div>
-                <div class="hud-badge-tag" style="margin-top: 2px;">Niveau Bâtiment Passif</div>
-                <div class="hud-col-sub" style="margin-top: 4px;">
-                    <span>Capital sobriété</span>
+                <div class="hud-progress-wrap">
+                    <div id="accordageBar" class="hud-progress-fill" style="width: 80%;"></div>
+                    <div id="scoreBar" style="display: none;"></div>
                 </div>
+                <div class="hud-col-sub">
+                    <span id="roomScoreTitle">Gestes validés aujourd'hui</span>
+                </div>
+            </div>
+
+            <!-- Cellule 4 : Éléments XP conservés masqués pour compatibilité reco.js -->
+            <div style="display: none;" aria-hidden="true">
+                <div id="disp-total-xp">0</div>
             </div>
         </div>
 

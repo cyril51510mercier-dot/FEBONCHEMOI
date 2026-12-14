@@ -63,23 +63,27 @@
 <body class="solstice-dark-page solstice-setup-page">
 
     <main class="setup-master-card">
-    <header class="setup-topbar">
-        <div style="display:flex; align-items:center; gap:12px;">
-            <span style="font-size:2.1rem;">⚙️</span>
+    <header class="solstice-app-header">
+        <div class="solstice-app-brand">
+            <span class="solstice-app-brand-icon">⚙️</span>
             <div>
-                <h1 style="margin:0; font-size:1.65rem; font-weight:900; color:#FFFFFF; line-height:1.15;">SOLSTICE <span style="color:#D96B43; font-weight:300; font-size:1.3rem;">| Configuration du bâtiment</span></h1>
-                <p class="subtitle" style="margin:3px 0 0 0; color:#94A3B8; font-size:0.84rem;">Modélisation Thermique Bâtiment (BEM), profils d'occupation & capteurs IoT</p>
+                <div class="solstice-app-title-row">
+                    <h1 class="solstice-app-title">SOLSTICE</h1>
+                    <span class="solstice-app-page-badge">Config Expert</span>
+                </div>
+                <p class="subtitle solstice-app-sub">Modélisation Thermique Bâtiment (BEM), profils d'occupation &amp; capteurs IoT</p>
             </div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="solstice-app-controls">
             <div id="house-switcher-wrap" style="display:none; align-items:center;">
                 <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment client" style="background:#070D19; border:1px solid rgba(245,158,11,0.5); color:#FDE68A; border-radius:10px; padding:7px 10px; font-size:0.78rem; font-weight:800; cursor:pointer;"></select>
             </div>
-            <nav class="setup-nav-capsule" aria-label="Navigation Solstice">
-                <a href="index.html" class="setup-nav-pill" style="color:#CBD5E1; background:transparent; border:1px solid transparent;"><span>🏠</span><span>Synthèse</span></a>
-                <a href="pieces.html" class="setup-nav-pill" style="color:#CBD5E1; background:transparent; border:1px solid transparent;"><span>🏡</span><span>Pièces</span></a>
-                <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:transparent; border:1px solid transparent;"><span>📋</span><span>Plan d'Action</span></a>
-                <span class="setup-nav-pill" aria-current="page" style="color:#FFFFFF; background:linear-gradient(90deg, rgba(56,189,248,0.24), rgba(99,102,241,0.22)); border:1px solid rgba(56,189,248,0.45); font-weight:800;"><span>⚙️</span><span>Config Expert</span></span>
+            <nav class="solstice-app-nav" aria-label="Navigation Solstice">
+                <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
+                <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Plan d'Action</span></a>
+                <span class="solstice-app-nav-sep" aria-hidden="true"></span>
+                <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab is-active" aria-current="page" title="Paramètres &amp; Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
             </nav>
         </div>
     </header>
@@ -91,18 +95,12 @@
         <option value="pac_air_eau">Pompe à chaleur Air/Eau (COP moyen 3,2)</option>
         <option value="pac_air_air">Pompe à chaleur Air/Air / Climatisation réversible (COP 3,0)</option>
         <option value="gaz_condens">Chaudière Gaz à condensation (Rendement 95 %)</option>
+        <option value="gaz_basse_temp">Chaudière Gaz basse température (Rendement 87 %)</option>
+        <option value="gaz_classique">Chaudière Gaz classique / standard (Rendement 78 %)</option>
         <option value="granules">Poêle / Chaudière à granulés (Bois)</option>
         <option value="fioul">Chaudière Fioul</option>
     </select>
 </div>
-
-    <div class="config-card">
-        <h3>🔥 Saison de Chauffe</h3>
-        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600;">
-            <input type="checkbox" id="heatingSeasonActive" style="width: 18px; height: 18px;">
-            Forcer l'activation du mode "Saison de Chauffe" (sinon automatique si Text < 15 °C)
-        </label>
-    </div>
 
     <!-- Phase 4 : Profil Bâtiment, Occupation & Capteurs Shelly BLU (sans Make.com) -->
     <div class="config-card">
@@ -313,6 +311,7 @@
                 <div>
                     <label for="wallSurfaceTempOffset">Écart T° surface mesurée au thermomètre IR (°C) :</label>
                     <input type="number" id="wallSurfaceTempOffset" step="0.1" min="-5.0" max="5.0" placeholder="0.0 (ex: -1.2 si paroi plus froide)">
+                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Mesurer à l'IR à ~1 m sur mur extérieur (hors soleil/radiateur) → saisir (T° mesurée − T° Paroi affichée dans Pièces).</small>
                 </div>
 
                 <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Plafond / Toiture :</strong></div>
@@ -481,7 +480,9 @@
         <option value="elec_direct">Électricité directe (Joule)</option>
         <option value="pac_air_eau">Pompe à chaleur Air/Eau</option>
         <option value="pac_air_air">Pompe à chaleur Air/Air (Climatisation réversible)</option>
-        <option value="gaz_condens">Gaz à condensation</option>
+        <option value="gaz_condens">Gaz à condensation (95 %)</option>
+        <option value="gaz_basse_temp">Gaz basse température (87 %)</option>
+        <option value="gaz_classique">Gaz classique / standard (78 %)</option>
         <option value="granules">Granulés / Bois</option>
         <option value="fioul">Fioul</option>
     </select>
@@ -1292,6 +1293,120 @@
             addWindowBlock();
             updateDoorVisibility();
         }
+
+        function openSolsticeSettingsModal(open) {
+            const modal = document.getElementById('settings-modal');
+            if (!modal) return;
+            const shouldOpen = (open === undefined) ? modal.classList.contains('hidden') : Boolean(open);
+            modal.classList.toggle('hidden', !shouldOpen);
+            modal.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+            if (shouldOpen) {
+                const rawCfg = localStorage.getItem('HOUSE_CONFIG');
+                let cfg = {};
+                try { cfg = rawCfg ? JSON.parse(rawCfg) : {}; } catch (e) {}
+                const fCb = document.getElementById('forced-heating-checkbox');
+                if (fCb) fCb.checked = (cfg.global?.forcedSeason === 'heating' || cfg.global?.heatingSeasonActive === true);
+                const eCb = document.getElementById('expert-mode-checkbox');
+                if (eCb) eCb.checked = Boolean(window.SolsticeInsights?.isExpertMode?.());
+                const aCb = document.getElementById('absence-mode-checkbox');
+                if (aCb) aCb.checked = (window.SolsticeInsights?.getHouseMode?.() === 'absence');
+                const bCb = document.getElementById('include-buffer-checkbox');
+                if (bCb) bCb.checked = localStorage.getItem('SOLSTICE_INCLUDE_BUFFER') !== 'false';
+            }
+        }
+        window.openSolsticeSettingsModal = openSolsticeSettingsModal;
+
+        function toggleForcedHeatingSeason(enabled) {
+            const allConfig = SolsticeStore.getAllZones ? SolsticeStore.getAllZones() : {};
+            allConfig.global = allConfig.global || {};
+            allConfig.global.forcedSeason = enabled ? 'heating' : 'auto';
+            allConfig.global.heatingSeasonActive = Boolean(enabled);
+            localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
+            localStorage.setItem('SOLSTICE_HEATING_MODE', allConfig.global.forcedSeason);
+            if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
+        }
+        window.toggleForcedHeatingSeason = toggleForcedHeatingSeason;
+
+        function toggleIncludeBuffer(checked) {
+            localStorage.setItem('SOLSTICE_INCLUDE_BUFFER', checked ? 'true' : 'false');
+        }
+        window.toggleIncludeBuffer = toggleIncludeBuffer;
+
+        async function solsticeLogout() {
+            try {
+                window.SolsticeInsights?.exitDemoMode?.({ redirect: false });
+            } catch (e) {}
+            window.location.href = 'login.html';
+        }
+        window.solsticeLogout = solsticeLogout;
     </script>
+
+    <!-- MODALE PARAMÈTRES UNIFIÉE -->
+    <div id="settings-modal" class="solstice-settings-overlay hidden" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
+        <div class="solstice-settings-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #1E293B;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="font-size:1.5rem;">⚙️</span>
+                    <div>
+                        <h2 style="margin:0; font-size:1.08rem; font-weight:800; color:#FFFFFF;">Paramètres SOLSTICE</h2>
+                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Modes d'affichage, saison &amp; raccourcis</p>
+                    </div>
+                </div>
+                <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
+            </div>
+            <div class="solstice-settings-block">
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³) et preuves 2R2C</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧳 Mode Absence / Vacances</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Suspend les gestes de confort et ne garde que les alertes critiques</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧱 Inclure les pièces tampons</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔥 Forcer la saison de chauffe</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+            </div>
+            <div class="solstice-settings-block">
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+                <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
+                    <span>🚪 Quitter / Se déconnecter</span>
+                    <span>→</span>
+                </button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

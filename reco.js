@@ -303,6 +303,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const nowDate = new Date();
         const currentHour = nowDate.getHours();
+        const nowFloat = currentHour + (nowDate.getMinutes() / 60);
         const currentMonth = nowDate.getMonth();
         let savedEphem = window.solsticeEphemeris || null;
         if (!savedEphem) {
@@ -313,13 +314,27 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         const defaultSunriseByMonth = [8, 8, 7, 7, 6, 6, 6, 7, 7, 8, 8, 8];
         const defaultSunsetByMonth  = [17, 18, 19, 20, 21, 21, 21, 20, 19, 18, 17, 17];
-        const sunriseHour = (savedEphem && typeof savedEphem.sunriseHour === 'number') ? savedEphem.sunriseHour : defaultSunriseByMonth[currentMonth];
-        const sunsetHour  = (savedEphem && typeof savedEphem.sunsetHour === 'number') ? savedEphem.sunsetHour : defaultSunsetByMonth[currentMonth];
+        const parseEphemFloat = (hVal, mVal, sVal, fallbackH) => {
+            if (typeof hVal === 'number' && typeof mVal === 'number') return hVal + (mVal / 60);
+            if (typeof sVal === 'string' && sVal.includes(':')) {
+                const p = sVal.split(':').map(n => parseInt(n, 10));
+                if (p.length >= 2 && !isNaN(p[0]) && !isNaN(p[1])) return p[0] + (p[1] / 60);
+            }
+            return (typeof hVal === 'number') ? hVal : fallbackH;
+        };
+        const sunriseFloat = parseEphemFloat(savedEphem?.sunriseHour, savedEphem?.sunriseMin, savedEphem?.sunriseStr, defaultSunriseByMonth[currentMonth]);
+        const sunsetFloat  = parseEphemFloat(savedEphem?.sunsetHour, savedEphem?.sunsetMin, savedEphem?.sunsetStr, defaultSunsetByMonth[currentMonth]);
+        const sunriseHour = Math.floor(sunriseFloat);
+        const sunsetHour  = Math.floor(sunsetFloat);
+        const sunsetHDisp = Math.floor(sunsetFloat);
+        const sunsetMDisp = Math.round((sunsetFloat - sunsetHDisp) * 60);
+        const sunsetDisplayStr = `${String(sunsetHDisp).padStart(2, '0')}h${String(sunsetMDisp).padStart(2, '0')}`;
 
-        const isNight = currentHour >= sunsetHour || currentHour < sunriseHour;
-        const isMorning = !isNight && currentHour >= sunriseHour && currentHour < 12;
-        const isAfternoon = !isNight && currentHour >= 12 && currentHour < sunsetHour;
-        const isEvening = currentHour >= (sunsetHour - 1) && currentHour < 23;
+        const isNight = nowFloat >= sunsetFloat || nowFloat < sunriseFloat;
+        const isDuskNow = isNight || (nowFloat >= (sunsetFloat - 0.25));
+        const isMorning = !isNight && nowFloat >= sunriseFloat && nowFloat < 12;
+        const isAfternoon = !isNight && nowFloat >= 12 && nowFloat < sunsetFloat;
+        const isEvening = isDuskNow && currentHour < 23;
 
         const tExtMaxDay = envDataGlobal.t_ext_max || (envDataGlobal.t_ext + 3);
         const tExtMinDay = envDataGlobal.t_ext_min || (envDataGlobal.t_ext - 5);
@@ -440,7 +455,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     lastActionKey: null
                 };
             }
-            const defaultClosed = (currentHour >= sunsetHour || currentHour < (sunriseHour + 2));
+            const defaultClosed = (nowFloat >= sunsetFloat || nowFloat < (sunriseFloat + 2));
             let state = defaultClosed ? 'closed' : 'open';
             let source = 'solar_schedule';
             let lastActionKey = null;
@@ -547,6 +562,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 pac_air_eau: 0.2516 / 3.2,
                 pac_air_air: 0.2516 / 3.0,
                 gaz_condens: 0.1180,
+                gaz_basse_temp: 0.1180,
+                gaz_classique: 0.1180,
                 granules: 0.0890,
                 fioul: 0.1350
             };
@@ -560,6 +577,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 pac_air_eau: 3.2,
                 pac_air_air: 3.0,
                 gaz_condens: 0.95,
+                gaz_basse_temp: 0.87,
+                gaz_classique: 0.78,
                 granules: 0.85,
                 fioul: 0.88
             };
@@ -1184,8 +1203,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         zoneName,
                         timing: 'anticipated',
                         type: 'type-heat',
-                        title: `À ${sunsetHour}h00 : Fermer ${nightProtName} dès le crépuscule`,
-                        text: `Rendez-vous thermique à ${sunsetHour}h00 (coucher du soleil) : verrouillez ${nightProtName} pour piéger la chaleur de vos parois (${tStruct.toFixed(1)} °C) avant la nuit fraîche (${forecast48h.tExtMinTonight.toFixed(1)} °C min).`,
+                        title: `À ${sunsetDisplayStr} : Fermer ${nightProtName} dès le crépuscule`,
+                        text: `Rendez-vous thermique à ${sunsetDisplayStr} (coucher du soleil) : verrouillez ${nightProtName} pour piéger la chaleur de vos parois (${tStruct.toFixed(1)} °C) avant la nuit fraîche (${forecast48h.tExtMinTonight.toFixed(1)} °C min).`,
                         impactWeight: 15
                     });
                 } else {
@@ -1325,7 +1344,7 @@ document.addEventListener('DOMContentLoaded', function() {
             else if (isColdPmv) {
                 // 1A. FERMETURES & SOLAIRE (Hors temps gris en journée)
                 if (hasSolarProtection) {
-                    if (!isNight && isSunny && solarExp.isExposedNow && ta < 22.5 && assumedShutter.state === 'closed') {
+                    if (!isNight && !isDuskNow && isSunny && solarExp.isExposedNow && ta < 22.5 && assumedShutter.state === 'closed') {
                         shutterImmediateEmitted = true;
                         const prechargeNote = (forecast48h.tExtMin24h < 8.0)
                             ? ` Cette recharge gratuite prépare aussi l'inertie de vos parois (${tStruct.toFixed(1)} °C) avant la nuit froide.`
@@ -1342,9 +1361,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             text: `Vos protections sont fermées alors que le soleil frappe la façade ${solarExp.exposedLabel} : ouvrez grand pour réchauffer gratuitement l'air et les parois.${prechargeNote}`,
                             impactWeight: 20
                         });
-                    } else if ((currentHour >= (sunsetHour - 1) || isNight) && hasNightInsulation && ta < 22.5 && (assumedShutter.state === 'open' || currentHour <= (sunsetHour + 1))) {
+                    } else if (isDuskNow && hasNightInsulation && ta < 22.5 && (assumedShutter.state === 'open' || nowFloat <= (sunsetFloat + 1.0))) {
                         emitNightShutterClose(false);
-                    } else if (!isNight && currentHour < (sunsetHour - 1) && hasNightInsulation && (isHeatingSeasonActive || forecast48h.tExtMinTonight < 14.0)) {
+                    } else if (!isDuskNow && hasNightInsulation && (isHeatingSeasonActive || forecast48h.tExtMinTonight < 14.0)) {
                         emitNightShutterClose(true);
                     }
                 }
@@ -1968,7 +1987,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else if (forecast48h.isColdSnapAhead48h && tStruct < 20.0) {
                     // Vague de froid 24-48h
                     if (hasSolarProtection) {
-                        if (!isNight && isSunny && solarExp.isExposedNow && assumedShutter.state === 'closed') {
+                        if (!isNight && !isDuskNow && isSunny && solarExp.isExposedNow && assumedShutter.state === 'closed') {
                             shutterPlannedEmitted = true;
                             pushRec({
                                 id: `${zoneId}_sun_heat`,
@@ -1982,7 +2001,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 text: `Froid marqué annoncé (${forecast48h.tExtMin48h.toFixed(0)} °C). Ouvrez vos volets pour charger gratuitement vos parois (${tStruct.toFixed(1)} °C) avant la baisse.`,
                                 impactWeight: 18
                             });
-                        } else if (!isNight && currentHour < (sunsetHour - 1) && hasNightInsulation) {
+                        } else if (!isDuskNow && hasNightInsulation) {
                             emitNightShutterClose(true);
                         }
                     }
@@ -2025,7 +2044,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             }
                         }
                     }
-                } else if (!isNight && currentHour < (sunsetHour - 1) && hasNightInsulation && (isHeatingSeasonActive || forecast48h.tExtMinTonight < 14.0)) {
+                } else if (!isDuskNow && hasNightInsulation && (isHeatingSeasonActive || forecast48h.tExtMinTonight < 14.0)) {
                     // Rendez-vous crépuscule standard en journée fraîche
                     emitNightShutterClose(true);
                 }
@@ -2393,7 +2412,22 @@ document.addEventListener('DOMContentLoaded', function() {
             container.style.display = 'none';
         }
 
+        const ARBITRAGE_ACTIONS = new Set([
+            'open_win_humidity',
+            'free_cooling',
+            'shutter_close',
+            'anticipate_sun',
+            'wall_precool',
+            'wall_preheat',
+            'vmc_reduce'
+        ]);
+
+        function hasActionArbitrage(actionKey) {
+            return ARBITRAGE_ACTIONS.has(actionKey);
+        }
+
         function buildActionArbitrageHtml(actionKey, unitImpact, factor, itemOrGroup) {
+            if (!hasActionArbitrage(actionKey)) return '';
             const u = unitImpact || { deltaPmv100: 0.15, kwh100: 0.10, eur100: 0.02 };
             const f = (typeof factor === 'number' && !isNaN(factor)) ? factor : 1.0;
             const pmvGain = (u.deltaPmv100 * f).toFixed(2);
@@ -2572,7 +2606,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <div style="display: flex; gap: 7px; align-items: center; flex-wrap: wrap;">
                                     <span class="room-badge-bold">📍 ${item.zoneName}</span>
                                     <span class="level-badge level-${item.level}">${timingLabel}</span>
-                                    <span class="badge-delay ${tInfo.delayClass}">⏱️ ${tInfo.elapsedText} • ${tInfo.percent}% (+${tInfo.currentPoints} pts)</span>
+                                    <span class="badge-delay expert-only ${tInfo.delayClass}">⏱️ ${tInfo.elapsedText} • ${tInfo.percent}% (+${tInfo.currentPoints} pts)</span>
                                     ${item.occurrence > 1 ? `<span class="badge-occurrence">🔁 Interv. #${item.occurrence}</span>` : ''}
                                 </div>
                                 <button type="button" class="btn-validate-direct" onclick="window.solsticeToggleSingle('${item.id}', event)">
@@ -2586,7 +2620,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             </div>
                             <details class="action-details-drawer" onclick="event.stopPropagation()" style="margin-top: 8px;">
                                 <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #94A3B8; user-select: none;">
-                                    ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
+                                    ${hasActionArbitrage(item.actionKey) ? '⚖️ Arbitrage Court/Long terme &amp; Preuve 2R2C ▾' : '📐 Détail physique 2R2C ▾'}
                                 </summary>
                                 <div style="margin-top: 6px;">
                                     ${uImp?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #CBD5E1; background: #070D19; border: 1px solid #334155; border-radius: 6px; padding: 5px 9px; margin-bottom: 6px;">📐 ${uImp.physicsProof}</div>` : ''}
@@ -2653,10 +2687,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     groupText = `Libérez la chaleur et facilitez le rafraîchissement nocturne dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'shutter_close_night' || group.actionKey === 'thermal_curtain') {
                     groupTitle = (group.level === 2)
-                        ? `À ${sunsetHour}h00 : Fermer les volets et rideaux (${totalRooms} pièces)`
+                        ? `À ${sunsetDisplayStr} : Fermer les volets et rideaux (${totalRooms} pièces)`
                         : `Fermer les volets et rideaux pour la nuit (${totalRooms} pièces)`;
                     groupText = (group.level === 2)
-                        ? `Rendez-vous thermique au coucher du soleil (${sunsetHour}h00) : fermez les protections dans ces ${totalRooms} pièces pour piéger la chaleur des parois avant la nuit.`
+                        ? `Rendez-vous thermique au coucher du soleil (${sunsetDisplayStr}) : fermez les protections dans ces ${totalRooms} pièces pour piéger la chaleur des parois avant la nuit.`
                         : `Nuit tombée : fermez les volets/rideaux dans ces ${totalRooms} pièces pour couper l'effet paroi froide des vitrages et réduire les pertes nocturnes.`;
                 } else if (group.actionKey === 'free_cooling') {
                     groupTitle = `Ouvrir les fenêtres — Rafraîchissement gratuit (${totalRooms} pièces)`;
@@ -2719,7 +2753,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 0.4rem; flex-wrap: wrap;">
                             <div style="display: flex; gap: 7px; align-items: center; flex-wrap: wrap;">
                                 <span class="level-badge level-${group.level}">${timingLabel}</span>
-                                <span class="badge-delay ${earliestInfo.delayClass}">⏱️ ${earliestInfo.elapsedText} • ${earliestInfo.percent}% (+${totalGroupCurrentPts} pts)</span>
+                                <span class="badge-delay expert-only ${earliestInfo.delayClass}">⏱️ ${earliestInfo.elapsedText} • ${earliestInfo.percent}% (+${totalGroupCurrentPts} pts)</span>
                             </div>
                             <button type="button" class="btn-validate-direct" onclick="window.solsticeToggleGroup('${group.groupKey}', true)">
                                 ⚡ Tout valider (${totalRooms} pièces)
@@ -2734,7 +2768,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                         <details class="action-details-drawer" style="margin-bottom: 0.65rem;">
                             <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #94A3B8; user-select: none;">
-                                ⚖️ Arbitrage Court/Long terme & Preuve physique 2R2C ▾
+                                ${hasActionArbitrage(group.actionKey) ? '⚖️ Arbitrage Court/Long terme &amp; Preuve 2R2C ▾' : '📐 Détail physique 2R2C ▾'}
                             </summary>
                             <div style="margin-top: 6px;">
                                 ${group.items[0]?.unitImpact?.physicsProof ? `<div style="font-size: 0.72rem; font-weight: 600; color: #CBD5E1; background: #070D19; border: 1px solid #334155; border-radius: 6px; padding: 5px 9px; margin-bottom: 6px;">📐 ${group.items[0].unitImpact.physicsProof}</div>` : ''}

@@ -55,54 +55,40 @@
         <!-- ============================================================== -->
         <div class="w-full bg-[#0B101D] border border-slate-800/90 rounded-3xl p-3.5 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] text-slate-100 flex flex-col gap-4">
             
-            <!-- 1. EN-TÊTE SUPÉRIEUR : IDENTITÉ & ACTIONS / NAVIGATION PAGES -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-                <div class="flex items-center gap-3">
-                    <span class="text-3xl sm:text-4xl drop-shadow">☀️</span>
+            <!-- 1. EN-TÊTE UNIFIÉ CLOISONNÉ : IDENTITÉ, MENU & SUPER SCAN -->
+            <header class="solstice-app-header" style="margin-bottom: 0;">
+                <div class="solstice-app-brand">
+                    <span class="solstice-app-brand-icon">☀️</span>
                     <div>
-                        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white m-0 leading-tight">
-                            SOLSTICE <span class="text-[#D96B43] font-light text-xl sm:text-2xl">| Synthèse du bâtiment</span>
-                        </h1>
-                        <p class="text-xs sm:text-sm text-slate-400 m-0 mt-0.5 font-medium">
-                            Suivez le confort de vos pièces en direct et les bons gestes du moment pour économiser l'énergie
-                        </p>
+                        <div class="solstice-app-title-row">
+                            <h1 class="solstice-app-title">SOLSTICE</h1>
+                            <span class="solstice-app-page-badge">Synthèse</span>
+                        </div>
+                        <p class="solstice-app-sub">Suivez le confort de vos pièces en direct et les bons gestes du moment</p>
                     </div>
                 </div>
 
-                <!-- Pôle Navigation App Moderne & Action Capteurs -->
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <nav class="flex items-center gap-1 bg-slate-950/90 border border-slate-800 rounded-2xl p-1 shadow-inner" aria-label="Navigation Solstice">
-                        <span class="px-3 py-1.5 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-sky-500/25 to-indigo-500/20 border border-sky-400/40 flex items-center gap-1.5 whitespace-nowrap shadow-sm" aria-current="page">
-                            <span>🏠</span><span>Synthèse</span>
-                        </span>
-                        <a href="pieces.html" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
-                            <span>🏡</span><span>Pièces</span>
-                        </a>
-                        <button onclick="voirToutesLesRecommandations()" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-200 hover:text-white hover:bg-amber-950/60 border border-transparent hover:border-amber-500/30 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap">
+                <div class="solstice-app-controls">
+                    <nav class="solstice-app-nav" aria-label="Navigation Solstice">
+                        <span class="solstice-app-tab is-active" aria-current="page"><span>🏠</span><span>Synthèse</span></span>
+                        <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
+                        <button type="button" onclick="voirToutesLesRecommandations()" class="solstice-app-tab">
                             <span>📋</span><span>Plan d'Action</span>
-                            <span id="nav-action-badge" class="hidden bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full">🔔 0</span>
+                            <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
                         </button>
-                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap" title="Ouvrir les paramètres (Localisation, Mode Expert, Saison, Configuration des pièces)">
-                            <span>⚙️</span><span>Paramètres</span>
-                        </button>
+                        <span class="solstice-app-nav-sep" aria-hidden="true"></span>
+                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Mode Expert, Saison &amp; Configuration des pièces"><span>⚙️</span><span>Paramètres</span></button>
                     </nav>
 
-                    <!-- Action Principale Capteurs + Heure -->
-                    <div class="flex items-center gap-1.5">
-                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-gradient-to-r from-[#D96B43] to-[#E07A52] hover:brightness-110 text-white border-0 px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-lg shadow-orange-950/40 whitespace-nowrap">
-                            ⚡ Super Scan
-                        </button>
-                        <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800" title="Heure de la dernière mise à jour">
-                            --:--
-                        </span>
+                    <div class="solstice-app-scan-group">
+                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="solstice-app-scan-btn">⚡ Super Scan</button>
+                        <span id="global-calc-timestamp" class="solstice-app-scan-time" title="Heure de la dernière mise à jour">--:--</span>
                     </div>
                 </div>
-            </div>
+            </header>
 
-            <!-- 2. BANDEAU STATUT (INFO) & RÉGLAGES MODIFIABLES (2 PÔLES DISTINCTS) -->
+            <!-- 2. BANDEAU STATUT ÉPURÉ (LECTURE SEULE) -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                
-                <!-- Pôle Infos en lecture seule -->
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
                     <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-0.5">État</span>
                     <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
@@ -119,13 +105,6 @@
                     <span id="weatherSummary" style="display: none;"></span>
                     <span id="summary-weather-inline" style="display: none;"></span>
                 </div>
-
-                <!-- Raccourci Paramètres -->
-                <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-[11px] font-bold inline-flex items-center gap-2 cursor-pointer transition">
-                    <span>🎛️ Réglages &amp; Config Expert</span>
-                    <span class="text-slate-400">▸</span>
-                </button>
-
             </div>
 
             <!-- 3. COUPE ARCHITECTURALE TECHNIQUE HD (JUMEAU NUMÉRIQUE PROFESSIONNEL) -->
@@ -745,11 +724,11 @@
                     </div>
                 </details>
 
-                <!-- 4.4 Bilans & Apprentissage du bâtiment (Déplié par défaut) -->
-                <details open class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3.5 py-2.5">
+                <!-- 4.4 Bilans & Calibration IA du bâtiment (Replié par défaut car avancé) -->
+                <details id="ai-calibration-drawer" class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3.5 py-2.5">
                     <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-emerald-300 hover:text-white select-none flex items-center justify-between">
-                        <span>📊 Bilans & Apprentissage du bâtiment</span>
-                        <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
+                        <span>🧠 Bilans &amp; Calibration IA du bâtiment (Avancé)</span>
+                        <span class="text-slate-500 text-[11px]">Déplier / Replier ▾</span>
                     </summary>
                     <div id="ai-reports-container" class="pt-3 text-xs text-slate-300">
                         Collecte d'historique en cours...

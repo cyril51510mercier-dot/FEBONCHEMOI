@@ -1640,9 +1640,19 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
 
     const now = new Date();
     const currentH = now.getHours();
-    const sunriseH = window.solsticeEphemeris?.sunriseHour || 7;
-    const sunsetH = window.solsticeEphemeris?.sunsetHour || 19;
-    const isNight = currentH < sunriseH || currentH >= sunsetH;
+    const nowFloat = currentH + (now.getMinutes() / 60);
+    const parseSunFloat = (hVal, mVal, sVal, fallbackF) => {
+        if (typeof hVal === 'number' && typeof mVal === 'number') return hVal + (mVal / 60);
+        if (typeof sVal === 'string' && sVal.includes(':')) {
+            const p = sVal.split(':').map(n => parseInt(n, 10));
+            if (p.length >= 2 && !isNaN(p[0]) && !isNaN(p[1])) return p[0] + (p[1] / 60);
+        }
+        return (typeof hVal === 'number') ? hVal : fallbackF;
+    };
+    const sunriseFloat = parseSunFloat(window.solsticeEphemeris?.sunriseHour, window.solsticeEphemeris?.sunriseMin, window.solsticeEphemeris?.sunriseStr, 7);
+    const sunsetFloat = parseSunFloat(window.solsticeEphemeris?.sunsetHour, window.solsticeEphemeris?.sunsetMin, window.solsticeEphemeris?.sunsetStr, 19);
+    const isNight = nowFloat < sunriseFloat || nowFloat >= sunsetFloat;
+    const isDuskNow = isNight || (nowFloat >= (sunsetFloat - 0.25));
     const isSunny = !isNight && ((envData?.sun_status || sunshineStatus || '').toLowerCase().includes('clear') || (envData?.sun_status || sunshineStatus || '').toLowerCase().includes('sun'));
 
     const shutterCaps = getShutterCapabilities(zoneConfig);
@@ -1653,7 +1663,7 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     const isWetRoom = Array.isArray(zoneConfig?.usages) && (zoneConfig.usages.includes('kitchen') || zoneConfig.usages.includes('bath'));
 
     // État présumé des volets (surchargé si capteur magnétique réel installé, sinon cycle solaire + mémoire du jour)
-    let assumedShutterClosed = (currentH >= sunsetH || currentH < (sunriseH + 2));
+    let assumedShutterClosed = (nowFloat >= sunsetFloat || nowFloat < (sunriseFloat + 2));
     const zoneKey = Object.keys(GLOBAL_HOUSE_CONFIG || {}).find(k => GLOBAL_HOUSE_CONFIG[k]?.name === nomPiece)
                  || nomPiece.toLowerCase().replace(/[^a-z0-9]/g, '_');
     if (typeof roomData?.actualShutterClosed === 'boolean') {
@@ -1722,13 +1732,13 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
     }
     // PORTE D'ENTRÉE N°1 : PMV DE LA PIÈCE (Pièces de vie / occupées)
     else if (isColdPmv) {
-        if (isSunny && shutterCaps.hasSolarProtection && assumedShutterClosed) {
+        if (isSunny && !isDuskNow && shutterCaps.hasSolarProtection && assumedShutterClosed) {
             badgeIcon = "☀️";
             badgeLabel = "Ouvrir volets";
             badgeStyle = "background: #FEF9C3; border: 1px solid #FACC15; color: #854D0E; font-weight: 700;";
             tooltip = "☀️ Volets fermés alors qu'il fait frais et soleil : ouvrez pour capter la chaleur solaire gratuite.";
             actionKey = 'sun_heat';
-        } else if ((isNight || currentH >= sunsetH - 1) && shutterCaps.hasNightInsulation && !assumedShutterClosed && ta < 22.5) {
+        } else if (isDuskNow && shutterCaps.hasNightInsulation && !assumedShutterClosed && ta < 22.5) {
             badgeIcon = "🌙";
             badgeLabel = "Fermer volets";
             badgeStyle = "background: #EEF2FF; border: 1px solid #A5B4FC; color: #3730A3; font-weight: 700;";
@@ -4920,7 +4930,9 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
                     sunriseStr: formatTime(data.current.sunrise),
                     sunsetStr: formatTime(data.current.sunset),
                     sunriseHour: new Date(data.current.sunrise * 1000).getHours(),
-                    sunsetHour: new Date(data.current.sunset * 1000).getHours()
+                    sunriseMin: new Date(data.current.sunrise * 1000).getMinutes(),
+                    sunsetHour: new Date(data.current.sunset * 1000).getHours(),
+                    sunsetMin: new Date(data.current.sunset * 1000).getMinutes()
                 };
                 try { localStorage.setItem('SOLSTICE_EPHEMERIS', JSON.stringify(window.solsticeEphemeris)); } catch(e) {}
             }
@@ -5337,7 +5349,9 @@ window.SolsticeEngine = {
         elec_direct: { pricePerKwh: 0.2516, label: "Électricité (Tarif Réglementé)" },
         pac_air_eau: { pricePerKwh: 0.2516 / 3.2, label: "PAC Air/Eau (COP moyen 3,2)" },
         pac_air_air: { pricePerKwh: 0.2516 / 3.0, label: "PAC Air/Air (COP moyen 3,0)" },
-        gaz_condens: { pricePerKwh: 0.1180, label: "Gaz Naturel" },
+        gaz_condens: { pricePerKwh: 0.1180 / 0.95, label: "Gaz à condensation (95 %)" },
+        gaz_basse_temp: { pricePerKwh: 0.1180 / 0.87, label: "Gaz basse température (87 %)" },
+        gaz_classique: { pricePerKwh: 0.1180 / 0.78, label: "Gaz classique (78 %)" },
         granules:    { pricePerKwh: 0.0890, label: "Granulés / Pellets" },
         fioul:       { pricePerKwh: 0.1350, label: "Fioul Domestique" }
     },

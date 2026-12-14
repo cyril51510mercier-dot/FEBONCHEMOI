@@ -1060,3 +1060,230 @@ body.solstice-setup-page {
     border-color: #334155 !important;
 }
 
+/* ================================================================== */
+/* 11. EN-TÊTE & MENU CLOISONNÉS UNIFIÉS (SYNTHÈSE / PIÈCES / RECO / SETUP) */
+/* ================================================================== */
+
+.solstice-app-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 16px;
+    background: #070D19;
+    border: 1px solid #1E293B;
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    margin-bottom: 14px;
+}
+
+.solstice-app-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.solstice-app-brand-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid #334155;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    flex-shrink: 0;
+}
+
+.solstice-app-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.solstice-app-title {
+    margin: 0;
+    font-size: 1.38rem;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+    line-height: 1.15;
+}
+
+.solstice-app-page-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(217, 107, 67, 0.16);
+    border: 1px solid rgba(217, 107, 67, 0.45);
+    color: #FDBA74;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.solstice-app-sub {
+    margin: 3px 0 0 0;
+    font-size: 0.78rem;
+    color: #94A3B8;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.solstice-app-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.solstice-app-nav {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: #0B101D;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    padding: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.solstice-app-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #CBD5E1;
+    background: transparent;
+    border: 1px solid transparent;
+    text-decoration: none !important;
+    cursor: pointer;
+    white-space: nowrap;
+    font-family: inherit;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.solstice-app-tab:hover {
+    background: rgba(30, 41, 59, 0.85);
+    color: #FFFFFF;
+}
+
+.solstice-app-tab.is-active {
+    color: #FFFFFF;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.22));
+    border-color: rgba(56, 189, 248, 0.5);
+    font-weight: 800;
+    cursor: default;
+}
+
+.solstice-app-nav-sep {
+    width: 1px;
+    height: 18px;
+    background: #334155;
+    margin: 0 2px;
+}
+
+.solstice-app-action-badge {
+    background: #FBBF24;
+    color: #020617;
+    font-size: 0.65rem;
+    font-weight: 900;
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+
+.solstice-app-scan-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 10px;
+    border-left: 1px solid #1E293B;
+}
+
+.solstice-app-scan-btn {
+    background: linear-gradient(135deg, #D96B43, #E07A52);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 11px;
+    padding: 8px 14px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(217, 107, 67, 0.28);
+}
+
+.solstice-app-scan-btn:hover { filter: brightness(1.08); }
+
+.solstice-app-scan-time {
+    font-size: 0.72rem;
+    color: #94A3B8;
+    font-weight: 600;
+    padding: 5px 8px;
+    background: #0B101D;
+    border: 1px solid #1E293B;
+    border-radius: 8px;
+}
+
+@media (max-width: 720px) {
+    .solstice-app-scan-group {
+        padding-left: 0;
+        border-left: none;
+    }
+}
+
+/* Modale Paramètres unifiée réutilisable (indépendante de Tailwind) */
+.solstice-settings-overlay {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(4px);
+}
+.solstice-settings-overlay.hidden { display: none !important; }
+.solstice-settings-card {
+    width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+    background: #0B101D; border: 1px solid rgba(51, 65, 85, 0.9); border-radius: 22px;
+    padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    display: flex; flex-direction: column; gap: 14px; color: #F1F5F9;
+}
+.solstice-settings-block {
+    background: rgba(15, 23, 42, 0.7); border: 1px solid #1E293B; border-radius: 16px;
+    padding: 14px; display: flex; flex-direction: column; gap: 11px;
+}
+.solstice-settings-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    cursor: pointer; user-select: none; padding-top: 10px; border-top: 1px solid rgba(30, 41, 59, 0.8);
+}
+.solstice-settings-row:first-of-type { padding-top: 0; border-top: none; }
+.solstice-settings-link {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 14px; border-radius: 12px; background: rgba(2, 6, 23, 0.75);
+    border: 1px solid #334155; color: #FFFFFF; text-decoration: none; font-size: 0.82rem; font-weight: 700;
+}
+.solstice-settings-link:hover { background: #1E293B; }
+.solstice-switch {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin: 0;
+}
+.solstice-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.solstice-switch-track {
+    position: relative; width: 36px; height: 18px; background: #334155; border-radius: 999px; transition: background-color 0.2s ease; display: inline-block;
+}
+.solstice-switch-track::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; transition: transform 0.2s ease;
+}
+.solstice-switch input:checked + .solstice-switch-track { background: #0EA5E9; }
+.solstice-switch input:checked + .solstice-switch-track::after { transform: translateX(18px); }
+
+

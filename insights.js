@@ -639,6 +639,16 @@
             ? 'Vitrages'
             : (pctOpaque >= pctVent ? 'Parois opaques' : 'Ventilation');
 
+        const dominantCause = (pctWindows >= pctOpaque && pctWindows >= pctVent)
+            ? `les vitrages (${pctWindows}%)`
+            : (pctOpaque >= pctVent ? `les parois (${pctOpaque}%)` : `la ventilation (${pctVent}%)`);
+        let reasonPlain = `Comportement équilibré (${hPerM2.toFixed(2)} W/m²·K) : pertes principales par ${dominantCause}.`;
+        if (classification === 'passoire') {
+            reasonPlain = `Perd vite sa chaleur (${hPerM2.toFixed(2)} W/m²·K), surtout via ${dominantCause}${tauHours < 14 ? ' et faible inertie des parois' : ''}.`;
+        } else if (classification === 'forteresse') {
+            reasonPlain = `Garde très bien la chaleur : faibles pertes (${hPerM2.toFixed(2)} W/m²·K) et forte inertie (parois qui stockent longtemps).`;
+        }
+
         return {
             area,
             hTotal: p.hTotal || 0,
@@ -652,6 +662,7 @@
             pctOpaque,
             pctVent,
             dominantPost,
+            reasonPlain,
             classification,
             badge,
             badgeColor
@@ -761,7 +772,8 @@
 
         const energyCosts = {
             elec_direct: 0.2516, pac_air_eau: 0.2516 / 3.2, pac_air_air: 0.2516 / 3.0,
-            gaz_condens: 0.1180, granules: 0.0890, fioul: 0.1350
+            gaz_condens: 0.1180 / 0.95, gaz_basse_temp: 0.1180 / 0.87, gaz_classique: 0.1180 / 0.78,
+            granules: 0.0890, fioul: 0.1350
         };
         const globalEnergy = houseConfig.global?.mainEnergySource || 'elec_direct';
 
@@ -1800,16 +1812,28 @@ Timer.set(60000, true, function () {
     // ========================================================================
     // 4B. GRAPHIQUES D'HISTORIQUE 24H / 7 JOURS (SVG INTERACTIF)
     // ========================================================================
-    function formatChartTimeLabel(ts, period) {
+    const CHART_DAYS_FR = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+
+    function formatChartDayName(d, nowRef) {
+        const ref = nowRef || new Date();
+        const todayStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime();
+        const dStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const dayDiff = Math.round((todayStart - dStart) / 86400000);
+        if (dayDiff === 0) return 'Auj.';
+        if (dayDiff === 1) return 'Hier';
+        return `${CHART_DAYS_FR[d.getDay()]} ${d.getDate()}`;
+    }
+
+    function formatChartTimeLabel(ts, period, includeHourFor7d = false) {
         const d = new Date(ts);
+        const nowRef = new Date();
         const hh = String(d.getHours()).padStart(2, '0');
         const mm = String(d.getMinutes()).padStart(2, '0');
+        const dayTxt = formatChartDayName(d, nowRef);
         if (period === '7d') {
-            const dd = String(d.getDate()).padStart(2, '0');
-            const mo = String(d.getMonth() + 1).padStart(2, '0');
-            return `${dd}/${mo} ${hh}h`;
+            return includeHourFor7d ? `${dayTxt} · ${hh}h` : dayTxt;
         }
-        return `${hh}h${mm}`;
+        return `${dayTxt} ${hh}h${mm}`;
     }
 
     function buildHistoryChartData(period = '24h', roomFilter = 'all', houseConfigOpt = null, zoomOpt = null) {
@@ -1889,7 +1913,8 @@ Timer.set(60000, true, function () {
             if (tAir !== null) {
                 points.push({
                     ts: pt.ts,
-                    label: formatChartTimeLabel(pt.ts, cleanPeriod),
+                    label: formatChartTimeLabel(pt.ts, cleanPeriod, false),
+                    tipLabel: formatChartTimeLabel(pt.ts, cleanPeriod, true),
                     tAir,
                     tWalls,
                     tExt
@@ -2035,21 +2060,39 @@ Timer.set(60000, true, function () {
             if (data.zoomMode === 'all' && p.tExt !== null) extPts.push(`${x},${toY(p.tExt).toFixed(1)}`);
 
             if (idx % stepSample === 0 || idx === data.points.length - 1) {
-                const tip = `${p.label} • Air ${p.tAir}°C | Parois ${p.tWalls ?? p.tAir}°C${p.tExt !== null ? ` | Ext. ${p.tExt}°C` : ''}`;
+                const tip = `${p.tipLabel || p.label} • Air ${p.tAir}°C | Parois ${p.tWalls ?? p.tAir}°C${p.tExt !== null ? ` | Ext. ${p.tExt}°C` : ''}`;
                 dotTooltips.push(`<circle cx="${x}" cy="${yAir}" r="3.4" fill="#38BDF8" stroke="#0B101D" stroke-width="1.2"><title>${tip}</title></circle>`);
             }
         });
 
-        // Axe X (5 repères)
+        // Axe X : noms de jours lisibles en 7j (1 repère par jour, max 7), ou 5 repères horaires en 24h
         const xLabelsHtml = [];
-        const labelCount = Math.min(5, data.points.length);
-        for (let i = 0; i < labelCount; i++) {
-            const idx = Math.round((i / Math.max(1, labelCount - 1)) * (data.points.length - 1));
+        const labelIndices = [];
+        if (data.period === '7d') {
+            let lastDayLbl = null;
+            data.points.forEach((p, idx) => {
+                if (p.label !== lastDayLbl) {
+                    labelIndices.push(idx);
+                    lastDayLbl = p.label;
+                }
+            });
+            while (labelIndices.length > 7) {
+                labelIndices.splice(1, 1);
+            }
+        }
+        if (labelIndices.length < 2) {
+            labelIndices.length = 0;
+            const labelCount = Math.min(5, data.points.length);
+            for (let i = 0; i < labelCount; i++) {
+                labelIndices.push(Math.round((i / Math.max(1, labelCount - 1)) * (data.points.length - 1)));
+            }
+        }
+        labelIndices.forEach((idx, pos) => {
             const p = data.points[idx];
             const x = toX(p.ts, idx).toFixed(1);
-            const anchor = i === 0 ? 'start' : (i === labelCount - 1 ? 'end' : 'middle');
-            xLabelsHtml.push(`<text x="${x}" y="${H - 7}" text-anchor="${anchor}" fill="#94A3B8" font-size="10" font-weight="600">${p.label}</text>`);
-        }
+            const anchor = pos === 0 ? 'start' : (pos === labelIndices.length - 1 ? 'end' : 'middle');
+            xLabelsHtml.push(`<text x="${x}" y="${H - 7}" text-anchor="${anchor}" fill="#CBD5E1" font-size="10.5" font-weight="700">${p.label}</text>`);
+        });
 
         const extLegendHtml = data.stats.avgExt !== null
             ? (data.zoomMode === 'all'
@@ -2339,8 +2382,8 @@ Timer.set(60000, true, function () {
                 const cond = calculateCondensationRisk(zone, rData.ta, rData.rh, tExt, tStruct);
 
                 const condSubHtml = isExp
-                    ? `T° surface min : <strong>${cond.minSurfTemp}°C</strong> · Rosée : <strong>${cond.dewPointInt}°C</strong> · HR surface : <strong>${cond.rhSurfacePct}%</strong>`
-                    : `Paroi la plus froide : <strong>${cond.minSurfTemp}°C</strong> · Humidité paroi : <strong>${cond.rhSurfacePct}%</strong>`;
+                    ? `Paroi en ce moment : <strong>${cond.minSurfTemp}°C</strong> · Seuil rosée (à éviter) : <strong>${cond.dewPointInt}°C</strong> · HR paroi : <strong>${cond.rhSurfacePct}%</strong>`
+                    : `Paroi en ce moment : <strong>${cond.minSurfTemp}°C</strong> (seuil rosée à éviter : <strong>${cond.dewPointInt}°C</strong>) · Humidité sur paroi : <strong>${cond.rhSurfacePct}%</strong>`;
 
                 condCards.push(`
                     <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 flex flex-col gap-1">
@@ -2348,7 +2391,7 @@ Timer.set(60000, true, function () {
                             <strong class="text-xs text-white">${zName}</strong>
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white" style="background:${cond.color}">${cond.label}</span>
                         </div>
-                        <div class="text-[11px] text-slate-300">
+                        <div class="text-[11px] text-slate-300 leading-snug">
                             ${condSubHtml}
                         </div>
                     </div>
@@ -2368,8 +2411,11 @@ Timer.set(60000, true, function () {
                                 <div style="width:${prof.pctVent}%; background:#10B981;" title="VMC ${prof.pctVent}%"></div>
                             </div>
                             <div class="text-[10px] text-slate-300 flex justify-between">
-                                <span>🪟 ${prof.pctWindows}% · 🧱 ${prof.pctOpaque}% · 🌀 ${prof.pctVent}%</span>
+                                <span>🪟 Vitres ${prof.pctWindows}% · 🧱 Parois ${prof.pctOpaque}% · 🌀 Air ${prof.pctVent}%</span>
                                 <span>${isExp ? `<strong>${prof.totalW} W</strong> (τ=${prof.tauHours}h)` : `<strong>${prof.totalW} W</strong>`}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-300 leading-snug border-t border-slate-800/80 pt-1">
+                                ${prof.reasonPlain}
                             </div>
                         </div>
                     `);
@@ -2379,11 +2425,12 @@ Timer.set(60000, true, function () {
             healthEl.innerHTML = `
                 <div class="space-y-4">
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">${isExp ? '💧 Radar Risque Condensation & Moisissures (ISO 13788)' : '💧 Risque d\'humidité & moisissures sur les parois'}</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-1">${isExp ? '💧 Radar Risque Condensation & Moisissures (ISO 13788)' : '💧 Risque d\'humidité & moisissures sur les parois'}</h4>
+                        <p class="text-[11px] text-slate-400 m-0 mb-2">Valeurs estimées <strong>en ce moment (à l'instant T)</strong> : la <strong>rosée</strong> est la température à ne pas atteindre sur la paroi (condensation), et la moisissure démarre dès <strong>80 % d'humidité sur la paroi</strong>.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${condCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce configurée.</span>'}</div>
                     </div>
                     <div>
-                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">${isExp ? '🏰 Décomposition des pertes : Pièce Passoire vs Forteresse' : '🏰 Qualité d\'isolation par pièce (Passoire vs Forteresse)'}</h4>
+                        <h4 class="text-xs font-extrabold uppercase text-slate-400 m-0 mb-2">${isExp ? '🏰 Décomposition des pertes : Pièce Passoire vs Forteresse' : '🏰 Pourquoi une pièce est Passoire ou Forteresse'}</h4>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${profileCards.join('') || '<span class="text-xs text-slate-400">Aucune pièce habitable.</span>'}</div>
                     </div>
                 </div>

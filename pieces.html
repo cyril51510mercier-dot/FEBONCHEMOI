@@ -46,49 +46,36 @@
         <!-- MASTER CARD SOMBRE HARMONISÉE AVEC LA SYNTHÈSE -->
         <div class="w-full bg-[#0B101D] border border-slate-800/90 rounded-3xl p-3.5 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] text-slate-100 flex flex-col gap-4">
             
-            <!-- 1. EN-TÊTE SUPÉRIEUR : TITRE & CAPSULE NAVIGATION + SUPER SCAN -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-                <div class="flex items-center gap-3">
-                    <span class="text-3xl sm:text-4xl drop-shadow">🏡</span>
+            <!-- 1. EN-TÊTE UNIFIÉ CLOISONNÉ : IDENTITÉ, MENU & SUPER SCAN -->
+            <header class="solstice-app-header" style="margin-bottom: 0;">
+                <div class="solstice-app-brand">
+                    <span class="solstice-app-brand-icon">🏡</span>
                     <div>
-                        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white m-0 leading-tight">
-                            SOLSTICE <span class="text-[#D96B43] font-light text-xl sm:text-2xl">| Détail par pièce</span>
-                        </h1>
-                        <p class="text-xs sm:text-sm text-slate-400 m-0 mt-0.5 font-medium">
-                            Suivez la température, l'humidité, l'état des parois et le confort de chaque pièce en direct
-                        </p>
+                        <div class="solstice-app-title-row">
+                            <h1 class="solstice-app-title">SOLSTICE</h1>
+                            <span class="solstice-app-page-badge">Pièces</span>
+                        </div>
+                        <p class="solstice-app-sub">Température, humidité, état des parois et confort de chaque pièce</p>
                     </div>
                 </div>
 
-                <!-- Pôle Navigation App Moderne & Action Capteurs -->
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <nav class="flex items-center gap-1 bg-slate-950/90 border border-slate-800 rounded-2xl p-1 shadow-inner" aria-label="Navigation Solstice">
-                        <a href="index.html" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
-                            <span>🏠</span><span>Synthèse</span>
-                        </a>
-                        <span class="px-3 py-1.5 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-sky-500/25 to-indigo-500/20 border border-sky-400/40 flex items-center gap-1.5 whitespace-nowrap shadow-sm" aria-current="page">
-                            <span>🏡</span><span>Pièces</span>
-                        </span>
-                        <button onclick="voirToutesLesRecommandations()" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-200 hover:text-white hover:bg-amber-950/60 border border-transparent hover:border-amber-500/30 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap">
-                            <span>📋</span><span>Plan d'Action</span>
-                        </button>
-                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap" title="Paramètres et Configuration Expert">
-                            <span>⚙️</span><span>Paramètres</span>
-                        </button>
+                <div class="solstice-app-controls">
+                    <nav class="solstice-app-nav" aria-label="Navigation Solstice">
+                        <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                        <span class="solstice-app-tab is-active" aria-current="page"><span>🏡</span><span>Pièces</span></span>
+                        <button type="button" onclick="voirToutesLesRecommandations()" class="solstice-app-tab"><span>📋</span><span>Plan d'Action</span></button>
+                        <span class="solstice-app-nav-sep" aria-hidden="true"></span>
+                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Mode Expert, Saison &amp; Configuration des pièces"><span>⚙️</span><span>Paramètres</span></button>
                     </nav>
 
-                    <div class="flex items-center gap-1.5">
-                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="custom-pill-btn bg-gradient-to-r from-[#D96B43] to-[#E07A52] hover:brightness-110 text-white border-0 px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shadow-lg shadow-orange-950/40 whitespace-nowrap">
-                            ⚡ Super Scan
-                        </button>
-                        <span id="global-calc-timestamp" class="text-[11px] text-slate-400 font-medium px-2 py-1 bg-slate-900/60 rounded-lg border border-slate-800">
-                            --:--
-                        </span>
+                    <div class="solstice-app-scan-group">
+                        <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="solstice-app-scan-btn">⚡ Super Scan</button>
+                        <span id="global-calc-timestamp" class="solstice-app-scan-time">--:--</span>
                     </div>
                 </div>
-            </div>
+            </header>
 
-            <!-- 2. BANDEAU STATUT (REPÈRES) & RÉGLAGES MODIFIABLES (2 PÔLES) -->
+            <!-- 2. BANDEAU STATUT (REPÈRES) & TENUE -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
                 <!-- Pôle Infos en lecture seule -->
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
@@ -107,17 +94,11 @@
                     </span>
                 </div>
 
-                <!-- Pôle Réglages modifiables -->
-                <div class="flex flex-wrap items-center gap-2.5 bg-slate-900/85 border border-slate-700/70 rounded-xl px-3 py-1.5">
-                    <div class="flex items-center gap-1.5 pr-2 border-r border-slate-800">
-                        <span class="text-amber-300 font-bold text-[11px]">🧍 <span id="currentCloValue">1.00</span> Clo</span>
-                        <button onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">−0.2</button>
-                        <button onclick="adjustClothing(0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">+0.2</button>
-                    </div>
-                    <button type="button" onclick="openSolsticeSettingsModal(true)" class="bg-transparent border-0 text-slate-200 hover:text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer p-0">
-                        <span>🎛️ Réglages &amp; Config Expert</span>
-                        <span class="text-slate-400">▸</span>
-                    </button>
+                <!-- Tenue Clo -->
+                <div class="flex items-center gap-1.5 bg-slate-900/85 border border-slate-700/70 rounded-xl px-3 py-1.5">
+                    <span class="text-amber-300 font-bold text-[11px]">🧍 <span id="currentCloValue">1.00</span> Clo</span>
+                    <button onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">−0.2</button>
+                    <button onclick="adjustClothing(0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">+0.2</button>
                 </div>
             </div>
 
@@ -133,11 +114,6 @@
                         <div class="flex gap-1.5">
                             <button onclick="toggleAllRooms(true)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout cocher</button>
                             <button onclick="toggleAllRooms(false)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout décocher</button>
-                        </div>
-
-                        <div class="view-mode-toggle ml-1">
-                            <button id="btn-view-cards" onclick="setDashboardViewMode('cards')" class="view-mode-btn active" title="Vue Cartes (optimisée téléphone)">📱 Cartes</button>
-                            <button id="btn-view-table" onclick="setDashboardViewMode('table')" class="view-mode-btn" title="Vue Tableau (synthétique)">📊 Tableau</button>
                         </div>
                     </div>
                 </div>
@@ -306,35 +282,14 @@
             window.location.href = 'reco.html';
         }
 
-        function setDashboardViewMode(mode) {
+        function applyResponsiveLayout() {
             const container = document.getElementById('dashboard-table-container');
-            const btnCards = document.getElementById('btn-view-cards');
-            const btnTable = document.getElementById('btn-view-table');
-            if (!container || !btnCards || !btnTable) return;
-
-            if (mode === 'cards') {
-                container.classList.add('responsive-mobile-cards');
-                btnCards.classList.add('active');
-                btnTable.classList.remove('active');
-                localStorage.setItem('SOLSTICE_VIEW_MODE', 'cards');
-            } else {
-                container.classList.remove('responsive-mobile-cards');
-                btnTable.classList.add('active');
-                btnCards.classList.remove('active');
-                localStorage.setItem('SOLSTICE_VIEW_MODE', 'table');
-            }
+            if (!container) return;
+            container.classList.toggle('responsive-mobile-cards', window.innerWidth <= 768);
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const savedMode = localStorage.getItem('SOLSTICE_VIEW_MODE');
-            if (savedMode) {
-                setDashboardViewMode(savedMode);
-            } else if (window.innerWidth <= 768) {
-                setDashboardViewMode('cards');
-            } else {
-                setDashboardViewMode('table');
-            }
-        });
+        document.addEventListener('DOMContentLoaded', applyResponsiveLayout);
+        window.addEventListener('resize', applyResponsiveLayout);
     </script>
 </body>
 </html>
