@@ -135,3 +135,32 @@
   - **Santé du bâti & Diagnostic** : radar ISO 13788, `passoire` vs `forteresse` et simulateur de travaux 2R2C intégrés dans `pieces.html` ; confort sommeil Option A intégré sur les chambres (`pieces.html` avec projection 04h sur solveur 2R2C).
   - **Outils du quotidien** : bascule `Absence` + détection météo auto `Canicule`/`Grand froid`, autonomie sans chauffage, Météo Jardin en langage clair et meilleurs créneaux aération/séchage intégrés dans `index.html`.
 - **Compatibilité capteurs magnétiques** : `engine.js` et `reco.js` consomment déjà `actualShutterClosed` et `actualWindowOpen` (y compris via trames BTHome `window`) s'ils sont fournis par un capteur magnétique, sans obligation matérielle immédiate.
+
+---
+
+## 8. Backlog & Feuille de route priorisée (Décisions du 2026-12-14)
+Arbitrage produit en 4 vagues ordonnées pour les prochains développements :
+
+### Vague 1 — Fiabilité immédiate, bugs signalés & lisibilité Synthèse
+1. **Correction fuite Mode Démo (`Salon Sud-Ouest` post-démo)** : inclure `SOLSTICE_SELECTION_PIECES`, `SOLSTICE_T_STRUCT`, `SOLSTICE_VIEW_MODE` dans `DEMO_BACKUP_KEYS`, nettoyer les résidus Démo à l'entrée/sortie et remplacer la fusion `{ ...localConfig, ...remoteConfig }` par une vérité distante prioritaire lorsque le cloud répond (ou marquage `__IS_DEMO__`).
+2. **Audit Config Expert ↔ Moteurs (`insights.js` / `engine.js`)** : corriger `customWallU` ↔ `uWall` (`insights.js`) et `ceilingIns` ↔ `ceilingInsulation` (`applyScenarioToZone`) afin que toute modification dans `setup.html` se répercute dans 100 % des calculs (2R2C, Plan d'Action, Santé du bâti, Simulateur).
+3. **Fusion `Réveil demain 07h` + `Autonomie sans chauffage`** : regrouper en un seul indicateur clair dans `index.html` pour éviter le sentiment de doublon.
+4. **Créneau séchage linge conditionnel (`insights.js`)** : masquer ou qualifier explicitement si le score journalier est insuffisant (« Séchage extérieur peu favorable aujourd'hui ») au lieu de pousser un créneau médiocre.
+5. **Échelle Y des courbes SVG (`insights.js`)** : ajuster l'échelle verticale (option zoom intérieur `Air & Parois` ou recadrage dynamique sans forcer la bande `19–22 °C` / `tExt` à écraser la courbe intérieure) pour rendre visibles les variations fines de `Ta` et `Tm`.
+6. **Traitement des remontées IA (`insights.js` / `index.html`)** : relier les anomalies IA détectées à une action concrète (ex. alerte en haut de page avec bouton d'acquittement ou piste de correction en `setup.html`), en plus de la calibration déjà active ($\tau$ et durées minuteur).
+
+### Vague 2 — Modernisation Navigation & Paramétrage unifié
+7. **Menu moderne sur la Synthèse (`index.html` et pages)** : navigation épurée façon app moderne (barre/tiroir clair, accès direct aux vues sans surcharge).
+8. **Menu Paramétrage dédié (`Paramètres`)** : regrouper localisation (ville/GPS), mode Simple/Expert, pièces tampons, mode Absence, forçage saison de chauffe, et intégrer l'accès **Configuration Expert des pièces (`setup.html`)** dans une entrée dédiée de ce menu.
+
+### Vague 3 — Physique avancée & Précision Expert
+9. **Nouveaux types d'espaces : Véranda & Loggia fermée** (`setup.html`, `engine.js`, `reco.js`, `insights.js`) : espace solaire tampon semi-vitré à fort gain diurne et fort refroidissement nocturne, avec pilotage adapté des ouvrants/protections solaires.
+10. **Précision Masques & Orientation des fenêtres + Aide à la saisie (`setup.html`, `engine.js`)** : orientation par azimut précis (N, NE, E, SE, S, SO, O, NO) et choix fins de masques (casquette/débord, bâtiment voisin, arbre caduc/persistant, cour intérieure) avec bulle d'aide illustrée.
+11. **Calibration Expert des températures de surface des parois (`setup.html`, `engine.js`, `insights.js`)** : saisie optionnelle de température de surface mesurée au thermomètre IR / sonde selon le matériau de surface (plâtre, pierre, bois, carrelage, vitrage — correction d'émissivité / offset paroi) pour recaler l'estimation 2R2C (`Tmr`, $T_m$ et condensation ISO 13788).
+12. **Effet Venturi / ventilation traversante & direction du vent (`engine.js`, `reco.js`, `setup.html`)** : intégration de la vitesse et de l'azimut du vent OpenWeatherMap face aux orientations des façades ouvrables (surpression au vent / dépression sous le vent, tirage traversant multi-façades) pour affiner la durée réelle EN 16798-7.
+
+### Vague 4 — Croissance, Site Vitrine & Communauté
+13. **Site vitrine public + séquences pédagogiques physiques** : page d'accueil marketing avec animations simples expliquant les phénomènes physiques (inertie des parois, humidité absolue vs relative, point de rosée, effet venturi) et bouton direct vers le Mode Démo.
+14. **Simulateur de projection personnalisée des gains** : estimation avant équipement (type de logement, surface, énergie, habitudes) des économies et gains de confort espérés.
+15. **Système de parrainage** : code/lien parrain par logement réduisant le coût d'abonnement ou d'installation.
+16. **Communauté, défis, concours & retours d'expérience** *(nécessite backend multi-utilisateurs, modération, anonymisation et dotations ; à lancer une fois 30+ logements actifs atteints)*.
