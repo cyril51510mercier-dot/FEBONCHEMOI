@@ -11,17 +11,23 @@
     const STORAGE_REAL_BACKUP = 'SOLSTICE_REAL_BACKUP';
     const STORAGE_CHART_PERIOD = 'SOLSTICE_CHART_PERIOD';
     const STORAGE_CHART_ROOM = 'SOLSTICE_CHART_ROOM';
+    const STORAGE_CHART_ZOOM = 'SOLSTICE_CHART_ZOOM';
     const STORAGE_HISTORY = 'SOLSTICE_HISTORY_LOG';
     const STORAGE_DAILY = 'SOLSTICE_DAILY_STATS';
     const STORAGE_AI_MODEL = 'SOLSTICE_AI_MODEL';
     const STORAGE_PROOFS = 'SOLSTICE_ACTION_PROOFS';
+    const STORAGE_AI_ANOMALIES = 'SOLSTICE_AI_ANOMALIES';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
     const DEMO_BACKUP_KEYS = [
         'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
-        'SOLSTICE_HISTORY_LOG', 'SOLSTICE_DAILY_STATS', 'SOLSTICE_AI_MODEL',
-        'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE',
-        'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'outdoorTemp',
-        'outdoorHumidity', 'sunshineStatus', 'location', 'SOLSTICE_EPHEMERIS'
+        'SOLSTICE_SELECTION_PIECES', 'SOLSTICE_HISTORY_LOG', 'SOLSTICE_DAILY_STATS',
+        'SOLSTICE_AI_MODEL', 'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_AI_ANOMALIES',
+        'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE', 'SOLSTICE_HOURLY_FORECAST',
+        'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'SOLSTICE_INCLUDE_BUFFER',
+        'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'sunshineStatus', 'location',
+        'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
+        'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
+        'SOLSTICE_ACTIVE_HOUSE_ID', 'SOLSTICE_LAST_LOADED_HOUSE_ID'
     ];
 
     function safeJsonGet(key, fallback) {
@@ -239,6 +245,7 @@
     function createDemoDataset(nowMs = Date.now()) {
         const houseConfig = {
             global: {
+                __IS_DEMO__: true,
                 buildingName: 'Maison Témoin 115 m² (Démo)',
                 buildingType: 'logement',
                 mainEnergySource: 'gaz_condens',
@@ -338,7 +345,8 @@
                 t_ext_garden: 11.2, rh_ext_garden: 72, t_ext_street: 15.4, rh_ext_street: 58,
                 delta_t_sun: 4.2, has_direct_sun: true, source: 'demo_in_situ'
             },
-            '__BUFFER_TOGGLE__': false
+            '__BUFFER_TOGGLE__': false,
+            '__IS_DEMO__': true
         };
 
         // 56 points sur 7 jours (pas de 3h) pour alimenter les graphiques 24h & 7 jours
@@ -412,7 +420,22 @@
             forecast48h.push({ dt: slotDt, hour, temp, humidity: rh, wind: 11, isSunny });
         }
 
-        return { houseConfig, scanData, envData, historyLog, dailyStats, aiModel, proofs, forecast48h };
+        const demoAnomalies = [
+            {
+                id: 'demo_anom_ch2',
+                roomName: 'Chambre Enfant',
+                ts: nowMs - 6 * 3600000,
+                kind: 'fast_cooling',
+                observedRate: -0.42,
+                expectedRate: -0.24,
+                ratio: 0.72,
+                status: 'pending',
+                cause: null,
+                message: 'Refroidissement nocturne plus rapide que prévu (-0,42 °C/h vs -0,24 °C/h attendu).'
+            }
+        ];
+
+        return { houseConfig, scanData, envData, historyLog, dailyStats, aiModel, proofs, forecast48h, demoAnomalies };
     }
 
     function enterDemoMode(options = {}) {
@@ -429,11 +452,18 @@
             safeJsonSet('HOUSE_CONFIG', ds.houseConfig);
             safeJsonSet('SOLSTICE_DONNEES_HABITAT', ds.scanData);
             safeJsonSet('SOLSTICE_ENV_DATA', ds.envData);
+            const demoSelection = Object.entries(ds.houseConfig)
+                .filter(([k, z]) => k !== 'global' && z && z.name)
+                .map(([, z]) => z.name);
+            safeJsonSet('SOLSTICE_SELECTION_PIECES', demoSelection);
             safeJsonSet(STORAGE_HISTORY, ds.historyLog);
             safeJsonSet(STORAGE_DAILY, ds.dailyStats);
             safeJsonSet(STORAGE_AI_MODEL, ds.aiModel);
             safeJsonSet(STORAGE_PROOFS, ds.proofs);
+            safeJsonSet(STORAGE_AI_ANOMALIES, ds.demoAnomalies);
             safeJsonSet('SOLSTICE_FUTURE_FORECAST', ds.forecast48h);
+            localStorage.removeItem('SOLSTICE_HOURLY_FORECAST');
+            localStorage.removeItem(STORAGE_CHART_ROOM);
             safeJsonSet('SOLSTICE_CHECKED_RECOS', {});
             localStorage.removeItem('SOLSTICE_RECO_LIFECYCLE');
             localStorage.setItem('SOLSTICE_HOUSE_MODE', 'normal');
@@ -460,6 +490,11 @@
         } else {
             DEMO_BACKUP_KEYS.forEach(k => localStorage.removeItem(k));
         }
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.removeItem) {
+                sessionStorage.removeItem('SOLSTICE_DONNEES_HABITAT');
+            }
+        } catch (e) {}
         if (options && options.redirect && typeof window !== 'undefined' && window.location) {
             window.location.href = 'login.html';
         }
@@ -495,8 +530,9 @@
     // ========================================================================
     function getZoneWallU(zoneConfig) {
         if (!zoneConfig) return 0.55;
-        if (zoneConfig.customWallU && !isNaN(parseFloat(zoneConfig.customWallU)) && parseFloat(zoneConfig.customWallU) > 0) {
-            return parseFloat(zoneConfig.customWallU);
+        const manualU = parseFloat(zoneConfig.uWall ?? zoneConfig.customWallU);
+        if (!isNaN(manualU) && manualU > 0) {
+            return manualU;
         }
         const mapInsR = { ite_heavy: 4.2, ite_recent: 3.8, iti_recent: 3.2, ite_old: 1.8, iti_old: 1.4, low: 0.6, none: 0.0 };
         const mapLam = { cinderblock: 1.3, brick: 0.45, concrete: 1.7, stone: 2.3, wood: 0.13, leger: 0.15, lourd: 1.8 };
@@ -523,11 +559,13 @@
             : null;
 
         const uWall = getZoneWallU(zoneConfig);
-        // Pont thermique d'angle pris en compte via R_si = 0.25 (ISO 13788)
-        const wallAdjExt = [zoneConfig?.adjW1, zoneConfig?.adjW2, zoneConfig?.adjW3, zoneConfig?.adjW4].some(a => a === 'outside');
+        // Pont thermique d'angle pris en compte via R_si = 0.25 (ISO 13788) + étalonnage IR Expert éventuel
+        const wallAdjExt = [zoneConfig?.adjW1, zoneConfig?.adjW2, zoneConfig?.adjW3, zoneConfig?.adjW4, zoneConfig?.adj?.wall1, zoneConfig?.adj?.wall2, zoneConfig?.adj?.wall3, zoneConfig?.adj?.wall4].some(a => a === 'outside');
         const wallFactor = wallAdjExt || !zoneConfig ? 1.0 : 0.45;
-        const tSurfWallRaw = ta - (0.25 * uWall * deltaT * wallFactor);
-        const tSurfWall = parseFloat(((tStruct !== null && !isNaN(tStruct)) ? Math.min(tSurfWallRaw, (tStruct + tSurfWallRaw) * 0.5) : tSurfWallRaw).toFixed(1));
+        const rawSurfOffset = parseFloat(zoneConfig?.surfaceCalibration?.tempOffsetC);
+        const surfOffset = isNaN(rawSurfOffset) ? 0 : Math.max(-5, Math.min(5, rawSurfOffset));
+        const tSurfWallRaw = ta - (0.25 * uWall * deltaT * wallFactor) + surfOffset;
+        const tSurfWall = parseFloat(((tStruct !== null && !isNaN(tStruct)) ? Math.min(tSurfWallRaw, ((tStruct + tSurfWallRaw) * 0.5) + (surfOffset * 0.5)) : tSurfWallRaw).toFixed(1));
 
         const minSurfTemp = (tSurfGlass !== null) ? Math.min(tSurfGlass, tSurfWall) : tSurfWall;
         const pSatAir = 6.112 * Math.exp((17.67 * ta) / (ta + 243.5));
@@ -694,8 +732,10 @@
             z.windows.forEach(w => { if (w && (w.glass === 'single' || w.glass === 'double_old' || w.glass === 'double_standard')) w.glass = 'double_recent'; });
         } else if (scenarioId === 'ite_heavy') {
             z.insulation = 'ite_heavy';
+            z.uWall = null;
             z.customWallU = null;
         } else if (scenarioId === 'ceiling_insulation') {
+            z.ceilingInsulation = 'ite_heavy';
             z.ceilingIns = 'ite_heavy';
         } else if (scenarioId === 'shutters_pvc') {
             z.windows.forEach(w => { if (w && (!w.shutter || w.shutter === 'aucun' || w.shutter === 'rideau_interieur')) w.shutter = 'roulant_pvc'; });
@@ -925,6 +965,10 @@
         }
         if (shutterRoadmap.length === 0) {
             shutterRoadmap.push({ facade: 'Habitat', windowHours: `${String(sunriseH + 2).padStart(2, '0')}h–${String(sunsetH).padStart(2, '0')}h`, action: isWarm ? 'Protéger façades exposées' : 'Fermer au coucher du soleil' });
+        }
+
+        if (bestDryingSlot) {
+            bestDryingSlot.isWorthwhile = (bestDryingSlot.scorePercent >= 35);
         }
 
         return {
@@ -1264,6 +1308,7 @@
         return {
             model: safeJsonGet(STORAGE_AI_MODEL, null),
             proofs: safeJsonGet(STORAGE_PROOFS, []),
+            anomalies: safeJsonGet(STORAGE_AI_ANOMALIES, []),
             exportedAt: Date.now()
         };
     }
@@ -1295,7 +1340,56 @@
             safeJsonSet(STORAGE_PROOFS, mergedProofs);
             updated = true;
         }
+
+        if (Array.isArray(aiState.anomalies) && aiState.anomalies.length > 0) {
+            const localAnom = safeJsonGet(STORAGE_AI_ANOMALIES, []);
+            const byIdA = new Map();
+            localAnom.forEach(a => { if (a && a.id) byIdA.set(a.id, a); });
+            aiState.anomalies.forEach(ca => {
+                if (!ca || !ca.id) return;
+                const existing = byIdA.get(ca.id);
+                if (!existing || (ca.status !== 'pending' && existing.status === 'pending')) {
+                    byIdA.set(ca.id, ca);
+                }
+            });
+            safeJsonSet(STORAGE_AI_ANOMALIES, Array.from(byIdA.values()).slice(-25));
+            updated = true;
+        }
         return updated;
+    }
+
+    function getAIAnomalies(statusFilter = null) {
+        const list = safeJsonGet(STORAGE_AI_ANOMALIES, []);
+        if (!Array.isArray(list)) return [];
+        return statusFilter ? list.filter(a => a && a.status === statusFilter) : list;
+    }
+
+    function resolveAIAnomaly(anomalyId, cause) {
+        const list = safeJsonGet(STORAGE_AI_ANOMALIES, []);
+        if (!Array.isArray(list)) return null;
+        const target = list.find(a => a && a.id === anomalyId);
+        if (!target) return null;
+
+        target.resolvedAt = Date.now();
+        if (cause === 'real_envelope') {
+            target.status = 'confirmed_real';
+            target.cause = 'real_envelope';
+        } else {
+            target.status = 'explained';
+            target.cause = cause || 'other';
+        }
+        safeJsonSet(STORAGE_AI_ANOMALIES, list);
+
+        const updatedModel = learnRoomThermalParameters();
+        if (!isDemoMode() && window.SolsticeStore && typeof window.SolsticeStore.syncAllToCloud === 'function') {
+            window.SolsticeStore.syncAllToCloud();
+        }
+        if (typeof window.recalculerToutLeDashboard === 'function') {
+            window.recalculerToutLeDashboard();
+        } else if (window.SolsticeInsights && typeof window.SolsticeInsights.refreshIndex === 'function') {
+            window.SolsticeInsights.refreshIndex();
+        }
+        return { anomaly: target, model: updatedModel };
     }
 
     function learnRoomThermalParameters(houseConfigOpt = null) {
@@ -1304,60 +1398,103 @@
         const eng = getEngine();
         const existingModel = safeJsonGet(STORAGE_AI_MODEL, { rooms: {}, updatedAt: 0 });
         const model = { rooms: existingModel.rooms || {}, updatedAt: Date.now() };
+        const storedAnomalies = safeJsonGet(STORAGE_AI_ANOMALIES, []);
+        const anomById = new Map();
+        (Array.isArray(storedAnomalies) ? storedAnomalies : []).forEach(a => {
+            if (a && a.id) anomById.set(a.id, a);
+        });
 
-        if (history.length < 2) {
-            safeJsonSet(STORAGE_AI_MODEL, model);
-            return model;
-        }
+        // Fenêtres ±90 min expliquées par une action utilisateur (fenêtre, invités, cuisson, autre) à exclure du calcul
+        const explainedByRoom = {};
+        anomById.forEach(a => {
+            if (a.status === 'explained' && a.roomName && typeof a.ts === 'number') {
+                if (!explainedByRoom[a.roomName]) explainedByRoom[a.roomName] = [];
+                explainedByRoom[a.roomName].push(a.ts);
+            }
+        });
 
         const roomObs = {};
-        for (let i = 1; i < history.length; i++) {
-            const prev = history[i - 1];
-            const curr = history[i];
-            const dtHours = (curr.ts - prev.ts) / 3600000;
-            if (dtHours < 0.25 || dtHours > 3.5) continue;
+        if (history.length >= 2) {
+            for (let i = 1; i < history.length; i++) {
+                const prev = history[i - 1];
+                const curr = history[i];
+                const dtHours = (curr.ts - prev.ts) / 3600000;
+                if (dtHours < 0.25 || dtHours > 3.5) continue;
 
-            const hCurr = new Date(curr.ts).getHours();
-            const isNightSlot = (hCurr >= 21 || hCurr <= 6);
+                const hCurr = new Date(curr.ts).getHours();
+                const isNightSlot = (hCurr >= 21 || hCurr <= 6);
 
-            Object.keys(curr.rooms || {}).forEach(rName => {
-                const pR = prev.rooms?.[rName];
-                const cR = curr.rooms[rName];
-                if (!pR || !cR) return;
+                Object.keys(curr.rooms || {}).forEach(rName => {
+                    const pR = prev.rooms?.[rName];
+                    const cR = curr.rooms[rName];
+                    if (!pR || !cR) return;
 
-                if (!roomObs[rName]) {
-                    roomObs[rName] = { tauRatios: [], events: [], anomalies: [], lastRate: null };
-                }
-                const dTa = cR.ta - pR.ta;
-                const dAh = cR.ah - pR.ah;
-                const ratePerHour = dTa / dtHours;
-                roomObs[rName].lastRate = parseFloat(ratePerHour.toFixed(2));
+                    if (!roomObs[rName]) {
+                        roomObs[rName] = { tauRatios: [], events: [], anomalies: [], lastRate: null };
+                    }
+                    const dTa = cR.ta - pR.ta;
+                    const dAh = cR.ah - pR.ah;
+                    const ratePerHour = dTa / dtHours;
+                    roomObs[rName].lastRate = parseFloat(ratePerHour.toFixed(2));
 
-                // Détection d'ouverture de fenêtre ou pic vapeur
-                if (dTa <= -0.7 && Math.abs(dAh) >= 0.8 && dtHours <= 1.2) {
-                    roomObs[rName].events.push({ ts: curr.ts, type: 'window_open', label: `Ouverture fenêtre détectée (${dTa.toFixed(1)} °C, ΔHA ${dAh.toFixed(1)} g/m³)` });
-                } else if (dAh >= 1.5 && dtHours <= 1.2) {
-                    roomObs[rName].events.push({ ts: curr.ts, type: 'vapor_peak', label: `Pic vapeur détecté (+${dAh.toFixed(1)} g/m³)` });
-                }
+                    const isExplainedEpisode = (explainedByRoom[rName] || []).some(exTs => Math.abs(curr.ts - exTs) <= 90 * 60000);
+                    if (isExplainedEpisode) return;
 
-                // Estimation nocturne du tau réel (sans chauffage apparent et écart ext suffisant)
-                const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
-                const tauTheo = (eng.calculateDynamicTau && zCfg) ? eng.calculateDynamicTau(zCfg) : 18;
-                const dTExt = pR.ta - ((prev.tExt + curr.tExt) * 0.5);
+                    // Détection d'ouverture de fenêtre ou pic vapeur
+                    if (dTa <= -0.7 && Math.abs(dAh) >= 0.8 && dtHours <= 1.2) {
+                        roomObs[rName].events.push({ ts: curr.ts, type: 'window_open', label: `Ouverture fenêtre détectée (${dTa.toFixed(1)} °C, ΔHA ${dAh.toFixed(1)} g/m³)` });
+                    } else if (dAh >= 1.5 && dtHours <= 1.2) {
+                        roomObs[rName].events.push({ ts: curr.ts, type: 'vapor_peak', label: `Pic vapeur détecté (+${dAh.toFixed(1)} g/m³)` });
+                    }
 
-                if (isNightSlot && dTExt >= 4.0 && dTa < -0.05 && dTa > -1.2 * dtHours) {
-                    const predictedDrop = -dTExt * (1 - Math.exp(-dtHours / Math.max(8, tauTheo)));
-                    if (predictedDrop < -0.04) {
-                        const ratio = Math.max(0.55, Math.min(1.65, predictedDrop / dTa));
-                        roomObs[rName].tauRatios.push(ratio);
-                        // Détection dérive anormale (> 35% plus rapide que la théorie)
-                        if (dTa < predictedDrop * 1.35 && Math.abs(dTa) >= 0.35) {
-                            roomObs[rName].anomalies.push(`Refroidissement rapide (${ratePerHour.toFixed(2)} °C/h vs ${(predictedDrop / dtHours).toFixed(2)} attendu) : vérifier ouvrant ou entrée d'air.`);
+                    // Estimation nocturne du tau réel (sans chauffage apparent et écart ext suffisant)
+                    const zCfg = Object.values(houseCfg).find(z => z && z.name === rName);
+                    const tauTheo = (eng.calculateDynamicTau && zCfg) ? eng.calculateDynamicTau(zCfg) : 18;
+                    const dTExt = pR.ta - ((prev.tExt + curr.tExt) * 0.5);
+
+                    if (isNightSlot && dTExt >= 4.0 && dTa < -0.05 && dTa > -1.2 * dtHours) {
+                        const predictedDrop = -dTExt * (1 - Math.exp(-dtHours / Math.max(8, tauTheo)));
+                        if (predictedDrop < -0.04) {
+                            const ratio = Math.max(0.55, Math.min(1.65, predictedDrop / dTa));
+                            roomObs[rName].tauRatios.push(ratio);
+                            // Détection dérive anormale (> 35% plus rapide que la théorie)
+                            if (dTa < predictedDrop * 1.35 && Math.abs(dTa) >= 0.35) {
+                                const msg = `Refroidissement rapide (${ratePerHour.toFixed(2)} °C/h vs ${(predictedDrop / dtHours).toFixed(2)} attendu) : vérifier ouvrant ou entrée d'air.`;
+                                roomObs[rName].anomalies.push(msg);
+                                const bucket6h = Math.floor(curr.ts / (6 * 3600000));
+                                const anomId = `anom_${rName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${bucket6h}`;
+                                if (!anomById.has(anomId)) {
+                                    anomById.set(anomId, {
+                                        id: anomId,
+                                        roomName: rName,
+                                        ts: curr.ts,
+                                        kind: 'fast_cooling',
+                                        observedRate: parseFloat(ratePerHour.toFixed(2)),
+                                        expectedRate: parseFloat((predictedDrop / dtHours).toFixed(2)),
+                                        ratio: parseFloat(ratio.toFixed(2)),
+                                        status: 'pending',
+                                        cause: null,
+                                        message: msg
+                                    });
+                                }
+                            }
                         }
                     }
-                }
-            });
+                });
+            }
         }
+
+        // Réinjecter avec poids renforcé (×3) les anomalies confirmées comme représentatives du logement
+        anomById.forEach(a => {
+            if (a.status === 'confirmed_real' && a.roomName && typeof a.ratio === 'number') {
+                if (!roomObs[a.roomName]) {
+                    roomObs[a.roomName] = { tauRatios: [], events: [], anomalies: [], lastRate: a.observedRate ?? null };
+                }
+                roomObs[a.roomName].tauRatios.push(a.ratio, a.ratio, a.ratio);
+            }
+        });
+
+        safeJsonSet(STORAGE_AI_ANOMALIES, Array.from(anomById.values()).slice(-25));
 
         Object.entries(roomObs).forEach(([rName, obs]) => {
             const prevRoom = model.rooms[rName] || {};
@@ -1531,6 +1668,7 @@
         localStorage.removeItem(STORAGE_DAILY);
         localStorage.removeItem(STORAGE_AI_MODEL);
         localStorage.removeItem(STORAGE_PROOFS);
+        localStorage.removeItem(STORAGE_AI_ANOMALIES);
     }
 
     function getSupabaseHistorySql() {
@@ -1674,8 +1812,11 @@ Timer.set(60000, true, function () {
         return `${hh}h${mm}`;
     }
 
-    function buildHistoryChartData(period = '24h', roomFilter = 'all', houseConfigOpt = null) {
+    function buildHistoryChartData(period = '24h', roomFilter = 'all', houseConfigOpt = null, zoomOpt = null) {
         const cleanPeriod = (period === '7d') ? '7d' : '24h';
+        const zoomMode = (zoomOpt === 'all' || zoomOpt === 'indoor')
+            ? zoomOpt
+            : ((localStorage.getItem(STORAGE_CHART_ZOOM) === 'all') ? 'all' : 'indoor');
         const history = safeJsonGet(STORAGE_HISTORY, []);
         const houseCfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
         const now = Date.now();
@@ -1756,7 +1897,8 @@ Timer.set(60000, true, function () {
             }
         });
 
-        let rawMin = 19, rawMax = 22;
+        let rawMin = zoomMode === 'all' ? 19 : 999;
+        let rawMax = zoomMode === 'all' ? 22 : -999;
         let sumAir = 0, sumWalls = 0, sumExt = 0, cExt = 0;
         let minAir = 999, maxAir = -999;
 
@@ -1765,21 +1907,28 @@ Timer.set(60000, true, function () {
             sumWalls += (p.tWalls !== null ? p.tWalls : p.tAir);
             if (p.tAir < minAir) minAir = p.tAir;
             if (p.tAir > maxAir) maxAir = p.tAir;
-            rawMin = Math.min(rawMin, p.tAir, p.tWalls ?? p.tAir, p.tExt ?? p.tAir);
-            rawMax = Math.max(rawMax, p.tAir, p.tWalls ?? p.tAir, p.tExt ?? p.tAir);
+            rawMin = Math.min(rawMin, p.tAir, p.tWalls ?? p.tAir, (zoomMode === 'all' && p.tExt !== null) ? p.tExt : p.tAir);
+            rawMax = Math.max(rawMax, p.tAir, p.tWalls ?? p.tAir, (zoomMode === 'all' && p.tExt !== null) ? p.tExt : p.tAir);
             if (p.tExt !== null) {
                 sumExt += p.tExt;
                 cExt++;
             }
         });
 
-        const minTemp = Math.floor(rawMin - 1.5);
-        const maxTemp = Math.ceil(rawMax + 1.5);
+        if (rawMin > rawMax) { rawMin = 19; rawMax = 22; }
+        let minTemp = zoomMode === 'indoor' ? Math.floor((rawMin - 0.5) * 2) / 2 : Math.floor(rawMin - 1.5);
+        let maxTemp = zoomMode === 'indoor' ? Math.ceil((rawMax + 0.5) * 2) / 2 : Math.ceil(rawMax + 1.5);
+        if (zoomMode === 'indoor' && (maxTemp - minTemp) < 2.0) {
+            const mid = (maxTemp + minTemp) * 0.5;
+            minTemp = Math.floor((mid - 1.0) * 2) / 2;
+            maxTemp = Math.ceil((mid + 1.0) * 2) / 2;
+        }
         const n = points.length;
 
         return {
             period: cleanPeriod,
             roomFilter: activeFilter,
+            zoomMode,
             points,
             availableRooms,
             minTemp,
@@ -1795,10 +1944,11 @@ Timer.set(60000, true, function () {
         };
     }
 
-    function renderHistoryChartHtml(periodOpt = null, roomFilterOpt = null, houseConfigOpt = null) {
+    function renderHistoryChartHtml(periodOpt = null, roomFilterOpt = null, houseConfigOpt = null, zoomOpt = null) {
         const period = periodOpt || localStorage.getItem(STORAGE_CHART_PERIOD) || '24h';
         const roomFilter = roomFilterOpt || localStorage.getItem(STORAGE_CHART_ROOM) || 'all';
-        const data = buildHistoryChartData(period, roomFilter, houseConfigOpt);
+        const zoomMode = zoomOpt || localStorage.getItem(STORAGE_CHART_ZOOM) || 'indoor';
+        const data = buildHistoryChartData(period, roomFilter, houseConfigOpt, zoomMode);
 
         const roomOptionsHtml = [
             `<option value="all" ${data.roomFilter === 'all' ? 'selected' : ''}>🌐 Moyenne du bâtiment</option>`,
@@ -1807,10 +1957,14 @@ Timer.set(60000, true, function () {
 
         const controlsHtml = `
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <select aria-label="Choisir la pièce du graphique" onchange="window.SolsticeInsights?.setChartRoom(this.value)" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-100 outline-none cursor-pointer">
                         ${roomOptionsHtml}
                     </select>
+                    <div class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+                        <button type="button" onclick="window.SolsticeInsights?.setChartZoom('indoor')" class="px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer border-0 ${data.zoomMode === 'indoor' ? 'bg-amber-500 text-slate-950' : 'bg-transparent text-slate-300 hover:text-white'}" title="Échelle serrée sur Air & Parois pour bien voir chaque variation">🔍 Zoom Intérieur</button>
+                        <button type="button" onclick="window.SolsticeInsights?.setChartZoom('all')" class="px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer border-0 ${data.zoomMode === 'all' ? 'bg-amber-500 text-slate-950' : 'bg-transparent text-slate-300 hover:text-white'}" title="Inclure la courbe extérieure sur le même axe">🌍 + Extérieur</button>
+                    </div>
                 </div>
                 <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg p-0.5">
                     <button type="button" onclick="window.SolsticeInsights?.setChartPeriod('24h')" class="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer border-0 ${data.period === '24h' ? 'bg-sky-500 text-slate-950' : 'bg-transparent text-slate-300 hover:text-white'}">24 heures</button>
@@ -1830,7 +1984,7 @@ Timer.set(60000, true, function () {
         }
 
         const W = 760, H = 225;
-        const padL = 42, padR = 16, padT = 16, padB = 28;
+        const padL = 44, padR = 16, padT = 16, padB = 28;
         const plotW = W - padL - padR;
         const plotH = H - padT - padB;
         const tMin = data.minTemp;
@@ -1846,22 +2000,23 @@ Timer.set(60000, true, function () {
             : (padL + ((ts - minTs) / spanTs) * plotW);
         const toY = (t) => padT + plotH - (((t - tMin) / spanT) * plotH);
 
-        // Grille horizontale (5 paliers)
+        // Grille horizontale (5 paliers) avec décimale quand zoom serré
         const gridLines = [];
         for (let i = 0; i <= 4; i++) {
             const val = tMin + (spanT * i) / 4;
             const y = toY(val).toFixed(1);
+            const lbl = spanT <= 6 ? val.toFixed(1) : String(Math.round(val));
             gridLines.push(`
                 <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1E293B" stroke-width="1" stroke-dasharray="3 4"/>
-                <text x="${padL - 6}" y="${parseFloat(y) + 3}" text-anchor="end" fill="#64748B" font-size="10" font-weight="600">${Math.round(val)}°</text>
+                <text x="${padL - 6}" y="${parseFloat(y) + 3}" text-anchor="end" fill="#64748B" font-size="10" font-weight="600">${lbl}°</text>
             `);
         }
 
-        // Bande de confort 19–22 °C
+        // Bande de confort 19–22 °C (affichée si visible dans la fenêtre Y)
         const y22 = Math.max(padT, Math.min(padT + plotH, toY(22)));
         const y19 = Math.max(padT, Math.min(padT + plotH, toY(19)));
         const bandH = Math.max(0, y19 - y22);
-        const comfortBandHtml = bandH > 2 ? `
+        const comfortBandHtml = bandH > 4 ? `
             <rect x="${padL}" y="${y22.toFixed(1)}" width="${plotW}" height="${bandH.toFixed(1)}" fill="rgba(16, 185, 129, 0.11)" stroke="rgba(16, 185, 129, 0.28)" stroke-width="0.8"/>
             <text x="${W - padR - 4}" y="${(y22 + 11).toFixed(1)}" text-anchor="end" fill="#34D399" font-size="9.5" font-weight="700" opacity="0.8">Zone confort 19–22°C</text>
         ` : '';
@@ -1877,7 +2032,7 @@ Timer.set(60000, true, function () {
             const yAir = toY(p.tAir).toFixed(1);
             airPts.push(`${x},${yAir}`);
             if (p.tWalls !== null) wallPts.push(`${x},${toY(p.tWalls).toFixed(1)}`);
-            if (p.tExt !== null) extPts.push(`${x},${toY(p.tExt).toFixed(1)}`);
+            if (data.zoomMode === 'all' && p.tExt !== null) extPts.push(`${x},${toY(p.tExt).toFixed(1)}`);
 
             if (idx % stepSample === 0 || idx === data.points.length - 1) {
                 const tip = `${p.label} • Air ${p.tAir}°C | Parois ${p.tWalls ?? p.tAir}°C${p.tExt !== null ? ` | Ext. ${p.tExt}°C` : ''}`;
@@ -1896,6 +2051,12 @@ Timer.set(60000, true, function () {
             xLabelsHtml.push(`<text x="${x}" y="${H - 7}" text-anchor="${anchor}" fill="#94A3B8" font-size="10" font-weight="600">${p.label}</text>`);
         }
 
+        const extLegendHtml = data.stats.avgExt !== null
+            ? (data.zoomMode === 'all'
+                ? `<span class="inline-flex items-center gap-1.5 text-slate-300 font-semibold"><span style="display:inline-block;width:12px;border-top:2px dashed #94A3B8;"></span> Extérieur (${data.stats.avgExt}°C moy)</span>`
+                : `<span class="text-slate-400">🌍 Extérieur moyen : ${data.stats.avgExt}°C</span>`)
+            : '';
+
         return `
             ${controlsHtml}
             <div class="rounded-xl bg-[#070D19] border border-slate-800 p-2 sm:p-3">
@@ -1912,7 +2073,7 @@ Timer.set(60000, true, function () {
                     <div class="flex flex-wrap items-center gap-3">
                         <span class="inline-flex items-center gap-1.5 text-sky-300 font-bold"><span style="display:inline-block;width:12px;height:3px;background:#38BDF8;border-radius:2px;"></span> Air intérieur (${data.stats.avgAir}°C moy · ${data.stats.minAir}→${data.stats.maxAir}°C)</span>
                         <span class="inline-flex items-center gap-1.5 text-amber-300 font-bold"><span style="display:inline-block;width:12px;height:3px;background:#F59E0B;border-radius:2px;"></span> Parois (${data.stats.avgWalls}°C moy)</span>
-                        ${data.stats.avgExt !== null ? `<span class="inline-flex items-center gap-1.5 text-slate-300 font-semibold"><span style="display:inline-block;width:12px;border-top:2px dashed #94A3B8;"></span> Extérieur (${data.stats.avgExt}°C moy)</span>` : ''}
+                        ${extLegendHtml}
                     </div>
                     <span class="text-slate-500">${data.stats.count} relevés affichés</span>
                 </div>
@@ -1924,14 +2085,21 @@ Timer.set(60000, true, function () {
         const clean = (period === '7d') ? '7d' : '24h';
         localStorage.setItem(STORAGE_CHART_PERIOD, clean);
         const el = document.getElementById('history-chart-container');
-        if (el) el.innerHTML = renderHistoryChartHtml(clean, null);
+        if (el) el.innerHTML = renderHistoryChartHtml(clean, null, null, null);
     }
 
     function setChartRoom(roomName) {
         const clean = roomName || 'all';
         localStorage.setItem(STORAGE_CHART_ROOM, clean);
         const el = document.getElementById('history-chart-container');
-        if (el) el.innerHTML = renderHistoryChartHtml(null, clean);
+        if (el) el.innerHTML = renderHistoryChartHtml(null, clean, null, null);
+    }
+
+    function setChartZoom(zoomMode) {
+        const clean = (zoomMode === 'all') ? 'all' : 'indoor';
+        localStorage.setItem(STORAGE_CHART_ZOOM, clean);
+        const el = document.getElementById('history-chart-container');
+        if (el) el.innerHTML = renderHistoryChartHtml(null, null, null, clean);
     }
 
     // ========================================================================
@@ -1985,29 +2153,36 @@ Timer.set(60000, true, function () {
             bBadge.textContent = `${ico} ${bProfile.buildingName} • ${occTxt}`;
         }
 
-        // 2. Barre compacte : Autonomie sans chauffage & Météo Jardin (sans Td ni Soleil capté)
-        const strip = document.getElementById('compact-autonomy-strip');
+        // 2. Fusion Autonomie dans la carte Réveil 07h + Bandeau Météo Jardin épuré
         const duo = analyzeOutdoorDuo(houseConfig, scanData, envData);
         const autonomy = calculateThermalAutonomy(metrics, envData);
+        const inlineAutEl = document.getElementById('txt-autonomy-inline');
+        if (inlineAutEl) {
+            inlineAutEl.innerHTML = `⏳ Autonomie : <strong style="color:${autonomy.color}">${autonomy.label}</strong>`;
+        }
+        const strip = document.getElementById('compact-autonomy-strip');
         if (strip) {
             strip.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                        <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5"><span>⏳</span><span>Autonomie sans chauffage</span></span>
-                        <strong class="text-xs sm:text-sm font-extrabold" style="color:${autonomy.color}">${autonomy.label}</strong>
-                    </div>
-                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2" title="Capteur Jardin : ${duo.tGarden.toFixed(1)} °C · ${duo.rhGarden} % d'humidité">
-                        <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5"><span>🌿</span><span>Météo Jardin</span></span>
-                        <strong class="text-xs sm:text-sm font-extrabold" style="color:${duo.frostColor}">${duo.frostLabel}</strong>
-                    </div>
+                <div class="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2 flex items-center justify-between gap-2" title="Capteur Jardin : ${duo.tGarden.toFixed(1)} °C · ${duo.rhGarden} % d'humidité">
+                    <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5"><span>🌿</span><span>Météo Jardin (référence extérieure)</span></span>
+                    <strong class="text-xs sm:text-sm font-extrabold" style="color:${duo.frostColor}">${duo.frostLabel}</strong>
                 </div>
             `;
         }
 
-        // 3. Meilleurs créneaux (Aération & Séchage extérieur uniquement)
+        // 3. Meilleurs créneaux (Aération & Séchage extérieur conditionnel)
         const tlEl = document.getElementById('timeline-48h-container');
         if (tlEl) {
             const tl = buildTimeline48h(houseConfig, scanData, envData);
+            const dryGood = Boolean(tl.bestDryingSlot && tl.bestDryingSlot.isWorthwhile);
+            const drySubTxt = tl.bestDryingSlot
+                ? (dryGood
+                    ? `Efficacité ${tl.bestDryingSlot.scorePercent}% · séchage en ~${tl.bestDryingSlot.estHours}h`
+                    : `Séchage extérieur insuffisant aujourd'hui (max ${tl.bestDryingSlot.scorePercent}%) — privilégiez l'intérieur`)
+                : 'En attente des prévisions météo';
+            const drySlotBadge = tl.bestDryingSlot
+                ? (dryGood ? tl.bestDryingSlot.hourLabel : 'Déconseillé')
+                : '--';
 
             tlEl.innerHTML = `
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2025,11 +2200,11 @@ Timer.set(60000, true, function () {
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="text-xl shrink-0">👕</span>
                             <div class="min-w-0">
-                                <div class="text-xs font-bold text-emerald-300">Meilleur moment pour étendre le linge</div>
-                                <div class="text-[11px] text-slate-400 truncate">${tl.bestDryingSlot ? `Efficacité ${tl.bestDryingSlot.scorePercent}% · séchage en ~${tl.bestDryingSlot.estHours}h` : 'En attente des prévisions météo'}</div>
+                                <div class="text-xs font-bold ${dryGood ? 'text-emerald-300' : 'text-amber-300'}">Séchage du linge dehors</div>
+                                <div class="text-[11px] text-slate-400 truncate" title="${drySubTxt}">${drySubTxt}</div>
                             </div>
                         </div>
-                        <strong class="text-sm font-black text-white shrink-0">${tl.bestDryingSlot ? tl.bestDryingSlot.hourLabel : '--'}</strong>
+                        <strong class="text-sm font-black ${dryGood ? 'text-white' : 'text-amber-300'} shrink-0">${drySlotBadge}</strong>
                     </div>
                 </div>
             `;
@@ -2050,7 +2225,8 @@ Timer.set(60000, true, function () {
             const proofs = safeJsonGet(STORAGE_PROOFS, []).filter(p => p.status === 'measured').slice(-3).reverse();
             const historyLen = safeJsonGet(STORAGE_HISTORY, []).length;
 
-            const aiAnomalies = [];
+            const pendingAnomalies = getAIAnomalies('pending');
+            const resolvedAnomalies = getAIAnomalies().filter(a => a.status !== 'pending').slice(-2).reverse();
             const calibratedList = [];
             Object.entries(model.rooms || {}).forEach(([rName, info]) => {
                 if (info.confidencePct >= 10) {
@@ -2059,8 +2235,34 @@ Timer.set(60000, true, function () {
                         : `${rName} : inertie apprise (${info.confidencePct}% fiable)`;
                     calibratedList.push(`<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200">${calTxt}</span>`);
                 }
-                (info.anomalies || []).forEach(a => aiAnomalies.push(`<li><strong>${rName}</strong> : ${a}</li>`));
             });
+
+            const anomaliesUiHtml = pendingAnomalies.length > 0 ? `
+                <div class="rounded-xl bg-amber-950/35 border border-amber-500/45 p-3 space-y-2.5">
+                    <div class="text-xs font-extrabold text-amber-200">⚠️ Vérification d'anomalie IA avant ajustement du modèle</div>
+                    ${pendingAnomalies.map(a => {
+                        const dStr = a.ts ? new Date(a.ts).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+                        const aid = String(a.id).replace(/'/g, "\\'");
+                        return `
+                            <div class="rounded-lg bg-slate-950/75 border border-slate-800 p-2.5 space-y-2">
+                                <div class="text-[11px] text-slate-200"><strong>${a.roomName}</strong> ${dStr ? `(${dStr})` : ''} — ${a.message}</div>
+                                <div class="text-[10px] text-slate-400">Une action ponctuelle explique-t-elle cet écart ?</div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','window_open')" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold cursor-pointer">🪟 Fenêtre / Porte</button>
+                                    <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','guests')" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold cursor-pointer">👥 Invités / Activité</button>
+                                    <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','cooking')" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold cursor-pointer">🍳 Cuisson / Douche</button>
+                                    <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','other')" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold cursor-pointer">🔥 Autre action</button>
+                                    <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','real_envelope')" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-slate-950 border-0 text-[10px] font-extrabold cursor-pointer">🧱 Non → Ajuster le modèle</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            ` : '';
+
+            const resolvedAnomHtml = resolvedAnomalies.length > 0 ? `
+                <div class="flex flex-wrap gap-1.5">${resolvedAnomalies.map(a => `<span class="text-[10px] px-2 py-0.5 rounded bg-slate-900/70 border border-slate-800 text-slate-400">${a.status === 'confirmed_real' ? `✅ ${a.roomName} : modèle recalibré` : `ℹ️ ${a.roomName} : épisode ignoré (${a.cause})`}</span>`).join('')}</div>
+            ` : '';
 
             const proofsHtml = proofs.length > 0
                 ? proofs.map(p => `<div class="text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">✅ <strong>${p.zoneName}</strong> (${p.actionKey}) : ${p.beforeRh}%→${p.afterRh}% HR, ${p.beforeTa}→${p.afterTa}°C${isExp ? ` (durée IA ×${p.learnedFactorApplied || 1})` : ''}</div>`).join('')
@@ -2104,7 +2306,8 @@ Timer.set(60000, true, function () {
                         <div class="text-[11px] font-bold text-slate-400 mb-1">🤖 Calibration IA des parois (2R2C hybride)</div>
                         <div class="flex flex-wrap gap-1.5">${calibratedList.length > 0 ? calibratedList.join('') : '<span class="text-[11px] text-slate-500 italic">Apprentissage nocturne en cours d\'acquisition...</span>'}</div>
                     </div>
-                    ${aiAnomalies.length > 0 ? `<div class="rounded-lg bg-amber-950/40 border border-amber-500/40 p-2 text-[11px] text-amber-200"><strong>⚠️ Remontées IA :</strong><ul class="m-0 pl-4 mt-1">${aiAnomalies.join('')}</ul></div>` : ''}
+                    ${anomaliesUiHtml}
+                    ${resolvedAnomHtml}
                     <div>
                         <div class="text-[11px] font-bold text-slate-400 mb-1">📊 Dernières preuves Avant / Après</div>
                         <div class="flex flex-col gap-1.5">${proofsHtml}</div>
@@ -2317,8 +2520,11 @@ Timer.set(60000, true, function () {
         renderHistoryChartHtml,
         setChartPeriod,
         setChartRoom,
+        setChartZoom,
         learnRoomThermalParameters,
         getLearnedRoomFactors,
+        getAIAnomalies,
+        resolveAIAnomaly,
         registerActionBaseline,
         evaluateActionBeforeAfter,
         getLearnedDurationFactor,

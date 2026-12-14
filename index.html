@@ -69,20 +69,22 @@
                     </div>
                 </div>
 
-                <!-- Pôle Navigation & Action Capteurs -->
+                <!-- Pôle Navigation App Moderne & Action Capteurs -->
                 <div class="flex flex-wrap items-center gap-2.5">
-                    <!-- Capsule Navigation vers les autres pages -->
-                    <nav class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-xl p-1 shadow-md" aria-label="Navigation Solstice">
-                        <a href="pieces.html" class="px-3 py-1.5 rounded-lg text-xs font-bold text-sky-200 bg-sky-950/60 hover:bg-sky-900/70 border border-sky-500/30 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
+                    <nav class="flex items-center gap-1 bg-slate-950/90 border border-slate-800 rounded-2xl p-1 shadow-inner" aria-label="Navigation Solstice">
+                        <span class="px-3 py-1.5 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-sky-500/25 to-indigo-500/20 border border-sky-400/40 flex items-center gap-1.5 whitespace-nowrap shadow-sm" aria-current="page">
+                            <span>🏠</span><span>Synthèse</span>
+                        </span>
+                        <a href="pieces.html" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
                             <span>🏡</span><span>Pièces</span>
                         </a>
-                        <button onclick="voirToutesLesRecommandations()" class="px-3 py-1.5 rounded-lg text-xs font-bold text-amber-200 bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/30 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <button onclick="voirToutesLesRecommandations()" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-200 hover:text-white hover:bg-amber-950/60 border border-transparent hover:border-amber-500/30 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap">
                             <span>📋</span><span>Plan d'Action</span>
                             <span id="nav-action-badge" class="hidden bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full">🔔 0</span>
                         </button>
-                        <a href="setup.html" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 transition flex items-center gap-1.5 no-underline whitespace-nowrap">
-                            <span>⚙️</span><span>Config</span>
-                        </a>
+                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700 transition flex items-center gap-1.5 cursor-pointer bg-transparent whitespace-nowrap" title="Ouvrir les paramètres (Localisation, Mode Expert, Saison, Configuration des pièces)">
+                            <span>⚙️</span><span>Paramètres</span>
+                        </button>
                     </nav>
 
                     <!-- Action Principale Capteurs + Heure -->
@@ -100,63 +102,29 @@
             <!-- 2. BANDEAU STATUT (INFO) & RÉGLAGES MODIFIABLES (2 PÔLES DISTINCTS) -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
                 
-                <!-- Pôle Infos en lecture seule (étiquettes plates sans aspect bouton) -->
+                <!-- Pôle Infos en lecture seule -->
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
                     <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-0.5">État</span>
                     <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
                         <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
                     </div>
+                    <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-slate-800 border border-slate-700/60 text-slate-200 font-semibold inline-flex items-center gap-1 cursor-pointer transition" title="Modifier la ville dans Paramètres">
+                        <span>📍</span><span id="summary-city-name" class="text-amber-300 font-bold">Reims</span>
+                    </button>
                     <span id="heating-season-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 bg-slate-900/80 text-slate-200 cursor-default select-none">
                         ⏳ Analyse...
                     </span>
                     <span id="weather-regime-badge" style="display:none;" class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border cursor-default select-none"></span>
                     <span id="building-profile-badge" style="display:none;" class="px-2.5 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold cursor-default select-none"></span>
+                    <span id="weatherSummary" style="display: none;"></span>
+                    <span id="summary-weather-inline" style="display: none;"></span>
                 </div>
 
-                <!-- Pôle Réglages modifiables (Lieu & Interrupteurs modernes) -->
-                <div class="flex flex-wrap items-center gap-2.5 bg-slate-900/85 border border-slate-700/70 rounded-xl px-3 py-1.5">
-                    <div class="flex items-center gap-1.5 pr-2 border-r border-slate-800">
-                        <div onclick="toggleCityInput()" class="font-bold text-slate-200 flex items-center gap-1 cursor-pointer hover:text-white transition group" title="Cliquer pour changer de ville">
-                            <span>📍</span>
-                            <span id="summary-city-name" class="text-amber-300 font-extrabold text-xs sm:text-sm underline decoration-dotted decoration-amber-400/50 underline-offset-2">Reims</span>
-                            <span class="text-[10px] text-slate-400 group-hover:text-amber-300">✏️</span>
-                        </div>
-
-                        <div id="city-input-group" class="hidden items-center gap-1 bg-slate-950 border border-amber-500/70 rounded-lg px-2 py-0.5 shadow-lg">
-                            <input type="text" id="location" placeholder="Ville..." aria-label="Ville" class="bg-transparent border-0 text-white text-xs outline-none w-24 placeholder:text-slate-500" onkeydown="if(event.key==='Enter') validerNouvelleVille()">
-                            <button id="getWeatherButton" onclick="validerNouvelleVille()" class="bg-amber-500 text-slate-950 font-bold rounded px-1.5 py-0.5 text-[11px] cursor-pointer hover:bg-amber-400">OK</button>
-                            <button onclick="toggleCityInput(false)" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer">✕</button>
-                        </div>
-
-                        <button id="geoLocateButton" onclick="geolocaliserMeteo()" title="Détecter ma position météo" class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600/70 rounded-lg px-2 py-0.5 text-[11px] font-bold cursor-pointer">
-                            🎯 GPS
-                        </button>
-
-                        <span id="weatherSummary" style="display: none;"></span>
-                        <span id="summary-weather-inline" style="display: none;"></span>
-                    </div>
-
-                    <!-- Switch 1 : Mode Absence -->
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none" title="Activer en cas d'absence prolongée : suspend les actions de confort et ne garde que les alertes critiques">
-                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)" class="sr-only peer">
-                        <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-amber-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
-                        <span class="text-[11px] font-semibold text-slate-200">🧳 Absence</span>
-                    </label>
-
-                    <!-- Switch 2 : Pièces tampons -->
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none" title="Inclure cave, garage ou cellier dans la moyenne du bâtiment">
-                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="sr-only peer">
-                        <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-[#D96B43] transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
-                        <span class="text-[11px] font-semibold text-slate-300">🧱 Pièces tampons</span>
-                    </label>
-
-                    <!-- Switch 3 : Mode Simple / Expert -->
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none pl-2 border-l border-slate-800" title="Mode Simple (langage courant) ou Mode Expert (PMV, g/m³, τ, ISO)">
-                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)" class="sr-only peer">
-                        <div class="relative w-8 h-4 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
-                        <span class="text-[11px] font-semibold text-sky-300">🔬 Expert</span>
-                    </label>
-                </div>
+                <!-- Raccourci Paramètres -->
+                <button type="button" onclick="openSolsticeSettingsModal(true)" class="px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-[11px] font-bold inline-flex items-center gap-2 cursor-pointer transition">
+                    <span>🎛️ Réglages &amp; Config Expert</span>
+                    <span class="text-slate-400">▸</span>
+                </button>
 
             </div>
 
@@ -689,22 +657,27 @@
                         </p>
                     </div>
 
-                    <!-- CARTE 3 : Réveil demain 07h (température de l'air uniquement) -->
-                    <div id="box-wakeup-forecast" class="rounded-xl bg-purple-950/30 border border-purple-500/35 p-3.5 transition-colors flex items-center justify-between gap-3">
-                        <div class="flex flex-col">
-                            <span class="text-xs font-extrabold text-purple-200">
-                                🌅 Réveil demain 07h
-                            </span>
-                            <span class="text-[11px] text-slate-400 mt-0.5">Sans chauffage</span>
+                    <!-- CARTE 3 : Réveil demain 07h & Autonomie sans chauffage (fusionnés) -->
+                    <div id="box-wakeup-forecast" class="rounded-xl bg-purple-950/30 border border-purple-500/35 p-3.5 transition-colors flex flex-col justify-between gap-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex flex-col">
+                                <span class="text-xs font-extrabold text-purple-200">
+                                    🌅 Réveil demain 07h
+                                </span>
+                                <span class="text-[10px] text-slate-400 mt-0.5">Air estimé sans chauffage</span>
+                            </div>
+                            <span id="txt-wakeup-summary-val" class="text-xl sm:text-2xl font-black text-purple-200">--.- °C</span>
                         </div>
-                        <span id="txt-wakeup-summary-val" class="text-xl sm:text-2xl font-black text-purple-200">--.- °C</span>
+                        <div id="txt-autonomy-inline" class="text-[11px] text-slate-300 pt-1.5 border-t border-purple-500/20">
+                            ⏳ Calcul de l'autonomie thermique...
+                        </div>
                     </div>
 
                 </div>
 
-                <!-- Bandeau 2 indicateurs clés : Autonomie sans chauffage & Météo Jardin -->
+                <!-- Bandeau Météo Jardin -->
                 <div id="compact-autonomy-strip" class="text-xs text-slate-300">
-                    <span>⏳ Calcul de l'autonomie thermique & météo jardin...</span>
+                    <span>🌿 Chargement météo jardin...</span>
                 </div>
 
                 <!-- 4.3 Synthèse pratique & Meilleurs créneaux (Déplié par défaut) -->
@@ -794,6 +767,95 @@
 
     </main>
 
+    <!-- ============================================================== -->
+    <!-- MODALE MODERNE PARAMÈTRES UNIFIÉS                              -->
+    <!-- ============================================================== -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
+        <div class="w-full max-w-lg bg-[#0B101D] border border-slate-700/80 rounded-3xl p-5 shadow-2xl text-slate-100 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">⚙️</span>
+                    <div>
+                        <h2 class="text-lg font-extrabold text-white m-0 leading-tight">Paramètres SOLSTICE</h2>
+                        <p class="text-[11px] text-slate-400 m-0">Localisation, mode d'affichage, saison &amp; configuration du bâtiment</p>
+                    </div>
+                </div>
+                <button type="button" onclick="openSolsticeSettingsModal(false)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl w-8 h-8 flex items-center justify-center font-bold cursor-pointer" aria-label="Fermer">✕</button>
+            </div>
+
+            <!-- Bloc 1 : Localisation -->
+            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-2.5">
+                <div class="text-[11px] uppercase tracking-wider font-extrabold text-amber-300">📍 Localisation &amp; Météo</div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" id="location" placeholder="Saisir une ville (ex : Reims)..." aria-label="Ville" class="flex-1 min-w-[150px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400" onkeydown="if(event.key==='Enter') validerNouvelleVille()">
+                    <button id="getWeatherButton" type="button" onclick="validerNouvelleVille()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl px-3 py-2 text-xs cursor-pointer border-0">Valider</button>
+                    <button id="geoLocateButton" type="button" onclick="geolocaliserMeteo()" class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600/80 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer">🎯 GPS</button>
+                </div>
+            </div>
+
+            <!-- Bloc 2 : Modes & Comportement thermique -->
+            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-3">
+                <div class="text-[11px] uppercase tracking-wider font-extrabold text-sky-300">🎛️ Modes &amp; Réglages du bâtiment</div>
+
+                <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">🔬 Mode Expert</div>
+                        <div class="text-[11px] text-slate-400">Affiche PMV, humidité absolue (g/m³), inertie τ et indices ISO</div>
+                    </div>
+                    <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)" class="sr-only peer">
+                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+
+                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">🧳 Mode Absence / Vacances</div>
+                        <div class="text-[11px] text-slate-400">Suspend les gestes de confort et conserve uniquement les alertes critiques</div>
+                    </div>
+                    <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)" class="sr-only peer">
+                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-amber-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+
+                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">🧱 Inclure les pièces tampons</div>
+                        <div class="text-[11px] text-slate-400">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
+                    </div>
+                    <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="sr-only peer">
+                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-[#D96B43] transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+
+                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">🔥 Forcer la saison de chauffe</div>
+                        <div class="text-[11px] text-slate-400">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                    </div>
+                    <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)" class="sr-only peer">
+                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-rose-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+            </div>
+
+            <!-- Bloc 3 : Configuration Expert des pièces & Compte -->
+            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-2">
+                <div class="text-[11px] uppercase tracking-wider font-extrabold text-emerald-300">🛠️ Espace Expert &amp; Compte</div>
+                <a href="setup.html" class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-white no-underline transition">
+                    <div>
+                        <div class="text-xs font-extrabold text-white">Configuration Expert des pièces &amp; capteurs</div>
+                        <div class="text-[11px] text-slate-400">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
+                    </div>
+                    <span class="text-amber-300 font-extrabold text-sm">→</span>
+                </a>
+                <a href="vitrine.html" class="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-sky-200 no-underline transition text-xs font-bold">
+                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+                <button type="button" onclick="solsticeLogout()" class="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-xs font-bold cursor-pointer transition">
+                    <span>🚪 Quitter / Se déconnecter</span>
+                    <span>→</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Pied de Page -->
     <footer style="text-align: center; padding: 18px; font-size: 0.8rem; color: #64748B; margin-top: 8px;">
         <p style="margin: 0;">Solstice Engine v3.7 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
@@ -808,29 +870,18 @@
             window.location.href = 'reco.html';
         }
 
-        // Bascule de la saisie de ville
         function toggleCityInput(forceOpen) {
-            const group = document.getElementById('city-input-group');
-            if (!group) return;
-            if (forceOpen === undefined) {
-                group.classList.toggle('hidden');
-                group.classList.toggle('flex');
-            } else if (forceOpen) {
-                group.classList.remove('hidden');
-                group.classList.add('flex');
-            } else {
-                group.classList.add('hidden');
-                group.classList.remove('flex');
+            if (typeof openSolsticeSettingsModal === 'function') {
+                openSolsticeSettingsModal(forceOpen !== false);
             }
-            if (!group.classList.contains('hidden')) {
+            if (forceOpen !== false) {
                 const input = document.getElementById('location');
                 if (input) input.focus();
             }
         }
 
         function validerNouvelleVille() {
-            rechercherMeteo();
-            toggleCityInput(false);
+            if (typeof rechercherMeteo === 'function') rechercherMeteo();
         }
 
         document.addEventListener('DOMContentLoaded', () => {

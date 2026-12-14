@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const donneesHabitat = (store.getScanData && store.getScanData()) || {};
         
         function loadCurrentEnvData() {
-            let tExt = 15, rhExt = 60, sunStatus = 'clear';
+            let tExt = 15, rhExt = 60, sunStatus = 'clear', windSpeed = null, windDeg = null;
 
             // 1. SessionStorage (passé au clic depuis index.html)
             const sessT = sessionStorage.getItem('outdoorTemp');
@@ -37,6 +37,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     const p = JSON.parse(rawEnv);
                     if (typeof p.t_ext === 'number') tExt = p.t_ext;
                     if (typeof p.rh_ext === 'number') rhExt = p.rh_ext;
+                    if (typeof p.wind_speed === 'number') windSpeed = p.wind_speed;
+                    if (typeof p.wind_deg === 'number') windDeg = p.wind_deg;
                     if (p.sun_status) sunStatus = p.sun_status;
                 }
             } catch (e) {}
@@ -44,8 +46,12 @@ document.addEventListener('DOMContentLoaded', function() {
             // 3. Direct outdoorTemp / outdoorHumidity
             const locT = localStorage.getItem('outdoorTemp');
             const locRh = localStorage.getItem('outdoorHumidity');
+            const locW = localStorage.getItem('outdoorWind');
+            const locWDeg = localStorage.getItem('outdoorWindDeg');
             if (locT !== null && !isNaN(parseFloat(locT))) tExt = parseFloat(locT);
             if (locRh !== null && !isNaN(parseFloat(locRh))) rhExt = parseFloat(locRh);
+            if (locW !== null && !isNaN(parseFloat(locW))) windSpeed = parseFloat(locW);
+            if (locWDeg !== null && locWDeg !== '' && !isNaN(parseFloat(locWDeg))) windDeg = parseFloat(locWDeg);
             if (localStorage.getItem('sunshineStatus')) sunStatus = localStorage.getItem('sunshineStatus');
 
             // 4. Scan Data __ENV__ et détection directe in situ
@@ -54,6 +60,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const env = scanData['__ENV__'];
                 if (typeof env.outdoorTemp === 'number') tExt = env.outdoorTemp;
                 if (typeof env.outdoorHumidity === 'number') rhExt = env.outdoorHumidity;
+                if (typeof env.outdoorWind === 'number') windSpeed = env.outdoorWind;
+                if (typeof env.outdoorWindDeg === 'number') windDeg = env.outdoorWindDeg;
                 if (env.sunshineStatus) sunStatus = env.sunshineStatus;
             }
 
@@ -86,6 +94,8 @@ document.addEventListener('DOMContentLoaded', function() {
             return {
                 t_ext: tExt,
                 rh_ext: rhExt,
+                wind_speed: windSpeed,
+                wind_deg: windDeg,
                 sun_status: sunStatus,
                 delta_t_sun: deltaTSun,
                 t_ext_garden: gardenT,
@@ -515,6 +525,10 @@ document.addEventListener('DOMContentLoaded', function() {
         function isBufferZone(zId, zone) {
             const id = (zId || '').toLowerCase();
             const name = (zone?.name || '').toLowerCase();
+            const isSolarBuf = (Array.isArray(zone?.usages) && (zone.usages.includes('veranda') || zone.usages.includes('loggia'))) ||
+                id.includes('veranda') || name.includes('véranda') || name.includes('veranda') || id.includes('loggia') || name.includes('loggia');
+            const heatSys = zone?.equipment?.heating?.system || 'none';
+            if (isSolarBuf && (!heatSys || heatSys === 'none')) return true;
             return id.includes('garage') || id.includes('cave') || id.includes('cellier') ||
                    name.includes('garage') || name.includes('cave') || name.includes('cellier') ||
                    zone?.usages?.includes('buffer') || zone?.usages?.includes('unheated');
@@ -964,7 +978,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     const avoidedDriftHours = parseFloat(Math.max(0.6, (purgeMin / 60) * 12.0).toFixed(2));
                     const latentAndSensibleWh = 0.34 * Math.min(qFlow * (purgeMin / 60) * 1.4, volume * 1.6) * deltaTExtNow * avoidedDriftHours * dfLossFactor;
                     kwh100 = (latentAndSensibleWh / 1000) / etaGen;
-                    physicsProof = `Débit EN 16798-7 : ${Math.round(qFlow)} m³/h (${purgeMin} min, HA ${ahInt.toFixed(1)}→${ahExt.toFixed(1)} g/m³, ΔT=${deltaTExtNow.toFixed(1)}°C${actionKey === 'vmc_boost' && isDoubleFlux ? ', DF 85%' : ''})`;
+                    const ventTag = (actionKey === 'open_win_humidity' && ventCalc.venturi?.isVenturiActive) ? `, Effet Venturi ×${ventCalc.venturi.factor}` : '';
+                    physicsProof = `Débit EN 16798-7 : ${Math.round(qFlow)} m³/h (${purgeMin} min, HA ${ahInt.toFixed(1)}→${ahExt.toFixed(1)} g/m³, ΔT=${deltaTExtNow.toFixed(1)}°C${actionKey === 'vmc_boost' && isDoubleFlux ? ', DF 85%' : ''}${ventTag})`;
                 } else if (actionKey === 'open_win_humidify' || actionKey === 'vmc_humidify') {
                     const ventCalc = (engine.calculateDifferentialVentilation)
                         ? engine.calculateDifferentialVentilation(zone, roomData, envDataGlobal)
@@ -1141,7 +1156,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const effectiveMEau = vent.mEau !== undefined ? vent.mEau : mEau;
 
             const winLabel = (n) => (n > 1 ? `${n} fenêtres` : '1 fenêtre');
-            const crossVentNote = (winSummary.hasCrossVent && openableWinCount >= 2) ? ' (privilégiez le tirage traversant)' : '';
+            const crossVentNote = (vent.venturi?.isVenturiActive)
+                ? ` (💨 Effet Venturi ×${vent.venturi.factor} : ${vent.venturi.explanation})`
+                : ((winSummary.hasCrossVent && openableWinCount >= 2) ? ' (privilégiez le tirage traversant)' : '');
 
             // Verrous d'exclusivité mutuelle stricte par actionnable et par pièce
             let winImmediateEmitted = false;

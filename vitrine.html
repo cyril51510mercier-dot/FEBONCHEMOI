@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B101D">
+    <title>SOLSTICE • Comprendre la Physique du Logement &amp; Simuler vos Gains</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <script src="insights.js"></script>
+    <style>
+        body.vitrine-page {
+            background: radial-gradient(circle at top right, rgba(217, 107, 67, 0.14), transparent 42%),
+                        radial-gradient(circle at top left, rgba(56, 189, 248, 0.12), transparent 45%),
+                        #070B14;
+            color: #F1F5F9;
+            margin: 0;
+            padding: 16px 12px 48px 12px;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        .vitrine-wrap {
+            max-width: 1180px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+        }
+        .vitrine-card {
+            background: #0B101D;
+            border: 1px solid rgba(51, 65, 85, 0.75);
+            border-radius: 24px;
+            padding: 22px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
+        .vitrine-nav {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(30, 41, 59, 0.9);
+        }
+        .vitrine-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .vitrine-links a {
+            color: #CBD5E1;
+            text-decoration: none;
+            font-size: 0.8rem;
+            font-weight: 700;
+            padding: 7px 12px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid #1E293B;
+        }
+        .vitrine-links a:hover { color: #FFFFFF; border-color: #475569; }
+        .vitrine-hero {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            align-items: center;
+            padding-top: 18px;
+        }
+        .cta-primary {
+            background: linear-gradient(135deg, #D96B43, #E07A52);
+            color: #FFFFFF;
+            border: none;
+            border-radius: 12px;
+            padding: 12px 18px;
+            font-weight: 800;
+            font-size: 0.92rem;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 10px 25px rgba(217, 107, 67, 0.35);
+        }
+        .cta-secondary {
+            background: #0F172A;
+            color: #E2E8F0;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 11px 16px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .cta-secondary:hover { background: #1E293B; color: #FFFFFF; }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+            gap: 16px;
+        }
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 14px;
+        }
+        .phys-panel {
+            background: #070D19;
+            border: 1px solid #1E293B;
+            border-radius: 18px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .phys-title {
+            margin: 0;
+            font-size: 1rem;
+            font-weight: 800;
+            color: #F8FAFC;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .phys-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #7DD3FC;
+        }
+        .vitrine-input, .vitrine-select {
+            width: 100%;
+            background: #070D19;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 9px 11px;
+            color: #F8FAFC;
+            font-size: 0.86rem;
+            box-sizing: border-box;
+        }
+        .vitrine-label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #94A3B8;
+            margin-bottom: 5px;
+        }
+        .kpi-box {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid #1E293B;
+            border-radius: 14px;
+            padding: 12px;
+        }
+        .kpi-val {
+            font-size: 1.45rem;
+            font-weight: 900;
+            color: #34D399;
+            margin-top: 2px;
+        }
+        .challenge-bar-bg {
+            height: 8px;
+            background: #1E293B;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .challenge-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #38BDF8, #34D399);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+        }
+        @keyframes venturiFlow {
+            0% { stroke-dashoffset: 24; }
+            100% { stroke-dashoffset: 0; }
+        }
+        .venturi-arrow-anim {
+            stroke-dasharray: 6 6;
+            animation: venturiFlow 0.9s linear infinite;
+        }
+    </style>
+</head>
+<body class="vitrine-page">
+    <main class="vitrine-wrap">
+
+        <!-- HERO & NAVIGATION -->
+        <section class="vitrine-card">
+            <header class="vitrine-nav">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="font-size:2rem;">☀️</span>
+                    <div>
+                        <div style="font-size:1.35rem; font-weight:900; color:#FFFFFF; letter-spacing:-0.02em;">SOLSTICE <span style="color:#D96B43; font-weight:300;">| Physique &amp; Confort</span></div>
+                        <div style="font-size:0.78rem; color:#94A3B8;">Jumeau numérique 2R2C • Pilotage concret des fenêtres, volets &amp; VMC</div>
+                    </div>
+                </div>
+                <nav class="vitrine-links" aria-label="Sections vitrine">
+                    <a href="#sec-physique">🔬 Séquences physiques</a>
+                    <a href="#sec-projection">💶 Projection gains</a>
+                    <a href="#sec-parrainage">🤝 Parrainage</a>
+                    <a href="#sec-communaute">🏆 Communauté</a>
+                    <a href="login.html" style="color:#FDE68A; border-color:rgba(245,158,11,0.4);">🔐 Connexion</a>
+                </nav>
+            </header>
+
+            <div class="vitrine-hero">
+                <div>
+                    <span style="display:inline-block; padding:4px 10px; border-radius:999px; background:rgba(217,107,67,0.16); border:1px solid rgba(217,107,67,0.4); color:#FDBA74; font-size:0.74rem; font-weight:800; margin-bottom:10px;">
+                        DIAGNOSTIC THERMO-AÉRAULIQUE EN TEMPS RÉEL
+                    </span>
+                    <h1 style="margin:0 0 12px 0; font-size:2rem; line-height:1.15; font-weight:900; color:#FFFFFF;">
+                        Votre logement stocke la chaleur dans ses <span style="color:#38BDF8;">parois</span>, pas seulement dans l'air.
+                    </h1>
+                    <p style="margin:0 0 18px 0; color:#CBD5E1; font-size:0.95rem; line-height:1.55;">
+                        SOLSTICE modélise votre bâti pièce par pièce, détecte quand aérer sans refroidir vos parois, quand ouvrir ou fermer vos volets selon le soleil réel, et calibre ses conseils au fil des saisons grâce à vos capteurs sans fil Shelly BLU.
+                    </p>
+                    <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                        <button type="button" id="btn-vitrine-demo" onclick="lancerDemoDepuisVitrine()" class="cta-primary">
+                            🎭 Essayer la Démo interactive (Maison 115 m²)
+                        </button>
+                        <a href="#sec-projection" class="cta-secondary">
+                            📊 Simuler mes économies →
+                        </a>
+                    </div>
+                </div>
+                <div class="phys-panel" style="background:linear-gradient(145deg, #070D19, #0F172A);">
+                    <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.06em; color:#7DD3FC; font-weight:800;">Ce que SOLSTICE change au quotidien</div>
+                    <div class="kpi-box">
+                        <div style="font-size:0.78rem; color:#94A3B8;">1. Fin de l'aération au hasard</div>
+                        <div style="font-size:0.9rem; font-weight:700; color:#F8FAFC; margin-top:3px;">Durée exacte (2 à 20 min) calculée selon vent, effet Venturi et écart d'humidité absolue.</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div style="font-size:0.78rem; color:#94A3B8;">2. Anticipation 24h–48h</div>
+                        <div style="font-size:0.9rem; font-weight:700; color:#F8FAFC; margin-top:3px;">Pré-charge ou décharge de la masse des parois avant vague de froid ou canicule.</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div style="font-size:0.78rem; color:#94A3B8;">3. Santé du bâti &amp; IA locale</div>
+                        <div style="font-size:0.9rem; font-weight:700; color:#F8FAFC; margin-top:3px;">Détection du point de rosée ISO 13788 et ajustement continu à l'inertie réelle du logement.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 1 : 4 SÉQUENCES PHYSIQUES INTERACTIVES -->
+        <section id="sec-physique" class="vitrine-card">
+            <div style="margin-bottom:14px;">
+                <h2 style="margin:0; font-size:1.35rem; font-weight:900; color:#FFFFFF;">🔬 Comprendre la physique en 4 séquences interactives</h2>
+                <p style="margin:4px 0 0 0; font-size:0.86rem; color:#94A3B8;">Manipulez les curseurs pour visualiser comment votre logement réagit vraiment.</p>
+            </div>
+
+            <div class="grid-2">
+                <!-- Séquence 1 : Batterie thermique Parois 2R2C -->
+                <article class="phys-panel" id="seq-inertia">
+                    <h3 class="phys-title">
+                        <span>1. Parois = Batterie Thermique (2R2C)</span>
+                        <span class="phys-badge" id="seq1-badge">Inertie moyenne</span>
+                    </h3>
+                    <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
+                        <rect x="20" y="25" width="320" height="70" rx="10" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+                        <rect id="seq1-wall-bar" x="28" y="33" width="160" height="54" rx="6" fill="rgba(217,107,67,0.35)" stroke="#D96B43" stroke-width="1.5"/>
+                        <text x="180" y="56" text-anchor="middle" fill="#F8FAFC" font-size="12" font-weight="bold">Réserve Parois à 07h (chauffage coupé)</text>
+                        <text id="seq1-svg-temp" x="180" y="76" text-anchor="middle" fill="#FBBF24" font-size="14" font-weight="900">17.8 °C au réveil</text>
+                    </svg>
+                    <label class="vitrine-label" for="seq1-slider">Inertie des parois : <strong id="seq1-tau-label" style="color:#FDE68A;">τ = 24 h (Parpaing / ITI récente)</strong></label>
+                    <input type="range" id="seq1-slider" min="8" max="60" value="24" oninput="updatePhysSequence1(this.value)">
+                    <p id="seq1-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Plus les parois stockent d'énergie (pierre, béton isolé par l'extérieur), plus elles amortissent la nuit sans chauffage.</p>
+                </article>
+
+                <!-- Séquence 2 : Humidité Absolue vs Relative -->
+                <article class="phys-panel" id="seq-humidity">
+                    <h3 class="phys-title">
+                        <span>2. Humidité Absolue vs Relative</span>
+                        <span class="phys-badge" id="seq2-badge">Assèchement actif</span>
+                    </h3>
+                    <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
+                        <rect x="16" y="18" width="140" height="84" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
+                        <text x="86" y="40" text-anchor="middle" fill="#7DD3FC" font-size="11" font-weight="bold">EXTÉRIEUR (Froid)</text>
+                        <text id="seq2-ext-label" x="86" y="62" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="900">5°C • 85% HR</text>
+                        <text id="seq2-ext-ha" x="86" y="84" text-anchor="middle" fill="#34D399" font-size="12" font-weight="bold">5.8 g/m³ d'eau</text>
+
+                        <text x="180" y="65" text-anchor="middle" fill="#FBBF24" font-size="18" font-weight="900">⇄</text>
+
+                        <rect x="204" y="18" width="140" height="84" rx="10" fill="#0F172A" stroke="#F59E0B" stroke-width="1.5"/>
+                        <text x="274" y="40" text-anchor="middle" fill="#FDE68A" font-size="11" font-weight="bold">INTÉRIEUR (Chaud)</text>
+                        <text id="seq2-int-label" x="274" y="62" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="900">20°C • 65% HR</text>
+                        <text id="seq2-int-ha" x="274" y="84" text-anchor="middle" fill="#F87171" font-size="12" font-weight="bold">11.2 g/m³ d'eau</text>
+                    </svg>
+                    <label class="vitrine-label" for="seq2-slider">Température extérieure : <strong id="seq2-ext-t" style="color:#7DD3FC;">5 °C</strong> (à 85 % HR dehors)</label>
+                    <input type="range" id="seq2-slider" min="0" max="28" value="5" oninput="updatePhysSequence2(this.value)">
+                    <p id="seq2-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Même à 85 % HR dehors, l'air froid contient presque 2× moins de grammes d'eau par m³ : ouvrir assèche immédiatement la pièce !</p>
+                </article>
+
+                <!-- Séquence 3 : Point de Rosée & Condensation ISO 13788 -->
+                <article class="phys-panel" id="seq-dewpoint">
+                    <h3 class="phys-title">
+                        <span>3. Point de Rosée &amp; Condensation</span>
+                        <span class="phys-badge" id="seq3-badge">Risque maîtrisé</span>
+                    </h3>
+                    <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
+                        <rect id="seq3-wall-rect" x="22" y="20" width="90" height="80" rx="8" fill="#1E293B" stroke="#10B981" stroke-width="2.5"/>
+                        <text x="67" y="54" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="bold">Paroi froide</text>
+                        <text id="seq3-wall-t" x="67" y="74" text-anchor="middle" fill="#34D399" font-size="14" font-weight="900">15.5 °C</text>
+                        <text x="235" y="46" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="bold">Point de rosée (20 °C int.)</text>
+                        <text id="seq3-td-label" x="235" y="68" text-anchor="middle" fill="#38BDF8" font-size="15" font-weight="900">Td = 12.0 °C</text>
+                        <text id="seq3-status-svg" x="235" y="90" text-anchor="middle" fill="#34D399" font-size="11" font-weight="bold">✓ Surface saine</text>
+                    </svg>
+                    <div class="grid-2" style="gap:10px;">
+                        <div>
+                            <label class="vitrine-label" for="seq3-twall">T° Paroi : <strong id="seq3-twall-val">15.5 °C</strong></label>
+                            <input type="range" id="seq3-twall" min="8" max="20" step="0.5" value="15.5" oninput="updatePhysSequence3()">
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="seq3-rh">Humidité int. : <strong id="seq3-rh-val">60 %</strong></label>
+                            <input type="range" id="seq3-rh" min="35" max="85" step="1" value="60" oninput="updatePhysSequence3()">
+                        </div>
+                    </div>
+                    <p style="margin:0; font-size:0.8rem; color:#CBD5E1;">La moisissure démarre dès 80 % d'humidité au contact de la paroi froide, bien avant les gouttes visibles.</p>
+                </article>
+
+                <!-- Séquence 4 : Effet Venturi & Aération Flash -->
+                <article class="phys-panel" id="seq-venturi">
+                    <h3 class="phys-title">
+                        <span>4. Effet Venturi &amp; Aération Flash</span>
+                        <span class="phys-badge" id="seq4-badge">Durée : 4 min</span>
+                    </h3>
+                    <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
+                        <rect x="65" y="20" width="230" height="80" rx="8" fill="#0F172A" stroke="#475569" stroke-width="2"/>
+                        <line x1="65" y1="42" x2="65" y2="78" stroke="#38BDF8" stroke-width="5"/>
+                        <line id="seq4-win2" x1="295" y1="42" x2="295" y2="78" stroke="#38BDF8" stroke-width="5"/>
+                        <path id="seq4-flow-path" d="M 15 60 L 345 60" stroke="#38BDF8" stroke-width="3" fill="none" class="venturi-arrow-anim"/>
+                        <text id="seq4-svg-txt" x="180" y="50" text-anchor="middle" fill="#E0F2FE" font-size="12" font-weight="900">Tirage traversant ×1.70</text>
+                        <text id="seq4-svg-sub" x="180" y="88" text-anchor="middle" fill="#34D399" font-size="11" font-weight="bold">Air renouvelé en 4 min • Parois intactes</text>
+                    </svg>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" onclick="updatePhysSequence4('traversant')" class="cta-secondary" style="flex:1; justify-content:center; padding:8px; font-size:0.8rem; border-color:#38BDF8; color:#BAE6FD;">💨 Traversant face au vent</button>
+                        <button type="button" onclick="updatePhysSequence4('mono')" class="cta-secondary" style="flex:1; justify-content:center; padding:8px; font-size:0.8rem;">🪟 1 fenêtre calme</button>
+                    </div>
+                    <p style="margin:0; font-size:0.8rem; color:#CBD5E1;">SOLSTICE croise la vitesse et l'orientation du vent avec l'azimut de vos fenêtres (EN 16798-7).</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- SECTION 2 : SIMULATEUR DE PROJECTION PERSONNALISÉE -->
+        <section id="sec-projection" class="vitrine-card">
+            <div style="margin-bottom:14px;">
+                <h2 style="margin:0; font-size:1.35rem; font-weight:900; color:#FFFFFF;">💶 Simulateur de Projection Personnalisée</h2>
+                <p style="margin:4px 0 0 0; font-size:0.86rem; color:#94A3B8;">Estimez vos économies annuelles, le gain de confort et le kit de capteurs Shelly BLU recommandé avant équipement.</p>
+            </div>
+            <div class="grid-2">
+                <div class="phys-panel">
+                    <div class="grid-2" style="gap:12px;">
+                        <div>
+                            <label class="vitrine-label" for="proj-type">Type de logement</label>
+                            <select id="proj-type" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="maison">🏠 Maison individuelle</option>
+                                <option value="appartement">🏢 Appartement</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="proj-surface">Surface habitable (m²)</label>
+                            <input type="number" id="proj-surface" class="vitrine-input" min="20" max="450" value="110" oninput="refreshProjectionUI()">
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="proj-era">Niveau d'isolation</label>
+                            <select id="proj-era" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="avant_1975">Avant 1975 (Passoire / Non isolé)</option>
+                                <option value="1975_2005" selected>1975 – 2005 (Isolation standard)</option>
+                                <option value="apres_2012">Après 2012 (RT2012 / RE2020)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="proj-energy">Énergie principale</label>
+                            <select id="proj-energy" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="elec_direct">Électricité directe (Radiateurs)</option>
+                                <option value="pac">Pompe à chaleur (PAC)</option>
+                                <option value="gaz" selected>Chaudière Gaz</option>
+                                <option value="granules">Bois / Granulés</option>
+                                <option value="fioul">Fioul</option>
+                            </select>
+                        </div>
+                        <div style="grid-column: 1 / -1;">
+                            <label class="vitrine-label" for="proj-habits">Pilotage actuel des fenêtres, volets &amp; VMC</label>
+                            <select id="proj-habits" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="peu_optimise" selected>Aération / volets au ressenti (peu optimisé)</option>
+                                <option value="moyen">Déjà vigilant en hiver ou en été</option>
+                                <option value="attentif">Très attentif au quotidien</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="phys-panel" style="background:linear-gradient(145deg, rgba(16,185,129,0.08), rgba(15,23,42,0.95)); border-color:rgba(16,185,129,0.35);">
+                    <div style="font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#6EE7B7;">Estimation annuelle avec SOLSTICE</div>
+                    <div class="grid-2" style="gap:10px;">
+                        <div class="kpi-box">
+                            <div style="font-size:0.75rem; color:#94A3B8;">Économies estimées</div>
+                            <div class="kpi-val" id="proj-out-eur">-- €/an</div>
+                            <div style="font-size:0.76rem; color:#CBD5E1;" id="proj-out-kwh">-- kWh/an (--)</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div style="font-size:0.75rem; color:#94A3B8;">Confort thermique gagné</div>
+                            <div class="kpi-val" style="color:#38BDF8;" id="proj-out-hours">-- h/an</div>
+                            <div style="font-size:0.76rem; color:#CBD5E1;">heures d'inconfort évitées</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div style="font-size:0.75rem; color:#94A3B8;">Kit Shelly BLU suggéré</div>
+                            <div class="kpi-val" style="color:#FDE68A; font-size:1.15rem;" id="proj-out-kit">--</div>
+                            <div style="font-size:0.76rem; color:#CBD5E1;" id="proj-out-kit-cost">Matériel ~ -- €</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div style="font-size:0.75rem; color:#94A3B8;">Retour sur matériel</div>
+                            <div class="kpi-val" style="color:#FDBA74; font-size:1.25rem;" id="proj-out-payback">-- an</div>
+                            <div style="font-size:0.76rem; color:#CBD5E1;">hors abonnement suivi</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3 : PROGRAMME DE PARRAINAGE -->
+        <section id="sec-parrainage" class="vitrine-card">
+            <div style="margin-bottom:14px;">
+                <h2 style="margin:0; font-size:1.35rem; font-weight:900; color:#FFFFFF;">🤝 Programme de Parrainage SOLSTICE</h2>
+                <p style="margin:4px 0 0 0; font-size:0.86rem; color:#94A3B8;">Recommandez SOLSTICE à vos proches ou voisins et réduisez le coût de votre abonnement.</p>
+            </div>
+            <div class="grid-2">
+                <div class="phys-panel">
+                    <label class="vitrine-label" for="ref-name-input">Votre prénom ou nom du foyer</label>
+                    <div style="display:flex; gap:8px;">
+                        <input type="text" id="ref-name-input" class="vitrine-input" placeholder="ex : Cyril Mercier" value="Mon Foyer" oninput="refreshReferralUI()">
+                        <button type="button" onclick="copyReferralLink()" class="cta-secondary" style="white-space:nowrap;">📋 Copier le lien</button>
+                    </div>
+                    <div style="margin-top:6px; padding:12px; border-radius:12px; background:#0F172A; border:1px dashed rgba(251,191,36,0.5); display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                        <div>
+                            <div style="font-size:0.72rem; color:#94A3B8;">Votre code parrainage unique :</div>
+                            <div id="ref-code-display" style="font-size:1.25rem; font-weight:900; color:#FDE68A; letter-spacing:0.04em;">SOL-FOYER00</div>
+                        </div>
+                        <span id="ref-copy-feedback" style="font-size:0.76rem; font-weight:700; color:#34D399;"></span>
+                    </div>
+                </div>
+                <div class="phys-panel">
+                    <label class="vitrine-label" for="ref-count-slider">Nombre de filleuls actifs : <strong id="ref-count-val" style="color:#34D399;">2 foyers</strong></label>
+                    <input type="range" id="ref-count-slider" min="0" max="5" value="2" oninput="refreshReferralUI()">
+                    <div class="kpi-box">
+                        <div style="font-size:0.78rem; color:#94A3B8;">Avantage parrain estimé (-15 €/an ou -1 mois par filleul, plafonné à -50 %) :</div>
+                        <div class="kpi-val" id="ref-discount-val">-30 €/an (ou -2 mois offerts)</div>
+                    </div>
+                    <details style="font-size:0.78rem; color:#CBD5E1;">
+                        <summary style="cursor:pointer; font-weight:700; color:#7DD3FC;">🗄️ Schéma SQL Supabase optionnel (`solstice_referrals`) ▾</summary>
+                        <pre style="margin:8px 0 0 0; padding:8px; background:#050912; border-radius:8px; overflow-x:auto; font-size:0.72rem;">CREATE TABLE IF NOT EXISTS public.solstice_referrals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  referrer_house_id text NOT NULL,
+  referral_code text NOT NULL UNIQUE,
+  referee_house_id text,
+  status text DEFAULT 'pending',
+  created_at timestamptz DEFAULT now()
+);</pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4 : COMMUNAUTÉ, DÉFIS & RETOURS D'EXPÉRIENCE -->
+        <section id="sec-communaute" class="vitrine-card">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+                <div>
+                    <h2 style="margin:0; font-size:1.35rem; font-weight:900; color:#FFFFFF;">🏆 Communauté, Défis &amp; Retours d'Expérience</h2>
+                    <p style="margin:4px 0 0 0; font-size:0.86rem; color:#94A3B8;">Relevez les défis thermo-aérauliques du mois ; les classements inter-foyers ouvriront dès 30 logements actifs.</p>
+                </div>
+                <span class="phys-badge" style="background:rgba(245,158,11,0.16); border-color:rgba(245,158,11,0.4); color:#FDE68A;">Pré-lancement • Suivi local actif</span>
+            </div>
+
+            <div class="grid-3" id="community-challenges-grid">
+                <div class="phys-panel">
+                    <div style="font-weight:800; color:#7DD3FC;">💨 Défi Aération Flash (7 jours)</div>
+                    <div style="font-size:0.8rem; color:#CBD5E1;">Respecter le minuteur EN 16798-7 sans refroidir les parois.</div>
+                    <div class="challenge-bar-bg"><div id="chal-bar-vent" class="challenge-bar-fill" style="width:42%;"></div></div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.78rem;">
+                        <span id="chal-txt-vent">3 / 7 jours validés</span>
+                        <button type="button" onclick="incrementChallenge('vent', 7)" class="cta-secondary" style="padding:4px 10px; font-size:0.75rem;">+1 jour</button>
+                    </div>
+                </div>
+                <div class="phys-panel">
+                    <div style="font-weight:800; color:#FDE68A;">☀️ Défi Bouclier Solaire</div>
+                    <div style="font-size:0.8rem; color:#CBD5E1;">Fermer/ouvrir les volets au bon moment sur 5 journées contrastées.</div>
+                    <div class="challenge-bar-bg"><div id="chal-bar-sun" class="challenge-bar-fill" style="width:40%;"></div></div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.78rem;">
+                        <span id="chal-txt-sun">2 / 5 journées</span>
+                        <button type="button" onclick="incrementChallenge('sun', 5)" class="cta-secondary" style="padding:4px 10px; font-size:0.75rem;">+1 jour</button>
+                    </div>
+                </div>
+                <div class="phys-panel">
+                    <div style="font-weight:800; color:#6EE7B7;">🧠 Défi Jumeau Fidèle (IA)</div>
+                    <div style="font-size:0.8rem; color:#CBD5E1;">Qualifier les écarts détectés pour affiner le modèle du bâti.</div>
+                    <div class="challenge-bar-bg"><div id="chal-bar-ia" class="challenge-bar-fill" style="width:33%;"></div></div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.78rem;">
+                        <span id="chal-txt-ia">1 / 3 retours qualifiés</span>
+                        <button type="button" onclick="incrementChallenge('ia', 3)" class="cta-secondary" style="padding:4px 10px; font-size:0.75rem;">+1 retour</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-3" style="margin-top:14px;">
+                <div class="kpi-box">
+                    <div style="font-size:0.76rem; color:#FDE68A; font-weight:800;">🏠 Maison 115 m² • Chauffage gaz</div>
+                    <p style="margin:6px 0 0 0; font-size:0.8rem; color:#CBD5E1;">« En arrêtant d'aérer 30 min l'hiver et en ouvrant nos volets plein Sud à 9h, la température des parois reste stable à 19,2 °C. »</p>
+                </div>
+                <div class="kpi-box">
+                    <div style="font-size:0.76rem; color:#7DD3FC; font-weight:800;">🏢 Appartement traversant • Élec</div>
+                    <p style="margin:6px 0 0 0; font-size:0.8rem; color:#CBD5E1;">« L'alerte de free-cooling nocturne à 22h30 nous évite la clim d'appoint en juillet tout en sécurisant les chambres. »</p>
+                </div>
+                <div class="kpi-box">
+                    <div style="font-size:0.76rem; color:#6EE7B7; font-weight:800;">🧱 Maison pierre • Cave humide</div>
+                    <p style="margin:6px 0 0 0; font-size:0.8rem; color:#CBD5E1;">« Le suivi d'humidité absolue (g/m³) empêche d'ouvrir le cellier quand l'air chaud d'été condenserait sur les parois fraîches. »</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        function computeSavingsProjection(input) {
+            const type = (input && input.type === 'appartement') ? 'appartement' : 'maison';
+            const surface = Math.max(20, Math.min(450, parseFloat(input && input.surface) || 110));
+            const era = (input && input.era) || '1975_2005';
+            const energy = (input && input.energy) || 'gaz';
+            const habits = (input && input.habits) || 'peu_optimise';
+
+            const eraKwhPerM2 = { avant_1975: 195, '1975_2005': 125, apres_2012: 65 }[era] || 125;
+            const typeFactor = type === 'appartement' ? 0.82 : 1.0;
+            const energyPrice = { elec_direct: 0.2516, pac: 0.084, gaz: 0.118, granules: 0.089, fioul: 0.135 }[energy] || 0.118;
+            const habitRate = { peu_optimise: 0.16, moyen: 0.11, attentif: 0.07 }[habits] || 0.12;
+            const eraBonus = { avant_1975: 0.02, '1975_2005': 0.01, apres_2012: 0.0 }[era] || 0.0;
+
+            const savingsPct = Math.round((habitRate + eraBonus) * 100);
+            const annualBaselineKwh = Math.round(surface * eraKwhPerM2 * typeFactor);
+            const annualBaselineEur = Math.round(annualBaselineKwh * energyPrice);
+            const savedKwhYear = Math.round(annualBaselineKwh * (savingsPct / 100));
+            const savedEurYear = Math.round(annualBaselineEur * (savingsPct / 100));
+            const comfortHoursGained = Math.round(140 + (surface * 1.4) + (habits === 'peu_optimise' ? 120 : 40));
+
+            const recommendedSensors = Math.max(3, Math.min(12, Math.round(surface / 22) + (type === 'maison' ? 2 : 1)));
+            const kitEstimateEur = (recommendedSensors * 20) + 35; // Capteurs BLU H&T + 1 prise Gateway Wi-Fi
+            const paybackYears = savedEurYear > 0 ? parseFloat((kitEstimateEur / savedEurYear).toFixed(1)) : 9.9;
+
+            return {
+                annualBaselineKwh,
+                annualBaselineEur,
+                savingsPct,
+                savedKwhYear,
+                savedEurYear,
+                comfortHoursGained,
+                recommendedSensors,
+                kitEstimateEur,
+                paybackYears
+            };
+        }
+        window.computeSavingsProjection = computeSavingsProjection;
+
+        function generateReferralCode(name) {
+            const clean = String(name || 'SOLSTICE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'FOYER';
+            let hash = 0;
+            const raw = String(name || 'SOLSTICE');
+            for (let i = 0; i < raw.length; i++) {
+                hash = ((hash * 31) + raw.charCodeAt(i)) % 100;
+            }
+            const code = 'SOL-' + clean + String(hash).padStart(2, '0');
+            try { localStorage.setItem('SOLSTICE_REFERRAL_CODE', code); } catch (e) {}
+            return code;
+        }
+        window.generateReferralCode = generateReferralCode;
+
+        function updatePhysSequence1(tauVal) {
+            const tau = parseFloat(tauVal) || 24;
+            const drop = Math.max(0.6, parseFloat((5.2 * (14 / Math.max(8, tau))).toFixed(1)));
+            const wakeupTemp = (20.0 - drop).toFixed(1);
+            const pct = Math.min(100, Math.max(20, Math.round((tau / 60) * 100)));
+            const elTau = document.getElementById('seq1-tau-label');
+            const elSvg = document.getElementById('seq1-svg-temp');
+            const elBar = document.getElementById('seq1-wall-bar');
+            const elBadge = document.getElementById('seq1-badge');
+            if (elTau) elTau.textContent = `τ = ${tau} h (${tau < 16 ? 'Inertie légère' : (tau > 36 ? 'Pierre / ITE lourde' : 'Inertie moyenne')})`;
+            if (elSvg) elSvg.textContent = `${wakeupTemp} °C au réveil (-${drop} °C)`;
+            if (elBar) elBar.setAttribute('width', String(Math.round(pct * 2.9)));
+            if (elBadge) elBadge.textContent = tau < 16 ? 'Chute rapide' : (tau > 36 ? 'Très stable' : 'Amorti 2R2C');
+        }
+
+        function updatePhysSequence2(tExtVal) {
+            const tExt = parseFloat(tExtVal) || 5;
+            const pSatExt = 6.112 * Math.exp((17.67 * tExt) / (tExt + 243.5));
+            const haExt = (216.7 * (pSatExt * 0.85)) / (tExt + 273.15);
+            const haInt = 11.2; // 20°C / 65% HR
+            const diff = parseFloat((haInt - haExt).toFixed(1));
+            const elT = document.getElementById('seq2-ext-t');
+            const elLbl = document.getElementById('seq2-ext-label');
+            const elHa = document.getElementById('seq2-ext-ha');
+            const elBadge = document.getElementById('seq2-badge');
+            const elDesc = document.getElementById('seq2-desc');
+            if (elT) elT.textContent = `${tExt} °C`;
+            if (elLbl) elLbl.textContent = `${tExt}°C • 85% HR`;
+            if (elHa) elHa.textContent = `${haExt.toFixed(1)} g/m³ d'eau`;
+            if (diff >= 0.4) {
+                if (elBadge) elBadge.textContent = `Assèche (-${diff} g/m³)`;
+                if (elDesc) elDesc.textContent = `Air extérieur plus pauvre en vapeur (${haExt.toFixed(1)} < ${haInt} g/m³) : ouvrir assèche vraiment la pièce !`;
+            } else {
+                if (elBadge) elBadge.textContent = 'Risque d’humidifier';
+                if (elDesc) elDesc.textContent = `Air extérieur trop chargé en vapeur (${haExt.toFixed(1)} ≥ ${haInt} g/m³) : SOLSTICE vous conseille de garder fermé.`;
+            }
+        }
+
+        function updatePhysSequence3() {
+            const tWall = parseFloat(document.getElementById('seq3-twall')?.value || 15.5);
+            const rh = parseFloat(document.getElementById('seq3-rh')?.value || 60);
+            const ta = 20.0;
+            const gamma = ((17.67 * ta) / (ta + 243.5)) + Math.log(rh / 100);
+            const td = (243.5 * gamma) / (17.67 - gamma);
+            const pSatAir = 6.112 * Math.exp((17.67 * ta) / (ta + 243.5));
+            const pSatSurf = 6.112 * Math.exp((17.67 * tWall) / (tWall + 243.5));
+            const rhSurf = Math.min(100, Math.round(((pSatAir * (rh / 100)) / pSatSurf) * 100));
+
+            const elTw = document.getElementById('seq3-twall-val');
+            const elRh = document.getElementById('seq3-rh-val');
+            const elWallT = document.getElementById('seq3-wall-t');
+            const elTd = document.getElementById('seq3-td-label');
+            const elStat = document.getElementById('seq3-status-svg');
+            const elBadge = document.getElementById('seq3-badge');
+            const elRect = document.getElementById('seq3-wall-rect');
+            if (elTw) elTw.textContent = `${tWall.toFixed(1)} °C`;
+            if (elRh) elRh.textContent = `${rh} %`;
+            if (elWallT) elWallT.textContent = `${tWall.toFixed(1)} °C`;
+            if (elTd) elTd.textContent = `Td = ${td.toFixed(1)} °C`;
+
+            let msg = '✓ Surface saine';
+            let col = '#10B981';
+            if (rhSurf >= 95 || tWall <= td + 0.5) { msg = '🚨 Condensation directe !'; col = '#EF4444'; }
+            else if (rhSurf >= 80) { msg = `⚠️ Risque moisissure (${rhSurf}% paroi)`; col = '#F97316'; }
+            if (elStat) { elStat.textContent = msg; elStat.setAttribute('fill', col); }
+            if (elBadge) elBadge.textContent = `HR paroi : ${rhSurf}%`;
+            if (elRect) elRect.setAttribute('stroke', col);
+        }
+
+        function updatePhysSequence4(mode) {
+            const win2 = document.getElementById('seq4-win2');
+            const txt = document.getElementById('seq4-svg-txt');
+            const sub = document.getElementById('seq4-svg-sub');
+            const badge = document.getElementById('seq4-badge');
+            if (mode === 'mono') {
+                if (win2) win2.setAttribute('stroke', '#334155');
+                if (txt) txt.textContent = '1 seule fenêtre (vent calme ×1.00)';
+                if (sub) sub.textContent = 'Renouvellement complet en 11 min';
+                if (badge) badge.textContent = 'Durée : 11 min';
+            } else {
+                if (win2) win2.setAttribute('stroke', '#38BDF8');
+                if (txt) txt.textContent = 'Tirage traversant ×1.70';
+                if (sub) sub.textContent = 'Air renouvelé en 4 min • Parois intactes';
+                if (badge) badge.textContent = 'Durée : 4 min';
+            }
+        }
+
+        function refreshProjectionUI() {
+            const res = computeSavingsProjection({
+                type: document.getElementById('proj-type')?.value,
+                surface: document.getElementById('proj-surface')?.value,
+                era: document.getElementById('proj-era')?.value,
+                energy: document.getElementById('proj-energy')?.value,
+                habits: document.getElementById('proj-habits')?.value
+            });
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            set('proj-out-eur', `${res.savedEurYear} €/an`);
+            set('proj-out-kwh', `${res.savedKwhYear} kWh/an (-${res.savingsPct} %)`);
+            set('proj-out-hours', `${res.comfortHoursGained} h/an`);
+            set('proj-out-kit', `${res.recommendedSensors} Shelly BLU + 1 Prise`);
+            set('proj-out-kit-cost', `Matériel ~ ${res.kitEstimateEur} €`);
+            set('proj-out-payback', `${res.paybackYears} an${res.paybackYears >= 2 ? 's' : ''}`);
+        }
+
+        function refreshReferralUI() {
+            const name = document.getElementById('ref-name-input')?.value || 'Mon Foyer';
+            const code = generateReferralCode(name);
+            const count = parseInt(document.getElementById('ref-count-slider')?.value || '2', 10);
+            const discEur = Math.min(45, count * 15);
+            const discMonths = Math.min(6, count);
+            const elCode = document.getElementById('ref-code-display');
+            const elCnt = document.getElementById('ref-count-val');
+            const elDisc = document.getElementById('ref-discount-val');
+            if (elCode) elCode.textContent = code;
+            if (elCnt) elCnt.textContent = `${count} foyer${count > 1 ? 's' : ''}`;
+            if (elDisc) elDisc.textContent = `-${discEur} €/an (ou -${discMonths} mois offerts)`;
+        }
+
+        function copyReferralLink() {
+            const code = document.getElementById('ref-code-display')?.textContent || generateReferralCode('Mon Foyer');
+            const url = `${window.location.origin}/vitrine.html?parrain=${encodeURIComponent(code)}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).catch(() => {});
+            }
+            const fb = document.getElementById('ref-copy-feedback');
+            if (fb) fb.textContent = `✓ Lien copié (${code})`;
+        }
+
+        function incrementChallenge(key, maxVal) {
+            let state = { vent: 3, sun: 2, ia: 1 };
+            try {
+                const raw = localStorage.getItem('SOLSTICE_COMMUNITY_CHALLENGES');
+                if (raw) state = { ...state, ...JSON.parse(raw) };
+            } catch (e) {}
+            state[key] = Math.min(maxVal, (state[key] || 0) + 1);
+            try { localStorage.setItem('SOLSTICE_COMMUNITY_CHALLENGES', JSON.stringify(state)); } catch (e) {}
+            const bar = document.getElementById('chal-bar-' + key);
+            const txt = document.getElementById('chal-txt-' + key);
+            if (bar) bar.style.width = `${Math.round((state[key] / maxVal) * 100)}%`;
+            if (txt) txt.textContent = `${state[key]} / ${maxVal} ${key === 'ia' ? 'retours qualifiés' : (key === 'sun' ? 'journées' : 'jours validés')}`;
+        }
+
+        function lancerDemoDepuisVitrine() {
+            if (window.SolsticeInsights && typeof window.SolsticeInsights.enterDemoMode === 'function') {
+                window.SolsticeInsights.enterDemoMode({ reset: true });
+            } else {
+                localStorage.setItem('SOLSTICE_DEMO_MODE', '1');
+            }
+            window.location.href = 'index.html';
+        }
+
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            document.addEventListener('DOMContentLoaded', () => {
+                updatePhysSequence1(24);
+                updatePhysSequence2(5);
+                updatePhysSequence3();
+                updatePhysSequence4('traversant');
+                refreshProjectionUI();
+                refreshReferralUI();
+            });
+        }
+    </script>
+</body>
+</html>

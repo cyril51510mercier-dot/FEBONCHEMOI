@@ -76,9 +76,10 @@
                 <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment client" style="background:#070D19; border:1px solid rgba(245,158,11,0.5); color:#FDE68A; border-radius:10px; padding:7px 10px; font-size:0.78rem; font-weight:800; cursor:pointer;"></select>
             </div>
             <nav class="setup-nav-capsule" aria-label="Navigation Solstice">
-                <a href="index.html" class="setup-nav-pill" style="color:#F1F5F9; background:#1E293B; border:1px solid rgba(71,85,105,0.6);"><span>🏠</span><span>Synthèse</span></a>
-                <a href="pieces.html" class="setup-nav-pill" style="color:#BAE6FD; background:rgba(12,74,110,0.45); border:1px solid rgba(56,189,248,0.3);"><span>🏡</span><span>Pièces</span></a>
-                <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:rgba(120,53,15,0.45); border:1px solid rgba(245,158,11,0.35);"><span>📋</span><span>Plan d'Action</span></a>
+                <a href="index.html" class="setup-nav-pill" style="color:#CBD5E1; background:transparent; border:1px solid transparent;"><span>🏠</span><span>Synthèse</span></a>
+                <a href="pieces.html" class="setup-nav-pill" style="color:#CBD5E1; background:transparent; border:1px solid transparent;"><span>🏡</span><span>Pièces</span></a>
+                <a href="reco.html" class="setup-nav-pill" style="color:#FDE68A; background:transparent; border:1px solid transparent;"><span>📋</span><span>Plan d'Action</span></a>
+                <span class="setup-nav-pill" aria-current="page" style="color:#FFFFFF; background:linear-gradient(90deg, rgba(56,189,248,0.24), rgba(99,102,241,0.22)); border:1px solid rgba(56,189,248,0.45); font-weight:800;"><span>⚙️</span><span>Config Expert</span></span>
             </nav>
         </div>
     </header>
@@ -235,6 +236,8 @@
             <label><input type="checkbox" name="usage" value="bedroom"> 🛏️ Sommeil</label>
             <label><input type="checkbox" name="usage" value="bath"> 🚿 Salle d'eau</label>
             <label><input type="checkbox" name="usage" value="office"> 💻 Bureau / Actif</label>
+            <label><input type="checkbox" name="usage" value="veranda"> ☀️ Véranda</label>
+            <label><input type="checkbox" name="usage" value="loggia"> 🪟 Loggia fermée</label>
             <label><input type="checkbox" name="usage" value="buffer"> 🧱 Pièce tampon</label>
             <label><input type="checkbox" name="usage" value="outdoor" id="usageOutdoor"> 🌳 Extérieur</label>
         </div>
@@ -296,6 +299,21 @@
     <label for="customWallU">Coeff. de déperdition mur $U_{\text{mur}}$ (W/m²·K) — Optionnel :</label>
     <input type="number" id="customWallU" step="0.01" min="0.1" max="4.0" placeholder="Auto si vide (ex: 0.22 DPE)">
 </div>
+                <div>
+                    <label for="wallSurfaceMaterial">Revêtement intérieur / Émissivité (Calibration IR) :</label>
+                    <select id="wallSurfaceMaterial">
+                        <option value="plaster">Plâtre / Peinture mate (ε 0,92)</option>
+                        <option value="wood">Bois / Lambris (ε 0,90)</option>
+                        <option value="stone">Pierre / Béton brut (ε 0,93)</option>
+                        <option value="brick">Brique / Enduit minéral (ε 0,91)</option>
+                        <option value="tile">Carrelage / Faïence (ε 0,88)</option>
+                        <option value="metal_low_e">Surface brillante / faible émissivité (ε 0,30)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="wallSurfaceTempOffset">Écart T° surface mesurée au thermomètre IR (°C) :</label>
+                    <input type="number" id="wallSurfaceTempOffset" step="0.1" min="-5.0" max="5.0" placeholder="0.0 (ex: -1.2 si paroi plus froide)">
+                </div>
 
                 <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Plafond / Toiture :</strong></div>
                 <div>
@@ -405,7 +423,32 @@
 
         <!-- SECTION C: Apports Solaires & Vitrages -->
         <div class="config-section">
-            <h2>C. Apports Solaires & Menuiseries Vitrées</h2>
+            <h2>C. Apports Solaires &amp; Menuiseries Vitrées</h2>
+            <div style="margin-bottom:12px; padding:10px 12px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:10px;">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; color:#BAE6FD; margin:0;">
+                    <input type="checkbox" id="isCrossVentilated" style="width:18px; height:18px;">
+                    💨 Pièce traversante (fenêtres sur façades opposées ou liaison couloir — active l'Effet Venturi)
+                </label>
+            </div>
+            <details style="margin-bottom:14px; background:rgba(15,23,42,0.65); border:1px solid #334155; border-radius:10px; padding:10px 12px;">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.86rem; color:#FDE68A;">
+                    ☀️ Guide visuel : comment choisir le masque solaire d'une fenêtre ? ▾
+                </summary>
+                <div style="margin-top:10px; display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; font-size:0.8rem; color:#CBD5E1;">
+                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
+                        <strong style="color:#FBBF24;">🏖️ Casquette / Balcon / Débord</strong>
+                        <p style="margin:4px 0 0 0;">Arrête le soleil haut d'été (65°), mais laisse entrer le soleil bas d'hiver (20°) pour chauffer les parois.</p>
+                    </div>
+                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
+                        <strong style="color:#4ADE80;">🌳 Arbre caduc vs 🌲 Persistant</strong>
+                        <p style="margin:4px 0 0 0;">Le caduc perd ses feuilles l'hiver (soleil gratuit) ; le persistant filtre toute l'année.</p>
+                    </div>
+                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
+                        <strong style="color:#93C5FD;">🏢 Bâtiment voisin vs 🧱 Cour</strong>
+                        <p style="margin:4px 0 0 0;">Bâtiment voisin = masque partiel (~45%) ; Cour intérieure / mur proche = ombrage permanent (~15%).</p>
+                    </div>
+                </div>
+            </details>
             <div id="windowsContainer"></div>
             <button type="button" id="addWindowBtn" style="background-color:#0284C7; color:white; padding:10px 15px; border:none; border-radius:8px; cursor:pointer; margin-top:10px;">
                 + Ajouter une baie / fenêtre à cette zone
@@ -926,20 +969,27 @@
                         <input type="number" step="0.1" min="0.1" class="win-area" value="${data ? data.area : '2.0'}">
                     </div>
                     <div>
-                        <label>Orientation(s) (2 max)</label>
-                        <div class="win-orient-group" style="display:flex; gap:12px; margin-top:8px;">
+                        <label>Orientation(s) (8 directions, 2 max)</label>
+                        <div class="win-orient-group" style="display:grid; grid-template-columns:repeat(4, auto); gap:8px 12px; margin-top:8px;">
                             <label><input type="checkbox" class="win-orient-cb" value="N" ${orients.includes('N') ? 'checked' : ''}> N</label>
-                            <label><input type="checkbox" class="win-orient-cb" value="S" ${orients.includes('S') ? 'checked' : ''}> S</label>
+                            <label><input type="checkbox" class="win-orient-cb" value="NE" ${orients.includes('NE') ? 'checked' : ''}> NE</label>
                             <label><input type="checkbox" class="win-orient-cb" value="E" ${orients.includes('E') ? 'checked' : ''}> E</label>
+                            <label><input type="checkbox" class="win-orient-cb" value="SE" ${orients.includes('SE') ? 'checked' : ''}> SE</label>
+                            <label><input type="checkbox" class="win-orient-cb" value="S" ${orients.includes('S') ? 'checked' : ''}> S</label>
+                            <label><input type="checkbox" class="win-orient-cb" value="SW" ${orients.includes('SW') ? 'checked' : ''}> SO</label>
                             <label><input type="checkbox" class="win-orient-cb" value="W" ${orients.includes('W') ? 'checked' : ''}> O</label>
+                            <label><input type="checkbox" class="win-orient-cb" value="NW" ${orients.includes('NW') ? 'checked' : ''}> NO</label>
                         </div>
                     </div>
                     <div>
-                        <label>Masque Solaire (Ombrage)</label>
+                        <label>Masque Solaire (Ombrage fin)</label>
                         <select class="win-mask">
                             <option value="none" ${data && data.mask === 'none' ? 'selected' : ''}>Aucun (Dégagé / Insolation totale)</option>
-                            <option value="partial" ${data && data.mask === 'partial' ? 'selected' : ''}>Partiel (Arbre / Bâtiment proche)</option>
-                            <option value="heavy" ${data && data.mask === 'heavy' ? 'selected' : ''}>Lourd (Ombre permanente)</option>
+                            <option value="overhang" ${data && data.mask === 'overhang' ? 'selected' : ''}>Casquette / Balcon / Débord de toit (Été protégé, Hiver dégagé)</option>
+                            <option value="tree_deciduous" ${data && data.mask === 'tree_deciduous' ? 'selected' : ''}>Arbre feuillu caduc (Ombrage été, soleil hiver)</option>
+                            <option value="tree_evergreen" ${data && data.mask === 'tree_evergreen' ? 'selected' : ''}>Arbre persistant / Haie haute (Toute l'année)</option>
+                            <option value="building" ${data && (data.mask === 'building' || data.mask === 'partial') ? 'selected' : ''}>Bâtiment voisin / Vis-à-vis</option>
+                            <option value="courtyard" ${data && (data.mask === 'courtyard' || data.mask === 'heavy') ? 'selected' : ''}>Cour intérieure / Mur proche (Ombre forte)</option>
                         </select>
                     </div>
                     <div>
@@ -1063,7 +1113,12 @@
                     floor: adjFloorCoches
                 },
                 windows: windows,
+                isCrossVentilated: document.getElementById('isCrossVentilated')?.checked || false,
                 uWall: parseFloat(document.getElementById('customWallU').value) || null,
+                surfaceCalibration: {
+                    finish: document.getElementById('wallSurfaceMaterial')?.value || 'plaster',
+                    tempOffsetC: parseFloat(document.getElementById('wallSurfaceTempOffset')?.value) || 0
+                },
     equipment: {
         heating: {
             system: document.getElementById('heatingSystem').value,
@@ -1129,6 +1184,16 @@
             if (document.getElementById('customWallU')) {
                 document.getElementById('customWallU').value = data.uWall || '';
             }
+            if (document.getElementById('wallSurfaceMaterial')) {
+                document.getElementById('wallSurfaceMaterial').value = data.surfaceCalibration?.finish || 'plaster';
+            }
+            if (document.getElementById('wallSurfaceTempOffset')) {
+                const off = data.surfaceCalibration?.tempOffsetC;
+                document.getElementById('wallSurfaceTempOffset').value = (off !== undefined && off !== null && off !== 0) ? off : '';
+            }
+            if (document.getElementById('isCrossVentilated')) {
+                document.getElementById('isCrossVentilated').checked = Boolean(data.isCrossVentilated);
+            }
             document.getElementById('ceilingMaterial').value = data.ceilingMat || 'leger';
             document.getElementById('ceilingInsulation').value = data.ceilingInsulation || 'iti_recent';
             document.getElementById('floorMaterial').value = data.floorMat || 'lourd';
@@ -1187,6 +1252,15 @@
             document.getElementById('wallThickness').value = '';
             if (document.getElementById('customWallU')) {
                 document.getElementById('customWallU').value = '';
+            }
+            if (document.getElementById('wallSurfaceMaterial')) {
+                document.getElementById('wallSurfaceMaterial').value = 'plaster';
+            }
+            if (document.getElementById('wallSurfaceTempOffset')) {
+                document.getElementById('wallSurfaceTempOffset').value = '';
+            }
+            if (document.getElementById('isCrossVentilated')) {
+                document.getElementById('isCrossVentilated').checked = false;
             }
             document.getElementById('adjWall1').value = 'outside';
             document.getElementById('adjWall2').value = 'heated';

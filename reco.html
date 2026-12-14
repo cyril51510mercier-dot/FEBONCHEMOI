@@ -82,12 +82,41 @@
             white-space: nowrap;
             transition: background-color 0.15s ease;
         }
-        .pill-home { color: #F1F5F9; background: #1E293B; border: 1px solid rgba(71, 85, 105, 0.6); }
-        .pill-home:hover { background: #334155; }
-        .pill-pieces { color: #BAE6FD; background: rgba(12, 74, 110, 0.45); border: 1px solid rgba(56, 189, 248, 0.3); }
-        .pill-pieces:hover { background: rgba(12, 74, 110, 0.7); }
-        .pill-setup { color: #E2E8F0; background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(71, 85, 105, 0.6); }
-        .pill-setup:hover { background: #334155; }
+        .pill-home { color: #CBD5E1; background: transparent; border: 1px solid transparent; }
+        .pill-home:hover { background: rgba(30, 41, 59, 0.85); color: #FFFFFF; }
+        .pill-pieces { color: #CBD5E1; background: transparent; border: 1px solid transparent; }
+        .pill-pieces:hover { background: rgba(30, 41, 59, 0.85); color: #FFFFFF; }
+        .pill-active { color: #FFFFFF; background: linear-gradient(90deg, rgba(245, 158, 11, 0.25), rgba(217, 107, 67, 0.22)); border: 1px solid rgba(251, 191, 36, 0.45); font-weight: 800; }
+        .pill-setup { color: #E2E8F0; background: transparent; border: 1px solid transparent; cursor: pointer; }
+        .pill-setup:hover { background: rgba(30, 41, 59, 0.85); border-color: #334155; color: #FFFFFF; }
+
+        .solstice-settings-overlay {
+            position: fixed; inset: 0; z-index: 60;
+            display: flex; align-items: center; justify-content: center; padding: 16px;
+            background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(4px);
+        }
+        .solstice-settings-overlay.hidden { display: none !important; }
+        .solstice-settings-card {
+            width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+            background: #0B101D; border: 1px solid rgba(51, 65, 85, 0.9); border-radius: 22px;
+            padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+            display: flex; flex-direction: column; gap: 14px; color: #F1F5F9;
+        }
+        .solstice-settings-block {
+            background: rgba(15, 23, 42, 0.7); border: 1px solid #1E293B; border-radius: 16px;
+            padding: 14px; display: flex; flex-direction: column; gap: 11px;
+        }
+        .solstice-settings-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            cursor: pointer; user-select: none; padding-top: 10px; border-top: 1px solid rgba(30, 41, 59, 0.8);
+        }
+        .solstice-settings-row:first-of-type { padding-top: 0; border-top: none; }
+        .solstice-settings-link {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 11px 14px; border-radius: 12px; background: rgba(2, 6, 23, 0.75);
+            border: 1px solid #334155; color: #FFFFFF; text-decoration: none; font-size: 0.82rem; font-weight: 700;
+        }
+        .solstice-settings-link:hover { background: #1E293B; }
 
         .status-settings-row {
             display: flex;
@@ -302,7 +331,8 @@
             <nav class="solstice-nav-capsule" aria-label="Navigation Solstice">
                 <a href="index.html" class="solstice-nav-pill pill-home"><span>🏠</span><span>Synthèse</span></a>
                 <a href="pieces.html" class="solstice-nav-pill pill-pieces"><span>🏡</span><span>Pièces</span></a>
-                <a href="setup.html" class="solstice-nav-pill pill-setup link-setup"><span>⚙️</span><span>Config</span></a>
+                <span class="solstice-nav-pill pill-active" aria-current="page"><span>📋</span><span>Plan d'Action</span></span>
+                <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-nav-pill pill-setup" title="Paramètres et Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
             </nav>
         </header>
 
@@ -314,11 +344,9 @@
                 <span id="reco-mode-badge" class="mode-badge-pill">🏠 Normal</span>
             </div>
             <div class="pole-box pole-settings">
-                <label class="solstice-switch" title="Mode Simple (langage courant) ou Mode Expert (PMV, g/m³, preuves physiques)">
-                    <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
-                    <span class="solstice-switch-track"></span>
-                    <span>🔬 Mode Expert</span>
-                </label>
+                <button type="button" onclick="openSolsticeSettingsModal(true)" style="background:transparent; border:none; color:#E2E8F0; font-size:0.78rem; font-weight:700; cursor:pointer; padding:0;">
+                    🎛️ Réglages &amp; Config Expert ▸
+                </button>
             </div>
         </div>
 
@@ -442,6 +470,89 @@
         </footer>
 
     </main>
+
+    <!-- MODALE MODERNE PARAMÈTRES UNIFIÉS -->
+    <div id="settings-modal" class="solstice-settings-overlay hidden" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
+        <div class="solstice-settings-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #1E293B;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="font-size:1.5rem;">⚙️</span>
+                    <div>
+                        <h2 style="margin:0; font-size:1.08rem; font-weight:800; color:#FFFFFF;">Paramètres SOLSTICE</h2>
+                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Modes d'affichage, saison &amp; configuration du bâtiment</p>
+                    </div>
+                </div>
+                <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Modes &amp; Réglages du bâtiment</div>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³) et preuves 2R2C</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧳 Mode Absence / Vacances</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Suspend les gestes de confort et ne garde que les alertes critiques</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧱 Inclure les pièces tampons</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔥 Forcer la saison de chauffe</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Expert &amp; Compte</div>
+                <a href="setup.html" class="solstice-settings-link">
+                    <div>
+                        <div>Configuration Expert des pièces &amp; capteurs</div>
+                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
+                    </div>
+                    <span style="color:#FBBF24; font-weight:800;">→</span>
+                </a>
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+                <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
+                    <span>🚪 Quitter / Se déconnecter</span>
+                    <span>→</span>
+                </button>
+            </div>
+        </div>
+    </div>
 
     <script src="insights.js"></script>
     <script src="engine.js"></script>

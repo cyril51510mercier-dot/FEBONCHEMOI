@@ -2,7 +2,7 @@
 // SOLSTICE - MOTEUR DE CALCUL THERMIQUE ET DASHBOARD (ISO 7730)
 // ============================================================
 
-let outdoorTemp = 15, outdoorHumidity = 50, outdoorPressure = 1013, outdoorWind = 0, sunshineStatus = 'Clouds';
+let outdoorTemp = 15, outdoorHumidity = 50, outdoorPressure = 1013, outdoorWind = 0, outdoorWindDeg = null, sunshineStatus = 'Clouds';
 let manualCloAdjustment = 0; 
 let includeBufferZones = localStorage.getItem('SOLSTICE_INCLUDE_BUFFER') !== 'false';
 const apiKey = '4ec1eb2b0cc90a4b18a79008b17581a8'; 
@@ -23,12 +23,17 @@ try {
     if (localStorage.getItem('outdoorTemp')) outdoorTemp = parseFloat(localStorage.getItem('outdoorTemp'));
     if (localStorage.getItem('outdoorHumidity')) outdoorHumidity = parseFloat(localStorage.getItem('outdoorHumidity'));
     if (localStorage.getItem('outdoorWind')) outdoorWind = parseFloat(localStorage.getItem('outdoorWind'));
+    if (localStorage.getItem('outdoorWindDeg') !== null && localStorage.getItem('outdoorWindDeg') !== '') {
+        const parsedDeg = parseFloat(localStorage.getItem('outdoorWindDeg'));
+        if (!isNaN(parsedDeg)) outdoorWindDeg = parsedDeg;
+    }
     if (localStorage.getItem('sunshineStatus')) sunshineStatus = localStorage.getItem('sunshineStatus');
     const rawEnv = localStorage.getItem('SOLSTICE_ENV_DATA');
     if (rawEnv) {
         const pEnv = JSON.parse(rawEnv);
         if (typeof pEnv.t_ext === 'number') outdoorTemp = pEnv.t_ext;
         if (typeof pEnv.rh_ext === 'number') outdoorHumidity = pEnv.rh_ext;
+        if (typeof pEnv.wind_deg === 'number') outdoorWindDeg = pEnv.wind_deg;
         if (pEnv.sun_status) sunshineStatus = pEnv.sun_status;
     }
 } catch (e) {
@@ -61,6 +66,7 @@ function applySharedEnvironment(data) {
         outdoorTemp = env.outdoorTemp ?? outdoorTemp;
         outdoorHumidity = env.outdoorHumidity ?? outdoorHumidity;
         outdoorWind = env.outdoorWind ?? outdoorWind;
+        if (typeof env.outdoorWindDeg === 'number') outdoorWindDeg = env.outdoorWindDeg;
         sunshineStatus = env.sunshineStatus ?? sunshineStatus;
         if (env.hourlyExtForecast) window.hourlyExtForecast = env.hourlyExtForecast;
         if (env.futureHourlyForecast) window.futureHourlyForecast = env.futureHourlyForecast;
@@ -85,6 +91,46 @@ function applySharedEnvironment(data) {
 // ============================================================
 const STORAGE_ACTIVE_HOUSE_ID = 'SOLSTICE_ACTIVE_HOUSE_ID';
 const STORAGE_LAST_LOADED_HOUSE_ID = 'SOLSTICE_LAST_LOADED_HOUSE_ID';
+const DEMO_SENSOR_IDS = new Set([
+    'blu-salon-01', 'blu-cuisine-02', 'blu-ch1-03', 'blu-ch2-04',
+    'blu-sdb-05', 'blu-cave-06', 'blu-jardin-01', 'blu-rue-02'
+]);
+
+function stripAccidentalDemoData(cfg, scan) {
+    let cleaned = false;
+    const cleanCfg = (cfg && typeof cfg === 'object') ? JSON.parse(JSON.stringify(cfg)) : { global: {} };
+    const cleanScan = (scan && typeof scan === 'object') ? JSON.parse(JSON.stringify(scan)) : {};
+
+    if (cleanCfg.global && cleanCfg.global.__IS_DEMO__) {
+        delete cleanCfg.global.__IS_DEMO__;
+        cleaned = true;
+    }
+    if (cleanScan.__IS_DEMO__) {
+        delete cleanScan.__IS_DEMO__;
+        cleaned = true;
+    }
+
+    Object.keys(cleanCfg).forEach(key => {
+        if (key === 'global') return;
+        const z = cleanCfg[key];
+        if (!z || typeof z !== 'object') return;
+        if (DEMO_SENSOR_IDS.has(String(z.sensorId || '').trim().toLowerCase())) {
+            const demoName = z.name;
+            delete cleanCfg[key];
+            if (demoName && Object.prototype.hasOwnProperty.call(cleanScan, demoName)) {
+                delete cleanScan[demoName];
+            }
+            cleaned = true;
+        }
+    });
+
+    if (Object.prototype.hasOwnProperty.call(cleanScan, 'Salon Sud-Ouest') && !Object.values(cleanCfg).some(z => z && z.name === 'Salon Sud-Ouest')) {
+        delete cleanScan['Salon Sud-Ouest'];
+        cleaned = true;
+    }
+
+    return { cfg: cleanCfg, scan: cleanScan, cleaned };
+}
 
 function renderHouseSwitcher(houses, activeHouseId) {
     const wrap = document.getElementById('house-switcher-wrap');
@@ -199,9 +245,12 @@ window.SolsticeStore = {
     
     async init() {
         const isDemo = Boolean(window.SolsticeInsights?.isDemoMode?.());
-        const localConfig = this.getZones();
-        const localScan = this.getScanData();
-        const localRecos = this.getCheckedRecos();
+        const rawLocalConfig = this.getZones();
+        const rawLocalScan = this.getScanData();
+        const localIsDemoPolluted = Boolean(rawLocalConfig?.global?.__IS_DEMO__ || rawLocalScan?.__IS_DEMO__);
+        const localConfig = (!isDemo && localIsDemoPolluted) ? { global: {} } : rawLocalConfig;
+        const localScan = (!isDemo && localIsDemoPolluted) ? {} : rawLocalScan;
+        const localRecos = (!isDemo && localIsDemoPolluted) ? {} : this.getCheckedRecos();
         
         if (!isDemo && supabaseClient) {
             try {
@@ -219,10 +268,19 @@ window.SolsticeStore = {
                     const remoteConfig = data.house_config || {};
                     const remoteScan = data.donnees_habitat || {};
                     const remoteRecos = data.checked_recos || {};
+                    const hasRemoteZones = Object.keys(remoteConfig).some(k => k !== 'global');
 
-                    const mergedConfig = houseChanged ? remoteConfig : { ...localConfig, ...remoteConfig };
-                    const mergedScan = houseChanged ? remoteScan : { ...localScan, ...remoteScan };
-                    const mergedRecos = houseChanged ? remoteRecos : { ...localRecos, ...remoteRecos };
+                    const baseConfig = (houseChanged || localIsDemoPolluted || hasRemoteZones)
+                        ? remoteConfig
+                        : { ...localConfig, ...remoteConfig };
+                    const baseScan = (houseChanged || localIsDemoPolluted || Object.keys(remoteScan).length > 0)
+                        ? remoteScan
+                        : { ...localScan, ...remoteScan };
+                    const mergedRecos = (houseChanged || localIsDemoPolluted) ? remoteRecos : { ...localRecos, ...remoteRecos };
+
+                    const stripped = stripAccidentalDemoData(baseConfig, baseScan);
+                    const mergedConfig = stripped.cfg;
+                    const mergedScan = stripped.scan;
 
                     localStorage.setItem(this.STORAGE_KEY, JSON.stringify(mergedConfig));
                     localStorage.setItem('SOLSTICE_DONNEES_HABITAT', JSON.stringify(mergedScan));
@@ -232,6 +290,11 @@ window.SolsticeStore = {
                     this.config = mergedConfig;
                     GLOBAL_HOUSE_CONFIG = mergedConfig;
                     DONNEES_HABITAT = mergedScan;
+
+                    if (stripped.cleaned) {
+                        console.info('[Solstice] Auto-nettoyage de résidus Démo effectué sur le logement connecté.');
+                        await this.syncAllToCloud();
+                    }
 
                     applySharedEnvironment(DONNEES_HABITAT);
 
@@ -525,15 +588,28 @@ function getEffectiveOutdoorAir() {
     };
 }
 
+function isSolarBufferZone(nomPiece, zoneConfig) {
+    if (zoneConfig && Array.isArray(zoneConfig.usages) && (zoneConfig.usages.includes('veranda') || zoneConfig.usages.includes('loggia'))) {
+        return true;
+    }
+    const nameLower = (nomPiece || zoneConfig?.name || '').toLowerCase();
+    return nameLower.includes('véranda') || nameLower.includes('veranda') || nameLower.includes('loggia');
+}
+
 function isBufferZone(nomPiece, zoneConfig) {
     if (isOutdoorZone(nomPiece, zoneConfig)) return false;
     if (zoneConfig) {
         if (zoneConfig.isBuffer === true) return true;
         if (Array.isArray(zoneConfig.usages) && (zoneConfig.usages.includes('buffer') || zoneConfig.usages.includes('unheated'))) return true;
         if (zoneConfig.category === 'buffer' || zoneConfig.type === 'buffer') return true;
+        // Une véranda ou loggia non chauffée se comporte thermiquement comme un espace tampon solaire
+        if (isSolarBufferZone(nomPiece, zoneConfig)) {
+            const heatSys = zoneConfig.equipment?.heating?.system || 'none';
+            if (!heatSys || heatSys === 'none') return true;
+        }
     }
     const nameLower = (nomPiece || '').toLowerCase();
-    return nameLower.includes('garage') || nameLower.includes('cave') || nameLower.includes('cellier') || nameLower.includes('grenier');
+    return nameLower.includes('garage') || nameLower.includes('cave') || nameLower.includes('cellier') || nameLower.includes('grenier') || isSolarBufferZone(nomPiece, zoneConfig);
 }
 
 window.toggleIncludeBuffer = function(checked) {
@@ -567,10 +643,12 @@ window.addEventListener('load', async () => {
     if (savedSelection) {
         try { SELECTION_PIECES = JSON.parse(savedSelection); } catch(e) {}
     }
-    if (!SELECTION_PIECES || SELECTION_PIECES.length === 0 || !SELECTION_PIECES.some(p => Object.keys(capteursMaison).includes(p))) {
-        SELECTION_PIECES = Object.keys(capteursMaison);
-        localStorage.setItem('SOLSTICE_SELECTION_PIECES', JSON.stringify(SELECTION_PIECES));
+    const validRoomNames = Object.keys(capteursMaison);
+    SELECTION_PIECES = (Array.isArray(SELECTION_PIECES) ? SELECTION_PIECES : []).filter(p => validRoomNames.includes(p));
+    if (SELECTION_PIECES.length === 0) {
+        SELECTION_PIECES = validRoomNames;
     }
+    localStorage.setItem('SOLSTICE_SELECTION_PIECES', JSON.stringify(SELECTION_PIECES));
 
     const bufferCheckbox = document.getElementById('include-buffer-checkbox');
     if (bufferCheckbox) {
@@ -938,6 +1016,29 @@ function getBaseCloAndMet(zoneConfig) {
     return { met, totalClo };
 }
 
+function getWindowMaskFactor(mask, monthIndexOpt = null) {
+    const m = (typeof monthIndexOpt === 'number' && !isNaN(monthIndexOpt)) ? monthIndexOpt : new Date().getMonth();
+    const isWinter = (m >= 10 || m <= 2); // Nov -> Mars (soleil bas ~20°)
+    const isSummer = (m >= 4 && m <= 8);  // Mai -> Sept (soleil haut ~65°)
+    switch (String(mask || 'none').toLowerCase()) {
+        case 'none': return 1.0;
+        case 'overhang': return isWinter ? 0.85 : (isSummer ? 0.30 : 0.58);
+        case 'tree_deciduous': return isWinter ? 0.85 : (isSummer ? 0.25 : 0.55);
+        case 'tree_evergreen': return 0.35;
+        case 'building': return isWinter ? 0.35 : (isSummer ? 0.55 : 0.45);
+        case 'courtyard': return 0.15;
+        case 'partial': return 0.50;
+        case 'heavy': return 0.10;
+        default: return 1.0;
+    }
+}
+
+function getZoneSurfaceTempOffset(zone) {
+    const raw = parseFloat(zone?.surfaceCalibration?.tempOffsetC);
+    if (isNaN(raw)) return 0;
+    return Math.max(-5, Math.min(5, raw));
+}
+
 function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
     if (!zone) return t_air;
 
@@ -1009,7 +1110,7 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
             const spec = glassProps[win.glass] || glassProps['double_recent'];
             // Le vitrage n'a aucune inertie : sa surface intérieure réagit instantanément à (T_air - T_ext) et au rayonnement solaire
             let tWin = getStaticSurfaceTemp('outside', spec.U);
-            const maskFactor = { 'none': 1.0, 'partial': 0.5, 'heavy': 0.1 }[win.mask] ?? 1.0;
+            const maskFactor = getWindowMaskFactor(win.mask);
             const shutterFactor = {
                 'aucun': 1.0, 'store_banne': 0.25, 'store_interieur': 0.75, 'rideau_interieur': 0.80,
                 'roulant_pvc': 0.10, 'roulant_metal': 0.15, 'battant_bois': 0.10, 'persienne': 0.30
@@ -1017,7 +1118,7 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
 
             if (isSunny && maskFactor > 0.1 && sunMod > 0) {
                 const orientArr = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
-                const orientFactors = { 'S': 3.2, 'SE': 2.5, 'SW': 2.5, 'E': 1.8, 'W': 1.8, 'N': 0.6 };
+                const orientFactors = { 'S': 3.2, 'SE': 2.5, 'SW': 2.5, 'E': 1.8, 'W': 1.8, 'NE': 1.1, 'NW': 1.1, 'N': 0.6 };
                 let sumOrientFactor = 0;
                 orientArr.forEach(o => { sumOrientFactor += (orientFactors[o] || 1.5); });
                 const orientFactor = orientArr.length > 0 ? (sumOrientFactor / orientArr.length) : 1.5;
@@ -1033,10 +1134,17 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
     }
 
     const netOpaqueArea = Math.max(1.0, sumOpaqueArea);
-    // Si le nœud Masse dynamique 2R2C (tMasse) est connu, les parois opaques (murs, dalle, plafond) rayonnent à tMasse
-    const effectiveOpaqueTemp = (tMasse !== null && tMasse !== undefined && !isNaN(tMasse))
+    const surfaceOffset = getZoneSurfaceTempOffset(zone);
+    const alreadyCalibratedInTstruct = (
+        (t_masse_opt === null || t_masse_opt === undefined) &&
+        zone.name && DONNEES_HABITAT[zone.name]?.tStruct !== undefined &&
+        DONNEES_HABITAT[zone.name]?.lastSurfaceOffset === surfaceOffset
+    );
+    // Si le nœud Masse dynamique 2R2C (tMasse) est connu, les parois opaques rayonnent à tMasse (+ offset IR si non encore appliqué)
+    const rawOpaqueTemp = (tMasse !== null && tMasse !== undefined && !isNaN(tMasse))
         ? tMasse
         : (sumStaticOpaqueTempArea / netOpaqueArea);
+    const effectiveOpaqueTemp = rawOpaqueTemp + (alreadyCalibratedInTstruct ? 0 : surfaceOffset);
 
     const totalRadiantArea = netOpaqueArea + totalWindowArea;
     return ((effectiveOpaqueTemp * netOpaqueArea) + sumWindowTempArea) / Math.max(1.0, totalRadiantArea);
@@ -1277,6 +1385,82 @@ function getShutterCapabilities(zoneConfig) {
     };
 }
 
+function computeVenturiFactor(zoneConfig, windSpeedKmh = 0, windDeg = null) {
+    const winSummary = getOpenableWindowsSummary(zoneConfig);
+    const isCrossVent = Boolean(zoneConfig?.isCrossVentilated) || winSummary.hasCrossVent;
+    const speed = (typeof windSpeedKmh === 'number' && !isNaN(windSpeedKmh)) ? Math.max(0, windSpeedKmh) : 0;
+
+    const orientAzimuth = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+    const cardinalLabels = { N: 'Nord', NE: 'Nord-Est', E: 'Est', SE: 'Sud-Est', S: 'Sud', SW: 'Sud-Ouest', W: 'Ouest', NW: 'Nord-Ouest' };
+
+    let windLabel = 'Vent calme';
+    if (typeof windDeg === 'number' && !isNaN(windDeg)) {
+        const normDeg = ((windDeg % 360) + 360) % 360;
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const nearest = dirs[Math.round(normDeg / 45) % 8];
+        windLabel = `Vent ${cardinalLabels[nearest] || nearest} (${Math.round(speed)} km/h)`;
+    } else if (speed > 0) {
+        windLabel = `Vent ${Math.round(speed)} km/h`;
+    }
+
+    if (speed < 4) {
+        const factor = isCrossVent ? 1.22 : 1.0;
+        return {
+            factor: parseFloat(factor.toFixed(2)),
+            isVenturiActive: isCrossVent,
+            isCrossVent,
+            windLabel,
+            explanation: isCrossVent ? 'Tirage traversant naturel (vent faible)' : 'Tirage thermique mono-façade'
+        };
+    }
+
+    let minAngleDiff = 90;
+    if (typeof windDeg === 'number' && !isNaN(windDeg) && winSummary.orientLabels.length > 0) {
+        const normWind = ((windDeg % 360) + 360) % 360;
+        winSummary.orientLabels.forEach(o => {
+            const az = orientAzimuth[o];
+            if (typeof az === 'number') {
+                const rawDiff = Math.abs(normWind - az);
+                const diff = Math.min(rawDiff, 360 - rawDiff);
+                if (diff < minAngleDiff) minAngleDiff = diff;
+            }
+        });
+    }
+
+    let factor = 1.0;
+    let explanation = 'Tirage standard';
+    if (isCrossVent) {
+        if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff <= 45 && speed >= 10) {
+            const extra = Math.min(0.30, ((speed - 10) / 30) * 0.30);
+            factor = 1.55 + extra;
+            explanation = `Effet Venturi optimal traversant face au ${windLabel}`;
+        } else {
+            const extra = Math.min(0.15, (speed / 35) * 0.15);
+            factor = 1.25 + extra;
+            explanation = `Ventilation traversante renforcée (${windLabel})`;
+        }
+    } else {
+        if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff <= 45) {
+            factor = Math.min(1.25, 1.12 + (speed / 40) * 0.13);
+            explanation = `Façade au vent (${windLabel})`;
+        } else if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff > 120) {
+            factor = Math.max(0.90, 1.0 - (speed / 50) * 0.10);
+            explanation = `Façade sous le vent (${windLabel})`;
+        } else {
+            factor = 1.0;
+        }
+    }
+
+    factor = parseFloat(Math.min(1.85, Math.max(0.90, factor)).toFixed(2));
+    return {
+        factor,
+        isVenturiActive: factor >= 1.15,
+        isCrossVent,
+        windLabel,
+        explanation
+    };
+}
+
 function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
     const ta = (roomData && roomData.ta !== undefined) ? roomData.ta : 20;
     const rh = (roomData && roomData.rh !== undefined) ? roomData.rh : 50;
@@ -1303,19 +1487,23 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
     const winSummary = getOpenableWindowsSummary(zoneConfig);
     const canOpenWin = winSummary.count > 0;
     const openableCount = winSummary.count;
-    const hasCrossVent = winSummary.hasCrossVent;
+    const hasCrossVent = Boolean(zoneConfig?.isCrossVentilated) || winSummary.hasCrossVent;
     const hasVmc = zoneConfig?.equipment?.vmcSystem === 'marche_forcee' || zoneConfig?.equipment?.vmcSystem === 'trappe';
 
-    // Calcul physique EN 16798-7 (Phaff & De Gids) du débit réel d'ouverture des fenêtres de la pièce (tirage thermique ΔT + vent)
+    // Calcul physique EN 16798-7 (Phaff & De Gids) + Effet Venturi (direction et vitesse du vent)
     const effOpenAreaM2 = winSummary.effOpenAreaM2 > 0 ? winSummary.effOpenAreaM2 : 1.1;
 
     const deltaTStack = Math.max(0.8, Math.abs(ta - tExt));
-    const windVelMs = Math.max(0.5, ((envData && typeof envData.wind_speed === 'number') ? envData.wind_speed : (typeof outdoorWind === 'number' ? outdoorWind : 10)) / 3.6);
+    const windKmh = (envData && typeof envData.wind_speed === 'number') ? envData.wind_speed : (typeof outdoorWind === 'number' ? outdoorWind : 10);
+    const windDegNow = (envData && typeof envData.wind_deg === 'number') ? envData.wind_deg : (typeof outdoorWindDeg === 'number' ? outdoorWindDeg : null);
+    const venturi = computeVenturiFactor(zoneConfig, windKmh, windDegNow);
+
+    const windVelMs = Math.max(0.5, windKmh / 3.6);
     const hWin = 1.25; // Hauteur moyenne d'ouvrant (m)
     const vEffFlow = Math.sqrt((0.0035 * hWin * deltaTStack) + (0.001 * windVelMs * windVelMs) + 0.01);
-    const qWindowM3h = Math.max(60, 3600 * 0.5 * effOpenAreaM2 * vEffFlow);
+    const qWindowM3h = Math.max(60, 3600 * 0.5 * effOpenAreaM2 * vEffFlow * venturi.factor);
     // Temps exact (en minutes) pour renouveler 1 volume complet de la pièce sans refroidir la masse des parois
-    const optimalDurationMin = Math.min(20, Math.max(3, Math.round((volume / qWindowM3h) * 60)));
+    const optimalDurationMin = Math.min(20, Math.max(2, Math.round((volume / qWindowM3h) * 60)));
 
     const recommendedWindowCount = !canOpenWin
         ? 0
@@ -1415,6 +1603,7 @@ function calculateDifferentialVentilation(zoneConfig, roomData, envData) {
         openableCount,
         recommendedWindowCount,
         hasCrossVent,
+        venturi,
         status,
         canVentilate,
         title,
@@ -1900,6 +2089,9 @@ function calculateZone2R2CParams(zoneConfig) {
         'triple': 0.7
     };
 
+    const isVeranda = Array.isArray(zoneConfig.usages) && zoneConfig.usages.includes('veranda');
+    const isLoggia = Array.isArray(zoneConfig.usages) && zoneConfig.usages.includes('loggia');
+
     if (Array.isArray(zoneConfig.windows) && zoneConfig.windows.length > 0) {
         zoneConfig.windows.forEach(win => {
             const wArea = parseFloat(win.area) || 0;
@@ -1911,12 +2103,18 @@ function calculateZone2R2CParams(zoneConfig) {
             // Si rideau ou store intérieur : le rayonnement arrêté chauffe immédiatement l'air par convection (50% air / 50% masse)
             // Sinon : l'air est diatherme (18% convectif immédiat sur vitre/mobilier léger, 82% absorbé par la tache solaire sur dalle/murs)
             const isInteriorBlind = (win.shutter === 'store_interieur' || win.shutter === 'rideau_interieur');
-            const winFSolAir = isInteriorBlind ? 0.50 : 0.18;
+            const winFSolAir = isInteriorBlind ? 0.50 : (isVeranda ? 0.35 : (isLoggia ? 0.28 : 0.18));
             weightedFSolAir += (winFSolAir * wArea);
         });
+    } else if (isVeranda || isLoggia) {
+        // Vitrage implicite si véranda/loggia déclarée sans fenêtres détaillées
+        const implicitGlassArea = isVeranda ? Math.max(4, area * 0.85) : Math.max(2, area * 0.45);
+        hWindows += 1.8 * implicitGlassArea;
+        totalWindowArea = implicitGlassArea;
+        weightedFSolAir = (isVeranda ? 0.35 : 0.28) * implicitGlassArea;
     }
 
-    const fSolAir = totalWindowArea > 0 ? (weightedFSolAir / totalWindowArea) : 0.18;
+    const fSolAir = totalWindowArea > 0 ? (weightedFSolAir / totalWindowArea) : (isVeranda ? 0.35 : 0.18);
     const fSolMass = 1.0 - fSolAir;
 
     // 2. Parois opaques (déduction de la surface vitrée sur les murs extérieurs pour éviter tout double comptage)
@@ -1991,8 +2189,10 @@ function calculateZone2R2CParams(zoneConfig) {
 
     if (floorMat === 'lourd') cmPerM2 += 18;
     if (ceilingMat === 'lourd') cmPerM2 += 12;
+    if (isVeranda) cmPerM2 = Math.max(18, cmPerM2 * 0.65);
+    else if (isLoggia) cmPerM2 = Math.max(20, cmPerM2 * 0.80);
 
-    cmPerM2 = Math.max(22, cmPerM2);
+    cmPerM2 = Math.max(18, cmPerM2);
     const cMassWhPerK = cmPerM2 * area;
 
     // Constante de temps effective du nœud Masse dans le réseau 2R2C
@@ -2037,28 +2237,38 @@ function calculateZone2R2CParams(zoneConfig) {
 }
 
 function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0) {
-    if (!zoneConfig || !isSunny || !Array.isArray(zoneConfig.windows) || zoneConfig.windows.length === 0) {
+    if (!zoneConfig || !isSunny) {
+        return { totalW: 0, airW: 0, massW: 0 };
+    }
+    const isVeranda = Array.isArray(zoneConfig.usages) && zoneConfig.usages.includes('veranda');
+    const isLoggia = Array.isArray(zoneConfig.usages) && zoneConfig.usages.includes('loggia');
+    const hasExplicitWins = Array.isArray(zoneConfig.windows) && zoneConfig.windows.length > 0;
+    if (!hasExplicitWins && !isVeranda && !isLoggia) {
         return { totalW: 0, airW: 0, massW: 0 };
     }
 
     const glassMap = { 'single': 0.85, 'double_old': 0.75, 'double_standard': 0.68, 'double_recent': 0.60, 'triple': 0.45 };
-    const maskMap = { 'none': 1.0, 'partial': 0.5, 'heavy': 0.1 };
     const shutterMap = {
         'aucun': 1.0, 'store_interieur': 0.7, 'rideau_interieur': 0.8, 'store_banne': 0.3,
         'persienne': 0.3, 'roulant_pvc': 0.15, 'roulant_metal': 0.2, 'battant_bois': 0.15
     };
-    const orientMap = { 'S': 3.2, 'SE': 2.5, 'SW': 2.5, 'E': 1.8, 'W': 1.8, 'N': 0.6 };
+    const orientMap = { 'S': 3.2, 'SE': 2.5, 'SW': 2.5, 'E': 1.8, 'W': 1.8, 'NE': 1.1, 'NW': 1.1, 'N': 0.6 };
+    const greenhouseBoost = isVeranda ? 1.25 : (isLoggia ? 1.12 : 1.0);
 
     let totalKw = 0;
     let airKw = 0;
     let massKw = 0;
 
-    zoneConfig.windows.forEach(win => {
+    const winsList = hasExplicitWins
+        ? zoneConfig.windows
+        : [{ area: Math.max(3, (parseFloat(zoneConfig.area) || 12) * (isVeranda ? 0.85 : 0.45)), glass: 'double_standard', mask: 'none', shutter: 'aucun', orient: ['S'] }];
+
+    winsList.forEach(win => {
         const wArea = parseFloat(win.area) || 0;
         if (wArea <= 0) return;
 
         const gFactor = glassMap[win.glass] ?? 0.60;
-        const maskFactor = maskMap[win.mask] ?? 1.0;
+        const maskFactor = getWindowMaskFactor(win.mask);
         const shutterFactor = shutterMap[win.shutter] ?? 1.0;
 
         const orients = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
@@ -2066,9 +2276,9 @@ function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0) {
         orients.forEach(o => { sumI += (orientMap[o] || 1.5); });
         const iSolar = orients.length > 0 ? (sumI / orients.length) : 1.5;
 
-        const winKw = wArea * gFactor * maskFactor * shutterFactor * (iSolar / 12) * sunModulation;
+        const winKw = wArea * gFactor * maskFactor * shutterFactor * (iSolar / 12) * sunModulation * greenhouseBoost;
         const isInteriorBlind = (win.shutter === 'store_interieur' || win.shutter === 'rideau_interieur');
-        const fAir = isInteriorBlind ? 0.50 : 0.18;
+        const fAir = isInteriorBlind ? 0.50 : (isVeranda ? 0.35 : (isLoggia ? 0.28 : 0.18));
 
         totalKw += winKw;
         airKw += (winKw * fAir);
@@ -2310,8 +2520,9 @@ function calculateEquilibriumTstruct(zoneConfig, tAir, tExt24h, extraMassPowerW 
         avgMassPowerW = intGains.radiativeMassW + solInstant.massW;
     }
 
-    // Équilibre stationnaire exact du nœud Masse 2R2C : H_ci*(Ta - Tm) + H_op*(Text - Tm) + Phi_masse = 0
-    const tEquilibrium = (hCi * tAir + hOpaque * tExt24h + avgMassPowerW) / (hCi + hOpaque);
+    // Équilibre stationnaire exact du nœud Masse 2R2C : H_ci*(Ta - Tm) + H_op*(Text - Tm) + Phi_masse = 0 (+ étalonnage IR Expert éventuel)
+    const surfaceOffset = getZoneSurfaceTempOffset(zoneConfig);
+    const tEquilibrium = ((hCi * tAir + hOpaque * tExt24h + avgMassPowerW) / (hCi + hOpaque)) + surfaceOffset;
     return parseFloat(tEquilibrium.toFixed(2));
 }
 
@@ -2320,6 +2531,7 @@ function updateStructureTemperature(nomPiece, currentTa) {
     const zoneConfig = getZoneConfigByName(nomPiece);
     const params = calculateZone2R2CParams(zoneConfig);
     const { hCi, hOpaque, tauHours: tau } = params;
+    const surfaceOffset = getZoneSurfaceTempOffset(zoneConfig);
 
     const effOutdoor = (typeof getEffectiveOutdoorAir === 'function') ? getEffectiveOutdoorAir() : { tAir: outdoorTemp, hasDiffuseSun: false, sunFactor: 0 };
     const tExtNow = effOutdoor.tAir ?? outdoorTemp;
@@ -2331,10 +2543,10 @@ function updateStructureTemperature(nomPiece, currentTa) {
     const intNow = calculatePassiveInternalGainsW(zoneConfig, nowDate.getHours(), nowDate.getDay());
     const phiMassNowW = solNow.massW + intNow.radiativeMassW;
 
-    // Température asymptotique instantanée du nœud Masse dans le schéma 2R2C
-    const currentTargetTm = (hCi + hOpaque > 0)
+    // Température asymptotique instantanée du nœud Masse dans le schéma 2R2C (+ offset étalonnage IR Expert)
+    const currentTargetTm = ((hCi + hOpaque > 0)
         ? ((hCi * currentTa + hOpaque * tExtNow + phiMassNowW) / (hCi + hOpaque))
-        : currentTa;
+        : currentTa) + surfaceOffset;
 
     if (!DONNEES_HABITAT[nomPiece]) {
         DONNEES_HABITAT[nomPiece] = {};
@@ -2360,11 +2572,12 @@ function updateStructureTemperature(nomPiece, currentTa) {
     }
 
     // Si pas de données, cache d'un ancien modèle (pré-2R2C), ou écart > 2.5°C : réinitialiser à l'équilibre 2R2C réaliste
-    if (modelVersion !== '2R2C_v1' || lastTstruct === undefined || isNaN(lastTstruct) || Math.abs(lastTstruct - currentTa) > 2.5 || !lastTimestamp) {
+    if (modelVersion !== '2R2C_v1' || lastTstruct === undefined || isNaN(lastTstruct) || Math.abs(lastTstruct - currentTa) > 2.5 || !lastTimestamp || (roomData.lastSurfaceOffset !== undefined && roomData.lastSurfaceOffset !== surfaceOffset)) {
         const initialTstruct = calculateEquilibriumTstruct(zoneConfig, currentTa, tExt24h);
         roomData.tStruct = parseFloat(initialTstruct.toFixed(2));
         roomData.lastTop = parseFloat(currentTargetTm.toFixed(2));
         roomData.lastTimestamp = now;
+        roomData.lastSurfaceOffset = surfaceOffset;
         roomData.modelVersion = '2R2C_v1';
         try {
             localStorage.setItem(`SOLSTICE_TSTRUCT_${nomPiece}`, JSON.stringify({
@@ -2408,6 +2621,7 @@ function updateStructureTemperature(nomPiece, currentTa) {
     roomData.tStruct = parseFloat(newTstruct.toFixed(2));
     roomData.lastTop = parseFloat(currentTargetTm.toFixed(2));
     roomData.lastTimestamp = now;
+    roomData.lastSurfaceOffset = surfaceOffset;
     roomData.modelVersion = '2R2C_v1';
     try {
         localStorage.setItem(`SOLSTICE_TSTRUCT_${nomPiece}`, JSON.stringify({
@@ -3024,21 +3238,26 @@ function isHeatingSeasonActive() {
 
 function updateHeatingSeasonDisplay() {
     const badgeEl = document.getElementById('heating-season-badge');
+    const raw = localStorage.getItem('HOUSE_CONFIG');
+    let houseConfig = {};
+    try { houseConfig = raw ? JSON.parse(raw) : {}; } catch(e) {}
+    const forcedSeason = houseConfig.global?.forcedSeason || localStorage.getItem('SOLSTICE_HEATING_MODE') || 'auto';
+    const isForcedHeating = (forcedSeason === 'heating' || forcedSeason === 'ON' || houseConfig.global?.heatingSeasonActive === true);
+
+    const forcedCb = document.getElementById('forced-heating-checkbox');
+    if (forcedCb) forcedCb.checked = isForcedHeating;
+
     if (!badgeEl) return;
 
-    const raw = localStorage.getItem('HOUSE_CONFIG');
-    const houseConfig = raw ? JSON.parse(raw) : {};
-    const forcedSeason = houseConfig.global?.forcedSeason || localStorage.getItem('SOLSTICE_HEATING_MODE') || 'auto';
-
     const isActive = isHeatingSeasonActive();
-    const tagAuto = forcedSeason.toLowerCase() === 'auto' ? ' (Auto)' : '';
+    const tagAuto = forcedSeason.toLowerCase() === 'auto' ? ' (Auto)' : ' (Forcé)';
 
     if (isActive) {
         badgeEl.innerHTML = `🔥 Saison de chauffe active${tagAuto}`;
         badgeEl.style.backgroundColor = '#FEE2E2';
         badgeEl.style.color = '#991B1B';
         badgeEl.style.border = '1px solid #FCA5A5';
-        badgeEl.title = "La température extérieure du jour ou la configuration Expert maintient la saison de chauffe active.";
+        badgeEl.title = "La température extérieure du jour ou le réglage Utilisateur/Expert maintient la saison de chauffe active.";
     } else {
         badgeEl.innerHTML = `🌱 Hors saison de chauffe${tagAuto}`;
         badgeEl.style.backgroundColor = '#E0F2FE';
@@ -3046,6 +3265,95 @@ function updateHeatingSeasonDisplay() {
         badgeEl.style.border = '1px solid #7DD3FC';
         badgeEl.title = "Les apports thermiques naturels sont suffisants.";
     }
+}
+
+window.toggleForcedHeatingSeason = function(enabled) {
+    const isForced = Boolean(enabled);
+    let houseConfig = {};
+    try {
+        const raw = localStorage.getItem('HOUSE_CONFIG');
+        houseConfig = raw ? JSON.parse(raw) : {};
+    } catch(e) {}
+    if (!houseConfig.global || typeof houseConfig.global !== 'object') {
+        houseConfig.global = {};
+    }
+    houseConfig.global.forcedSeason = isForced ? 'heating' : 'auto';
+    houseConfig.global.heatingSeasonActive = isForced;
+    localStorage.setItem('HOUSE_CONFIG', JSON.stringify(houseConfig));
+    localStorage.setItem('SOLSTICE_HEATING_MODE', houseConfig.global.forcedSeason);
+
+    if (typeof GLOBAL_HOUSE_CONFIG === 'object' && GLOBAL_HOUSE_CONFIG !== null) {
+        GLOBAL_HOUSE_CONFIG.global = { ...(GLOBAL_HOUSE_CONFIG.global || {}), ...houseConfig.global };
+    }
+    if (window.SolsticeStore && typeof window.SolsticeStore.syncAllToCloud === 'function' && !window.SolsticeInsights?.isDemoMode?.()) {
+        window.SolsticeStore.syncAllToCloud().catch(() => {});
+    }
+    updateHeatingSeasonDisplay();
+    if (typeof recalculerToutLeDashboard === 'function') {
+        recalculerToutLeDashboard();
+    } else if (typeof window.solsticeRefreshReco === 'function') {
+        window.solsticeRefreshReco();
+    }
+    return houseConfig.global.forcedSeason;
+};
+
+window.openSolsticeSettingsModal = function(open) {
+    const modal = document.getElementById('settings-modal');
+    if (!modal) return;
+    const shouldOpen = (open === undefined) ? modal.classList.contains('hidden') : Boolean(open);
+    modal.classList.toggle('hidden', !shouldOpen);
+    modal.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+
+    if (shouldOpen) {
+        // Synchroniser l'état des interrupteurs à l'ouverture
+        updateHeatingSeasonDisplay();
+        const absCb = document.getElementById('absence-mode-checkbox');
+        if (absCb && window.SolsticeInsights?.getHouseMode) {
+            absCb.checked = (window.SolsticeInsights.getHouseMode() === 'absence');
+        }
+        const bufCb = document.getElementById('include-buffer-checkbox');
+        if (bufCb) {
+            bufCb.checked = (typeof includeBufferZones !== 'undefined')
+                ? Boolean(includeBufferZones)
+                : (localStorage.getItem('SOLSTICE_INCLUDE_BUFFER') === 'true');
+        }
+        const expCb = document.getElementById('expert-mode-checkbox');
+        if (expCb && window.SolsticeInsights?.isExpertMode) {
+            expCb.checked = window.SolsticeInsights.isExpertMode();
+        }
+        const cityInput = document.getElementById('location');
+        if (cityInput && !cityInput.value) {
+            const curCity = localStorage.getItem('SOLSTICE_CITY') || document.getElementById('summary-city-name')?.textContent || '';
+            if (curCity && curCity !== '--') cityInput.value = curCity.trim();
+        }
+    }
+};
+
+window.toggleSolsticeSettingsModal = function() {
+    window.openSolsticeSettingsModal();
+};
+
+window.solsticeLogout = async function() {
+    try {
+        if (window.SolsticeInsights?.isDemoMode?.()) {
+            window.SolsticeInsights.exitDemoMode?.();
+        }
+        if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth?.signOut) {
+            await supabaseClient.auth.signOut();
+        }
+    } catch (e) {
+        console.warn('[SOLSTICE] Déconnexion :', e);
+    } finally {
+        window.location.href = 'login.html';
+    }
+};
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+            window.openSolsticeSettingsModal(false);
+        }
+    });
 }
 
 function actualiserCockpitGlobal() {
@@ -4600,6 +4908,7 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
             outdoorTemp = data.current.temp; 
             outdoorHumidity = data.current.humidity;
             outdoorWind = (data.current.wind_speed * 3.6); 
+            outdoorWindDeg = (typeof data.current.wind_deg === 'number') ? data.current.wind_deg : null;
             sunshineStatus = data.current.weather[0]?.main || 'Clouds'; 
             
             if (data.current.sunrise && data.current.sunset) {
@@ -4633,6 +4942,7 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
             localStorage.setItem('outdoorTemp', outdoorTemp);
             localStorage.setItem('outdoorHumidity', outdoorHumidity);
             localStorage.setItem('outdoorWind', outdoorWind);
+            if (outdoorWindDeg !== null) localStorage.setItem('outdoorWindDeg', String(outdoorWindDeg));
             localStorage.setItem('sunshineStatus', sunshineStatus);
 
             const envPayload = {
@@ -4640,6 +4950,7 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
                 rh_ext: outdoorHumidity,
                 sun_status: sunshineStatus,
                 wind_speed: outdoorWind,
+                wind_deg: outdoorWindDeg,
                 p_ext: outdoorPressure
             };
             localStorage.setItem('SOLSTICE_ENV_DATA', JSON.stringify(envPayload));
@@ -4649,6 +4960,7 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
                     outdoorTemp,
                     outdoorHumidity,
                     outdoorWind,
+                    outdoorWindDeg,
                     sunshineStatus,
                     hourlyExtForecast: window.hourlyExtForecast,
                     futureHourlyForecast: window.futureHourlyForecast
@@ -5037,7 +5349,12 @@ window.SolsticeEngine = {
     },
 
     isOutdoorZone: typeof isOutdoorZone !== 'undefined' ? isOutdoorZone : null,
+    isSolarBufferZone: typeof isSolarBufferZone !== 'undefined' ? isSolarBufferZone : null,
     isBufferZone: typeof isBufferZone !== 'undefined' ? isBufferZone : null,
+    getWindowMaskFactor: typeof getWindowMaskFactor !== 'undefined' ? getWindowMaskFactor : null,
+    computeVenturiFactor: typeof computeVenturiFactor !== 'undefined' ? computeVenturiFactor : null,
+    isHeatingSeasonActive: typeof isHeatingSeasonActive !== 'undefined' ? isHeatingSeasonActive : null,
+    toggleForcedHeatingSeason: typeof window !== 'undefined' && typeof window.toggleForcedHeatingSeason === 'function' ? window.toggleForcedHeatingSeason : null,
     getZoneConfigByName: typeof getZoneConfigByName !== 'undefined' ? getZoneConfigByName : null,
     calculateGlobalHabitatMetrics: typeof calculateGlobalHabitatMetrics !== 'undefined' ? calculateGlobalHabitatMetrics : null,
     calculatePMV: typeof calculatePMV !== 'undefined' ? calculatePMV : null,
@@ -5062,6 +5379,7 @@ window.SolsticeEngine = {
     calculateHabitatHarmonyScore: typeof calculateHabitatHarmonyScore !== 'undefined' ? calculateHabitatHarmonyScore : (typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null),
     hasOpenableWindows: typeof hasOpenableWindows !== 'undefined' ? hasOpenableWindows : null,
     normalizeSensorPayload: typeof normalizeSensorPayload !== 'undefined' ? normalizeSensorPayload : null,
+    stripAccidentalDemoData: typeof stripAccidentalDemoData !== 'undefined' ? stripAccidentalDemoData : null,
     getConnectedHouseId: typeof getConnectedHouseId !== 'undefined' ? getConnectedHouseId : null,
     getUserAccessibleHouses: typeof getUserAccessibleHouses !== 'undefined' ? getUserAccessibleHouses : null,
 
