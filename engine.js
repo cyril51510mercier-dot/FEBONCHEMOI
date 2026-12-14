@@ -605,11 +605,37 @@ function isBufferZone(nomPiece, zoneConfig) {
         // Une véranda ou loggia non chauffée se comporte thermiquement comme un espace tampon solaire
         if (isSolarBufferZone(nomPiece, zoneConfig)) {
             const heatSys = zoneConfig.equipment?.heating?.system || 'none';
-            if (!heatSys || heatSys === 'none') return true;
+            return !heatSys || heatSys === 'none';
         }
     }
     const nameLower = (nomPiece || '').toLowerCase();
-    return nameLower.includes('garage') || nameLower.includes('cave') || nameLower.includes('cellier') || nameLower.includes('grenier') || isSolarBufferZone(nomPiece, zoneConfig);
+    return nameLower.includes('garage') || nameLower.includes('cave') || nameLower.includes('cellier') || nameLower.includes('grenier');
+}
+
+if (typeof window !== 'undefined' && typeof window.showSolsticeToast !== 'function') {
+    window.showSolsticeToast = function(message, type = 'info', durationMs = 4500) {
+        if (typeof console !== 'undefined') {
+            if (type === 'error') console.error('[SOLSTICE]', message);
+            else console.log('[SOLSTICE]', message);
+        }
+        if (typeof document === 'undefined' || !document.body) return;
+        let container = document.getElementById('solstice-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'solstice-toast-container';
+            container.className = 'solstice-toast-container';
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        toast.className = `solstice-toast solstice-toast--${type}`;
+        toast.textContent = String(message || '');
+        container.appendChild(toast);
+        if (typeof setTimeout === 'function') {
+            setTimeout(() => {
+                if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
+            }, durationMs);
+        }
+    };
 }
 
 window.toggleIncludeBuffer = function(checked) {
@@ -625,19 +651,34 @@ window.toggleIncludeBuffer = function(checked) {
 };
 
 window.addEventListener('load', async () => {
+    const pathName = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname : '';
+    const isSetupPage = /setup\.html$/i.test(pathName);
+    const isRecoPage = /reco\.html$/i.test(pathName);
+
     if (window.SolsticeStore && window.SolsticeStore.init) {
         await window.SolsticeStore.init();
     }
 
     const savedConfig = localStorage.getItem('HOUSE_CONFIG');
-    if (savedConfig && Object.keys(JSON.parse(savedConfig)).length > 0) { 
-        GLOBAL_HOUSE_CONFIG = JSON.parse(savedConfig); 
-        rafraichirCapteursDepuisConfig();
-    } else { 
-        alert("Aucune configuration trouvée. Veuillez paramétrer l'habitat."); 
-        window.location.href = 'setup.html'; 
-        return; 
+    if (savedConfig) {
+        try {
+            const parsedCfg = JSON.parse(savedConfig);
+            if (parsedCfg && Object.keys(parsedCfg).length > 0) {
+                GLOBAL_HOUSE_CONFIG = parsedCfg;
+                rafraichirCapteursDepuisConfig();
+            }
+        } catch(e) {}
     }
+
+    if (!GLOBAL_HOUSE_CONFIG || Object.keys(GLOBAL_HOUSE_CONFIG).length === 0) {
+        if (!isSetupPage) {
+            window.showSolsticeToast?.("Aucune configuration trouvée. Redirection vers la configuration de l'habitat...", 'warn', 2500);
+            window.location.href = 'setup.html';
+        }
+        return;
+    }
+
+    if (isSetupPage) return;
 
     const savedSelection = localStorage.getItem('SOLSTICE_SELECTION_PIECES');
     if (savedSelection) {
@@ -3333,7 +3374,7 @@ window.openSolsticeSettingsModal = function(open) {
         }
         const cityInput = document.getElementById('location');
         if (cityInput && !cityInput.value) {
-            const curCity = localStorage.getItem('SOLSTICE_CITY') || document.getElementById('summary-city-name')?.textContent || '';
+            const curCity = localStorage.getItem('location') || localStorage.getItem('SOLSTICE_CITY') || document.getElementById('summary-city-name')?.textContent || '';
             if (curCity && curCity !== '--') cityInput.value = curCity.trim();
         }
     }
@@ -4743,7 +4784,10 @@ function rechercherMeteoParNomVille(city) {
         }
     }
 
-    const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(city)}&limit=1&appid=${apiKey}`;
+    const proxyBase = String(GLOBAL_HOUSE_CONFIG?.global?.weatherProxyUrl || '').trim().replace(/\/+$/, '');
+    const geoUrl = proxyBase
+        ? `${proxyBase}?mode=geo&q=${encodeURIComponent(city)}`
+        : `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(city)}&limit=1&appid=${apiKey}`;
     
     fetch(geoUrl)
         .then(res => {
@@ -4907,7 +4951,10 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
     const summaryEl = document.getElementById('weatherSummary');
     if (summaryEl) summaryEl.innerHTML = '<span class="muted-text">⏳ Chargement de la météo (One Call)...</span>';
 
-    const oneCallUrl = `https://api.openweathermap.org/data/3.0/onecall?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric&lang=fr`;
+    const proxyBase = String(GLOBAL_HOUSE_CONFIG?.global?.weatherProxyUrl || '').trim().replace(/\/+$/, '');
+    const oneCallUrl = proxyBase
+        ? `${proxyBase}?mode=onecall&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`
+        : `https://api.openweathermap.org/data/3.0/onecall?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric&lang=fr`;
 
     fetch(oneCallUrl)
         .then(res => {
@@ -5143,7 +5190,7 @@ window.synchroniserTouteLaMaison = async function(event) {
     }
 
     if (SELECTION_PIECES.length === 0) {
-        alert("⚠️ Sélectionnez au moins une pièce à scanner !");
+        window.showSolsticeToast?.("⚠️ Sélectionnez au moins une pièce à scanner !", 'warn');
         return;
     }
 
@@ -5287,7 +5334,7 @@ window.synchroniserTouteLaMaison = async function(event) {
         
     } catch (error) { 
         console.error("Erreur Bulk Scan:", error); 
-        alert("❌ Erreur lors du scan des capteurs : " + (error.message || error)); 
+        window.showSolsticeToast?.("❌ Erreur lors du scan des capteurs : " + (error.message || error), 'error'); 
     } finally {
         if (btn) {
             btn.innerHTML = "⚡ Super Scan";
@@ -5299,12 +5346,12 @@ window.synchroniserTouteLaMaison = async function(event) {
 window.voirRecommandations = function(nomPiece) {
     const zoneConfig = getZoneConfigByName(nomPiece);
     if (isOutdoorZone(nomPiece, zoneConfig)) {
-        alert("⚠️ Les pièces extérieures ne disposent pas de plan d'action d'aéraulique ou de confort intérieur.");
+        window.showSolsticeToast?.("⚠️ Les pièces extérieures ne disposent pas de plan d'action d'aéraulique ou de confort intérieur.", 'warn');
         return;
     }
 
     if (!DONNEES_HABITAT[nomPiece]) { 
-        alert("Actualisez d'abord les capteurs !"); 
+        window.showSolsticeToast?.("Actualisez d'abord les capteurs !", 'warn'); 
         return; 
     }
 
@@ -5345,6 +5392,41 @@ window.voirRecommandations = function(nomPiece) {
 // ============================================================
 
 window.SolsticeEngine = {
+    ENERGY_EFFICIENCIES: {
+        elec_direct: 1.00,
+        pac_air_eau: 3.20,
+        pac_air_air: 3.00,
+        gaz_condens: 0.95,
+        gaz_basse_temp: 0.87,
+        gaz_classique: 0.78,
+        granules: 0.88,
+        fioul: 0.85,
+        gaz: 0.90,
+        elec: 1.00
+    },
+    ENERGY_RAW_PRICES: {
+        elec_direct: 0.2516,
+        pac_air_eau: 0.2516,
+        pac_air_air: 0.2516,
+        gaz_condens: 0.1180,
+        gaz_basse_temp: 0.1180,
+        gaz_classique: 0.1180,
+        granules: 0.0890,
+        fioul: 0.1350,
+        gaz: 0.1180,
+        elec: 0.2516
+    },
+    getEnergyRawPricePerKwh(type = 'elec_direct') {
+        return this.ENERGY_RAW_PRICES[type] ?? 0.2516;
+    },
+    getEnergyEffectivePricePerKwh(type = 'elec_direct') {
+        if (this.ENERGY_COSTS[type]?.pricePerKwh) return this.ENERGY_COSTS[type].pricePerKwh;
+        return this.getEnergyRawPricePerKwh(type) / this.getGeneratorEfficiency(type);
+    },
+    getGeneratorEfficiency(type = 'elec_direct') {
+        return this.ENERGY_EFFICIENCIES[type] ?? 1.0;
+    },
+
     ENERGY_COSTS: {
         elec_direct: { pricePerKwh: 0.2516, label: "Électricité (Tarif Réglementé)" },
         pac_air_eau: { pricePerKwh: 0.2516 / 3.2, label: "PAC Air/Eau (COP moyen 3,2)" },
@@ -5519,22 +5601,7 @@ window.SolsticeEngine = {
             simTr += (dTaHeat * 0.55 * rf);
         }
 
-        // 4. Brasseur d'air (Été : vitesse d'air selon équipement | Hiver : gradient réel de stratification sous plafond haut)
-        if (checkedActionKeys.includes('fan_on')) {
-            const fanType = zCfg?.equipment?.fanSystem || 'mobile';
-            const dVel = (fanType === 'plafond') ? 0.35 : 0.25;
-            simVel += dVel * rf;
-        }
-        if (checkedActionKeys.includes('fan_destrat')) {
-            const emitter = zCfg?.equipment?.heating?.system || 'convection';
-            const gammaMap = { convection: 0.85, radiator_steel: 0.55, radiator_cast: 0.40, floor: 0.18, none: 0.45 };
-            const gamma = gammaMap[emitter] || 0.55;
-            const dTaStrat = Math.min(1.4, Math.max(0.20, 0.55 * gamma * Math.max(0.6, height - 1.4)));
-            simTa += dTaStrat * rf;
-            simTr += (dTaStrat * 0.45) * rf;
-        }
-
-        // 5. Purge humidité / Ré-humidification / VMC pilotable : bilan exact HA (g/m³)
+        // 4. Purge humidité / Ré-humidification / VMC pilotable : bilan exact HA (g/m³)
         if (checkedActionKeys.includes('vmc_boost') || checkedActionKeys.includes('open_win_humidity')) {
             const ahIn = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(baseState.ta, baseState.rh) : 10;
             const ahOut = this.calculateAbsoluteHumidity ? this.calculateAbsoluteHumidity(tExt, rhExt) : 7;
@@ -5573,38 +5640,6 @@ window.SolsticeEngine = {
             const dTaVmcCool = Math.min(1.2, Math.max(0.15, qVmcCoolW / Math.max(40, (hCi * 0.35) + hRapide)));
             simTa = Math.max(tExt, simTa - (dTaVmcCool * rf));
             simTr -= (dTaVmcCool * 0.40 * rf);
-        }
-
-        // 6. Ajustement vestimentaire exact (résolution Fanger pour ramener le PMV vers 0.00 dans cette pièce)
-        const basePmvNow = this.calculatePMV(baseState.ta, baseState.tr, baseState.vel, baseState.rh, baseState.met, baseState.clo);
-        if (checkedActionKeys.includes('clothing_adjust_warm')) {
-            const neededDeltaClo = Math.min(0.45, Math.max(0.15, Math.abs(basePmvNow) * 0.55));
-            simClo += neededDeltaClo * rf;
-        }
-        if (checkedActionKeys.includes('clothing_adjust_cool')) {
-            const neededRemoveClo = Math.min(0.35, Math.max(0.15, Math.abs(basePmvNow) * 0.50));
-            simClo = Math.max(0.30, simClo - (neededRemoveClo * rf));
-        }
-
-        // 7. Appoint ciblé thermostat / plancher chauffant : hausse thermique requise pour ramener le PMV de la pièce vers le confort (-0.20)
-        if (checkedActionKeys.includes('heating_boost_comfort') || checkedActionKeys.includes('floor_inertia')) {
-            const deficitPmv = Math.max(0.25, (-0.15) - basePmvNow);
-            const neededDeltaTop = Math.min(1.5, Math.max(0.45, deficitPmv * 2.1));
-            const emitter = zCfg?.equipment?.heating?.system || 'convection';
-            const radShare = (emitter === 'floor') ? 0.55 : (emitter === 'radiator_cast' ? 0.45 : 0.32);
-            simTa += (neededDeltaTop * (1.0 + (0.3 - radShare))) * rf;
-            simTr += (neededDeltaTop * (0.7 + radShare)) * rf;
-        }
-        if (checkedActionKeys.includes('heating_cut')) {
-            if (baseState.ta > 20.5 || basePmvNow > 0.20) {
-                const excessT = Math.min(1.2, Math.max(0.3, (baseState.ta - 20.0) * 0.5));
-                simTa -= excessT * rf;
-            }
-        }
-        if (checkedActionKeys.includes('cooling_setpoint_eco')) {
-            if (baseState.ta < 25.0) {
-                simTa += Math.min(0.8, Math.max(0.25, (25.5 - baseState.ta) * 0.35)) * rf;
-            }
         }
 
         const pmvSim = this.calculatePMV(simTa, simTr, simVel, simRh, baseState.met, simClo);
@@ -5784,9 +5819,11 @@ window.SolsticeEngine = {
 };
 
 document.addEventListener('visibilitychange', async () => {
+    const pathName = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname : '';
+    if (/(setup|reco|login|vitrine)\.html$/i.test(pathName)) return;
     if (document.visibilityState === 'visible' && window.SolsticeStore) {
         await window.SolsticeStore.init();
-        recalculerToutLeDashboard();
+        if (typeof recalculerToutLeDashboard === 'function') recalculerToutLeDashboard();
     }
 });
 

@@ -23,8 +23,8 @@
         'SOLSTICE_SELECTION_PIECES', 'SOLSTICE_HISTORY_LOG', 'SOLSTICE_DAILY_STATS',
         'SOLSTICE_AI_MODEL', 'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_AI_ANOMALIES',
         'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE', 'SOLSTICE_HOURLY_FORECAST',
-        'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'SOLSTICE_INCLUDE_BUFFER',
-        'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'sunshineStatus', 'location',
+        'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'SOLSTICE_HEATING_MODE', 'SOLSTICE_INCLUDE_BUFFER',
+        'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'outdoorWindDeg', 'sunshineStatus', 'location',
         'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
         'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
         'SOLSTICE_ACTIVE_HOUSE_ID', 'SOLSTICE_LAST_LOADED_HOUSE_ID'
@@ -511,7 +511,7 @@
         if (existing) return;
         const bar = document.createElement('div');
         bar.id = 'solstice-demo-banner';
-        bar.style.cssText = 'background: linear-gradient(90deg, #1E1B4B 0%, #312E81 55%, #78350F 100%); border-bottom: 1px solid rgba(251, 191, 36, 0.45); color: #F8FAFC; padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; font-family: system-ui, -apple-system, sans-serif; z-index: 9999; position: relative;';
+        bar.style.cssText = 'background: linear-gradient(90deg, #1E1B4B 0%, #312E81 55%, #78350F 100%); border-bottom: 1px solid rgba(251, 191, 36, 0.45); color: #F8FAFC; padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; font-family: system-ui, -apple-system, sans-serif; z-index: 40; position: relative;';
         bar.innerHTML = `
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="background:#F59E0B; color:#0F172A; font-weight:900; font-size:0.7rem; padding:2px 8px; border-radius:999px; letter-spacing:0.04em;">MODE DÉMO</span>
@@ -560,7 +560,7 @@
 
         const uWall = getZoneWallU(zoneConfig);
         // Pont thermique d'angle pris en compte via R_si = 0.25 (ISO 13788) + étalonnage IR Expert éventuel
-        const wallAdjExt = [zoneConfig?.adjW1, zoneConfig?.adjW2, zoneConfig?.adjW3, zoneConfig?.adjW4, zoneConfig?.adj?.wall1, zoneConfig?.adj?.wall2, zoneConfig?.adj?.wall3, zoneConfig?.adj?.wall4].some(a => a === 'outside');
+        const wallAdjExt = [zoneConfig?.adj?.wall1, zoneConfig?.adj?.wall2, zoneConfig?.adj?.wall3, zoneConfig?.adj?.wall4].some(a => a === 'outside');
         const wallFactor = wallAdjExt || !zoneConfig ? 1.0 : 0.45;
         const rawSurfOffset = parseFloat(zoneConfig?.surfaceCalibration?.tempOffsetC);
         const surfOffset = isNaN(rawSurfOffset) ? 0 : Math.max(-5, Math.min(5, rawSurfOffset));
@@ -770,7 +770,7 @@
         let beforeWakeupSum = 0, afterWakeupSum = 0;
         let zonesCount = 0;
 
-        const energyCosts = {
+        const fallbackCosts = {
             elec_direct: 0.2516, pac_air_eau: 0.2516 / 3.2, pac_air_air: 0.2516 / 3.0,
             gaz_condens: 0.1180 / 0.95, gaz_basse_temp: 0.1180 / 0.87, gaz_classique: 0.1180 / 0.78,
             granules: 0.0890, fioul: 0.1350
@@ -803,7 +803,9 @@
             const area = pBefore.area || 15;
             const rData = (scanData && scanData[zName]) || { ta: 20, rh: 50 };
             const eSrc = zone.equipment?.heating?.energySource || globalEnergy;
-            const costKwh = energyCosts[eSrc] || 0.2516;
+            const costKwh = eng.getEnergyEffectivePricePerKwh
+                ? eng.getEnergyEffectivePricePerKwh(eSrc)
+                : (eng.ENERGY_COSTS?.[eSrc]?.pricePerKwh ?? fallbackCosts[eSrc] ?? 0.2516);
 
             const kwhB = (effHBefore * djuHours) / 1000 * 0.72;
             const kwhA = (effHAfter * djuHours) / 1000 * 0.72;
@@ -1809,6 +1811,43 @@ Timer.set(60000, true, function () {
 });`;
     }
 
+    function getWeatherProxyEdgeFunctionGuide() {
+        return `// Edge Function Supabase (Deno) — Proxy Météo sécurisé (masque OPENWEATHER_API_KEY côté serveur)
+// Déploiement :
+//   supabase secrets set OPENWEATHER_API_KEY=VOTRE_CLE_OPENWEATHER
+//   supabase functions deploy solstice-weather-proxy --no-verify-jwt
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  try {
+    const apiKey = Deno.env.get("OPENWEATHER_API_KEY");
+    if (!apiKey) return new Response(JSON.stringify({ error: "OPENWEATHER_API_KEY missing" }), { status: 500, headers: corsHeaders });
+    const url = new URL(req.url);
+    const mode = url.searchParams.get("mode") || "onecall";
+    let targetUrl = "";
+    if (mode === "geo") {
+      const q = url.searchParams.get("q") || "Paris";
+      targetUrl = \`https://api.openweathermap.org/geo/1.0/direct?q=\${encodeURIComponent(q)}&limit=1&appid=\${apiKey}\`;
+    } else {
+      const lat = url.searchParams.get("lat") || "49.2583";
+      const lon = url.searchParams.get("lon") || "4.0317";
+      targetUrl = \`https://api.openweathermap.org/data/3.0/onecall?lat=\${encodeURIComponent(lat)}&lon=\${encodeURIComponent(lon)}&appid=\${apiKey}&units=metric&lang=fr\`;
+    }
+    const upstream = await fetch(targetUrl);
+    const data = await upstream.text();
+    return new Response(data, { status: upstream.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+});`;
+    }
+
     // ========================================================================
     // 4B. GRAPHIQUES D'HISTORIQUE 24H / 7 JOURS (SVG INTERACTIF)
     // ========================================================================
@@ -2580,6 +2619,7 @@ Timer.set(60000, true, function () {
         getSupabaseHistorySql,
         getMultiHouseSetupSql,
         getShellyBluGatewayGuide,
+        getWeatherProxyEdgeFunctionGuide,
         renderIndexInsights,
         renderPiecesInsights,
         renderCompletedProofsHtml,

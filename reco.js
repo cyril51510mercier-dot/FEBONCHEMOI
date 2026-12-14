@@ -110,7 +110,6 @@ document.addEventListener('DOMContentLoaded', function() {
         let currentZoneId = 'all';
         sessionStorage.setItem('currentZoneId', 'all');
 
-        const zoneSelect = document.getElementById('zoneSelect');
         const containerImmediate = document.getElementById('container-immediate');
         const containerAnticipated = document.getElementById('container-anticipated');
         const containerStrategic = document.getElementById('container-strategic');
@@ -538,18 +537,22 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function isBufferZone(zId, zone) {
+            if (engine.isBufferZone) return engine.isBufferZone(zone?.name || zId, zone);
             const id = (zId || '').toLowerCase();
             const name = (zone?.name || '').toLowerCase();
             const isSolarBuf = (Array.isArray(zone?.usages) && (zone.usages.includes('veranda') || zone.usages.includes('loggia'))) ||
                 id.includes('veranda') || name.includes('véranda') || name.includes('veranda') || id.includes('loggia') || name.includes('loggia');
-            const heatSys = zone?.equipment?.heating?.system || 'none';
-            if (isSolarBuf && (!heatSys || heatSys === 'none')) return true;
-            return id.includes('garage') || id.includes('cave') || id.includes('cellier') ||
-                   name.includes('garage') || name.includes('cave') || name.includes('cellier') ||
+            if (isSolarBuf) {
+                const heatSys = zone?.equipment?.heating?.system || 'none';
+                return !heatSys || heatSys === 'none';
+            }
+            return id.includes('garage') || id.includes('cave') || id.includes('cellier') || id.includes('grenier') ||
+                   name.includes('garage') || name.includes('cave') || name.includes('cellier') || name.includes('grenier') ||
                    zone?.usages?.includes('buffer') || zone?.usages?.includes('unheated');
         }
 
         function getAbsoluteHumidity(ta, rh) {
+            if (engine.calculateAbsoluteHumidity) return engine.calculateAbsoluteHumidity(ta, rh);
             const pSat = 6.112 * Math.exp((17.67 * ta) / (ta + 243.5));
             const pv = pSat * (rh / 100);
             return (216.7 * pv) / (ta + 273.15);
@@ -557,21 +560,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
         function getEnergyCostPerKwh(zoneConfig) {
             const energyType = zoneConfig?.equipment?.heating?.energySource || globalConfig?.mainEnergySource || 'elec_direct';
-            const energyCosts = {
+            if (engine.getEnergyRawPricePerKwh) return engine.getEnergyRawPricePerKwh(energyType);
+            const rawPrices = {
                 elec_direct: 0.2516,
-                pac_air_eau: 0.2516 / 3.2,
-                pac_air_air: 0.2516 / 3.0,
+                pac_air_eau: 0.2516,
+                pac_air_air: 0.2516,
                 gaz_condens: 0.1180,
                 gaz_basse_temp: 0.1180,
                 gaz_classique: 0.1180,
                 granules: 0.0890,
                 fioul: 0.1350
             };
-            return energyCosts[energyType] || 0.2516;
+            return rawPrices[energyType] || 0.2516;
         }
 
         function getGeneratorEfficiency(zoneConfig) {
             const energyType = zoneConfig?.equipment?.heating?.energySource || globalConfig?.mainEnergySource || 'elec_direct';
+            if (engine.getGeneratorEfficiency) return engine.getGeneratorEfficiency(energyType);
             const efficiencies = {
                 elec_direct: 1.0,
                 pac_air_eau: 3.2,
@@ -579,8 +584,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 gaz_condens: 0.95,
                 gaz_basse_temp: 0.87,
                 gaz_classique: 0.78,
-                granules: 0.85,
-                fioul: 0.88
+                granules: 0.88,
+                fioul: 0.85
             };
             return efficiencies[energyType] || 1.0;
         }
@@ -601,26 +606,6 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             if (Object.keys(zonesMap).length === 0) zonesMap['salon'] = 'Salon';
             return zonesMap;
-        }
-
-        function setupZoneSelector() {
-            if (!zoneSelect) return;
-            zoneSelect.innerHTML = '';
-            const zonesMap = getAvailableZonesMap();
-
-            Object.keys(zonesMap).forEach(zId => {
-                const opt = document.createElement('option');
-                opt.value = zId;
-                opt.textContent = `📍 ${zonesMap[zId]}`;
-                if (zId === currentZoneId || zonesMap[zId] === currentZoneId) opt.selected = true;
-                zoneSelect.appendChild(opt);
-            });
-
-            const optAll = document.createElement('option');
-            optAll.value = 'all';
-            optAll.textContent = '🌐 Toutes les pièces';
-            if (currentZoneId === 'all') optAll.selected = true;
-            zoneSelect.appendChild(optAll);
         }
 
         // ============================================================
@@ -820,16 +805,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     anticipate_sun:       { icon: '🛡️', equip: 'VOLETS / STORES', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
                     sun_heat:             { icon: '☀️', equip: 'VOLETS / RIDEAUX', bg: 'rgba(234, 179, 8, 0.16)', color: '#FDE047', border: 'rgba(250, 204, 21, 0.35)' },
                     shutter_close_night:  { icon: '🌙', equip: 'VOLETS', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: 'rgba(129, 140, 248, 0.38)' },
-                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', border: 'rgba(167, 139, 250, 0.38)' },
-                    clothing_adjust_warm: { icon: '🧥', equip: 'TENUE (CLO)', bg: 'rgba(217, 70, 239, 0.16)', color: '#F0ABFC', border: 'rgba(232, 121, 249, 0.35)' },
-                    clothing_adjust_cool: { icon: '👕', equip: 'TENUE (CLO)', bg: 'rgba(6, 182, 212, 0.16)', color: '#67E8F9', border: 'rgba(34, 211, 238, 0.35)' },
-                    heating_boost_comfort:{ icon: '🌡️', equip: 'THERMOSTAT', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
-                    heating_cut:          { icon: '🌡️', equip: 'ROBINET / THERM.', bg: 'rgba(16, 185, 129, 0.15)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
-                    bedroom_temp:         { icon: '🛏️', equip: 'CONSIGNE NUIT', bg: 'rgba(16, 185, 129, 0.15)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
-                    floor_inertia:        { icon: '♨️', equip: 'PLANCHER CHAUFF.', bg: 'rgba(239, 68, 68, 0.16)', color: '#FCA5A5', border: 'rgba(248, 113, 113, 0.35)' },
-                    fan_on:               { icon: '💨', equip: 'BRASSEUR D\'AIR', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
-                    fan_destrat:          { icon: '🔄', equip: 'BRASSEUR PLAFOND', bg: 'rgba(245, 158, 11, 0.16)', color: '#FCD34D', border: 'rgba(251, 191, 36, 0.38)' },
-                    cooling_setpoint_eco: { icon: '❄️', equip: 'CLIMATISATION', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' }
+                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', border: 'rgba(167, 139, 250, 0.38)' }
                 };
                 return map[actionKey] || { icon: '⚙️', equip: 'ÉQUIPEMENT', bg: 'rgba(30, 41, 59, 0.85)', color: '#CBD5E1', border: '#334155' };
             }
@@ -951,39 +927,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     const deltaTRel = Math.max(1.0, ta - tExtNow);
                     kwh100 = ((effDeltaH * deltaTRel * radReleaseH) / 1000) / eerClim;
                     physicsProof = `Libération vitrage ΔH=${effDeltaH.toFixed(2)} W/K × ΔT=${deltaTRel.toFixed(1)}°C × ${radReleaseH}h (EER ${eerClim.toFixed(1)})`;
-                } else if (actionKey === 'clothing_adjust_warm') {
-                    const dClo = Math.max(0.15, simRes.simClo - totalClo);
-                    const dTopEquiv = solveFangerEquivalentDeltaT(simRes.pmv, roomPmv);
-                    kwh100 = ((hTotalRoomWPerK * dTopEquiv * occHours) / 1000) / etaGen;
-                    physicsProof = `+${dClo.toFixed(2)} Clo ≡ +${dTopEquiv.toFixed(2)}°C opératifs Fanger × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ${occHours}h d'occupation`;
-                } else if (actionKey === 'clothing_adjust_cool') {
-                    const dClo = Math.max(0.15, totalClo - simRes.simClo);
-                    const dTopEquiv = solveFangerEquivalentDeltaT(simRes.pmv, roomPmv);
-                    kwh100 = ((hTotalRoomWPerK * dTopEquiv * occHours) / 1000) / eerClim;
-                    physicsProof = `-${dClo.toFixed(2)} Clo ≡ -${dTopEquiv.toFixed(2)}°C opératifs Fanger × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ${occHours}h`;
-                } else if (actionKey === 'heating_cut') {
-                    // Écrêtage de surchauffe ou restitution de la réserve des parois (H_ci * (Tm - Ta_cible))
-                    const excessTa = Math.max(0.5, (ta > 20.0 ? (ta - 19.8) : 0.8) + Math.max(0, (tStruct - 19.5) * 0.4));
-                    const durInertiaH = parseFloat(Math.min(10.0, Math.max(3.0, tau * 0.35)).toFixed(1));
-                    kwh100 = ((hTotalRoomWPerK * excessTa * durInertiaH) / 1000) / etaGen;
-                    physicsProof = `H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ΔT=${excessTa.toFixed(2)}°C × ${durInertiaH}h (inertie τ=${tau.toFixed(0)}h, parois ${tStruct.toFixed(1)}°C)`;
-                } else if (actionKey === 'bedroom_temp') {
-                    const nightInt = integrateNightDegreeHours(false);
-                    const sleepTargetT = 17.5;
-                    const deltaSleep = Math.max(0.6, ta - sleepTargetT);
-                    kwh100 = ((hTotalRoomWPerK * deltaSleep * nightInt.nightHours) / 1000) / etaGen;
-                    physicsProof = `H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × abaissement -${deltaSleep.toFixed(1)}°C (vers ${sleepTargetT}°C) × ${nightInt.nightHours}h de nuit`;
-                } else if (actionKey === 'heating_boost_comfort') {
-                    // Appoint actif : énergie nécessaire pour réchauffer la capacité couplée 2R2C + compenser H_total sur la durée d'occupation
-                    const dTopBoost = Math.max(0.45, ((simRes.simTa - ta) + (simRes.simTr - tr)) * 0.5);
-                    const boostWh = (cCoupledWhPerK * dTopBoost * 0.45) + (hTotalRoomWPerK * dTopBoost * occHours);
-                    kwh100 = -((boostWh / 1000) / etaGen);
-                    physicsProof = `Appoint +${dTopBoost.toFixed(2)}°C : relance masse (${Math.round(cCoupledWhPerK)} Wh/K) + maintien H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${occHours}h`;
-                } else if (actionKey === 'floor_inertia') {
-                    const dOverheatAvoided = Math.max(0.5, (18.0 / Math.max(10.0, tau)) * 0.75);
-                    const slabHours = parseFloat(Math.min(8.0, Math.max(3.5, tau * 0.25)).toFixed(1));
-                    kwh100 = ((hTotalRoomWPerK * dOverheatAvoided * slabHours) / 1000) / etaGen;
-                    physicsProof = `Anticipation dalle (τ=${tau.toFixed(0)}h) évitant +${dOverheatAvoided.toFixed(2)}°C de dépassement × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${slabHours}h`;
                 } else if (actionKey === 'open_win_humidity' || actionKey === 'vmc_boost') {
                     const ventCalc = (engine.calculateDifferentialVentilation)
                         ? engine.calculateDifferentialVentilation(zone, roomData, envDataGlobal)
@@ -1055,20 +998,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     const coolDurH = (tStruct >= 23.5) ? 2.5 : 1.2;
                     kwh100 = ((0.34 * qWin * deltaTCool * coolDurH) / 1000) / eerClim;
                     physicsProof = `Tirage naturel ${Math.round(qWin)} m³/h × ΔT=${deltaTCool.toFixed(1)}°C × ${coolDurH}h (EER ${eerClim.toFixed(1)})`;
-                } else if (actionKey === 'fan_on') {
-                    const dTopEquiv = solveFangerEquivalentDeltaT(simRes.pmv, roomPmv);
-                    const fanElecKwh = (0.025 * occHours); // Consommation électrique réelle du ventilateur (~25 W)
-                    kwh100 = Math.max(0.05, (((hTotalRoomWPerK * dTopEquiv * occHours) / 1000) / eerClim) - fanElecKwh);
-                    physicsProof = `Vitesse air +${(simRes.simVel - vel).toFixed(2)} m/s ≡ -${dTopEquiv.toFixed(2)}°C Fanger × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${occHours}h (déduit 25W moteur)`;
-                } else if (actionKey === 'fan_destrat') {
-                    const dTaGain = Math.max(0.20, simRes.simTa - ta);
-                    const fanElecKwh = (0.022 * occHours);
-                    kwh100 = Math.max(0.05, (((hTotalRoomWPerK * dTaGain * occHours) / 1000) / etaGen) - fanElecKwh);
-                    physicsProof = `Plafond ${height.toFixed(2)} m : +${dTaGain.toFixed(2)}°C rabattus × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ${occHours}h (déduit 22W moteur)`;
-                } else if (actionKey === 'cooling_setpoint_eco') {
-                    const deltaCoolSetpoint = Math.max(1.0, 26.0 - Math.min(25.0, ta));
-                    kwh100 = ((hTotalRoomWPerK * deltaCoolSetpoint * occHours) / 1000) / eerClim;
-                    physicsProof = `H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ΔT_consigne ${deltaCoolSetpoint.toFixed(1)}°C × ${occHours}h (EER ${eerClim.toFixed(1)})`;
                 }
 
                 return {
@@ -2312,10 +2241,6 @@ document.addEventListener('DOMContentLoaded', function() {
         // CARTE D'ARBITRAGE COURT TERME VS LONG TERME
         // ============================================================
         const SHORT_TERM_KEYS = new Set([
-            'clothing_adjust_warm',
-            'clothing_adjust_cool',
-            'heating_boost_comfort',
-            'fan_on',
             'open_win_humidity',
             'open_win_humidify',
             'free_heating',
@@ -2330,9 +2255,6 @@ document.addEventListener('DOMContentLoaded', function() {
             'shutter_open_night',
             'thermal_curtain',
             'anticipate_sun',
-            'floor_inertia',
-            'bedroom_temp',
-            'heating_cut',
             'free_cooling',
             'wall_precool',
             'wall_preheat',
@@ -2698,15 +2620,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else if (group.actionKey === 'sun_heat') {
                     groupTitle = `Ouvrir les volets/rideaux au soleil (${totalRooms} pièces exposées)`;
                     groupText = `Ouvrez grand les protections dans ces ${totalRooms} pièces ensoleillées pour chauffer gratuitement l'air et les parois.`;
-                } else if (group.actionKey === 'clothing_adjust_warm') {
-                    groupTitle = `Ajouter une couche vestimentaire (+0.25 Clo — ${totalRooms} pièces)`;
-                    groupText = `Ciel sans soleil direct : gardez les volets ouverts pour la lumière du jour et ajoutez un pull fin ou gilet pour gagner +0,38 PMV sans surchauffer.`;
-                } else if (group.actionKey === 'heating_cut') {
-                    groupTitle = `Baisser le chauffage de -1 °C (${totalRooms} pièces)`;
-                    groupText = `Valorisez la chaleur déjà présente dans ces ${totalRooms} pièces en abaissant le thermostat ou robinet thermostatique d'un cran (-1 °C).`;
-                } else if (group.actionKey === 'heating_boost_comfort') {
-                    groupTitle = `Appoint ciblé thermostat / robinet +0,5 °C (${totalRooms} pièces)`;
-                    groupText = `Inconfort frais marqué sans relais solaire : relevez légèrement le thermostat ou robinet dans les pièces occupées.`;
                 }
 
                 const totalGroupCurrentPts = group.items.reduce((sum, item) => {
@@ -3215,7 +3128,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let savedEurDay = 0;
             let earnedPointsToday = 0;
 
-            const selectedZone = zoneSelect ? zoneSelect.value : currentZoneId;
+            const selectedZone = currentZoneId;
             const defaultCostPerKwh = getEnergyCostPerKwh(houseConfig[selectedZone] || null);
 
             const completedItems = Object.values(lifecycleState.recos || {}).filter(item => item.status === 'completed');
@@ -3295,7 +3208,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const dispInitEl = document.getElementById('disp-pmv-init');
             const simEl = document.getElementById('disp-pmv-sim');
-            const selectedZone = zoneSelect ? zoneSelect.value : currentZoneId;
+            const selectedZone = currentZoneId;
             const zonesMap = getAvailableZonesMap();
 
             // Alignement strict avec le Tableau de Bord (engine.js) + prise en compte de tStruct et de la physique 2R2C de chaque pièce

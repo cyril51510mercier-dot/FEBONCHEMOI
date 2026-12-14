@@ -7,6 +7,8 @@
     <title>SOLSTICE • Comprendre la Physique du Logement &amp; Simuler vos Gains</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
     <script src="insights.js"></script>
     <style>
         body.vitrine-page {
@@ -375,7 +377,9 @@
                             <select id="proj-energy" class="vitrine-select" onchange="refreshProjectionUI()">
                                 <option value="elec_direct">Électricité directe (Radiateurs)</option>
                                 <option value="pac">Pompe à chaleur (PAC)</option>
-                                <option value="gaz" selected>Chaudière Gaz</option>
+                                <option value="gaz_condens" selected>Chaudière Gaz à condensation (95 %)</option>
+                                <option value="gaz_basse_temp">Chaudière Gaz basse température (87 %)</option>
+                                <option value="gaz_classique">Chaudière Gaz classique (78 %)</option>
                                 <option value="granules">Bois / Granulés</option>
                                 <option value="fioul">Fioul</option>
                             </select>
@@ -525,12 +529,21 @@
             const type = (input && input.type === 'appartement') ? 'appartement' : 'maison';
             const surface = Math.max(20, Math.min(450, parseFloat(input && input.surface) || 110));
             const era = (input && input.era) || '1975_2005';
-            const energy = (input && input.energy) || 'gaz';
+            const energy = (input && input.energy) || 'gaz_condens';
             const habits = (input && input.habits) || 'peu_optimise';
 
             const eraKwhPerM2 = { avant_1975: 195, '1975_2005': 125, apres_2012: 65 }[era] || 125;
             const typeFactor = type === 'appartement' ? 0.82 : 1.0;
-            const energyPrice = { elec_direct: 0.2516, pac: 0.084, gaz: 0.118, granules: 0.089, fioul: 0.135 }[energy] || 0.118;
+            const energyPrice = {
+                elec_direct: 0.2516,
+                pac: 0.084,
+                gaz_condens: 0.118 / 0.95,
+                gaz_basse_temp: 0.118 / 0.87,
+                gaz_classique: 0.118 / 0.78,
+                gaz: 0.118,
+                granules: 0.089,
+                fioul: 0.135
+            }[energy] || (0.118 / 0.95);
             const habitRate = { peu_optimise: 0.16, moyen: 0.11, attentif: 0.07 }[habits] || 0.12;
             const eraBonus = { avant_1975: 0.02, '1975_2005': 0.01, apres_2012: 0.0 }[era] || 0.0;
 

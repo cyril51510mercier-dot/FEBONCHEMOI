@@ -27,7 +27,8 @@
     <!-- Configuration PWA -->
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0B101D">
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/869/869869.png">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
@@ -749,85 +750,93 @@
     <!-- ============================================================== -->
     <!-- MODALE MODERNE PARAMÈTRES UNIFIÉS                              -->
     <!-- ============================================================== -->
-    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
-        <div class="w-full max-w-lg bg-[#0B101D] border border-slate-700/80 rounded-3xl p-5 shadow-2xl text-slate-100 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                <div class="flex items-center gap-2.5">
-                    <span class="text-2xl">⚙️</span>
+    <div id="settings-modal" class="solstice-settings-overlay hidden" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
+        <div class="solstice-settings-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #1E293B;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span style="font-size:1.5rem;">⚙️</span>
                     <div>
-                        <h2 class="text-lg font-extrabold text-white m-0 leading-tight">Paramètres SOLSTICE</h2>
-                        <p class="text-[11px] text-slate-400 m-0">Localisation, mode d'affichage, saison &amp; configuration du bâtiment</p>
+                        <h2 style="margin:0; font-size:1.08rem; font-weight:800; color:#FFFFFF;">Paramètres SOLSTICE</h2>
+                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Localisation, mode d'affichage, saison &amp; configuration du bâtiment</p>
                     </div>
                 </div>
-                <button type="button" onclick="openSolsticeSettingsModal(false)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl w-8 h-8 flex items-center justify-center font-bold cursor-pointer" aria-label="Fermer">✕</button>
+                <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
             </div>
 
             <!-- Bloc 1 : Localisation -->
-            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-2.5">
-                <div class="text-[11px] uppercase tracking-wider font-extrabold text-amber-300">📍 Localisation &amp; Météo</div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <input type="text" id="location" placeholder="Saisir une ville (ex : Reims)..." aria-label="Ville" class="flex-1 min-w-[150px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400" onkeydown="if(event.key==='Enter') validerNouvelleVille()">
-                    <button id="getWeatherButton" type="button" onclick="validerNouvelleVille()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl px-3 py-2 text-xs cursor-pointer border-0">Valider</button>
-                    <button id="geoLocateButton" type="button" onclick="geolocaliserMeteo()" class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600/80 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer">🎯 GPS</button>
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">📍 Localisation &amp; Météo</div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <input type="text" id="location" placeholder="Saisir une ville (ex : Reims)..." aria-label="Ville" style="flex:1; min-width:150px; background:#020617; border:1px solid #334155; border-radius:11px; padding:8px 12px; font-size:0.8rem; color:#FFFFFF; outline:none;" onkeydown="if(event.key==='Enter') validerNouvelleVille()">
+                    <button id="getWeatherButton" type="button" onclick="validerNouvelleVille()" style="background:#F59E0B; color:#020617; font-weight:800; border-radius:11px; padding:8px 12px; font-size:0.8rem; border:none; cursor:pointer;">Valider</button>
+                    <button id="geoLocateButton" type="button" onclick="geolocaliserMeteo()" style="background:#1E293B; color:#7DD3FC; border:1px solid #475569; border-radius:11px; padding:8px 12px; font-size:0.8rem; font-weight:700; cursor:pointer;">🎯 GPS</button>
                 </div>
             </div>
 
             <!-- Bloc 2 : Modes & Comportement thermique -->
-            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-3">
-                <div class="text-[11px] uppercase tracking-wider font-extrabold text-sky-300">🎛️ Modes &amp; Réglages du bâtiment</div>
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Modes &amp; Réglages du bâtiment</div>
 
-                <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+                <label class="solstice-settings-row">
                     <div>
-                        <div class="text-xs font-bold text-slate-100">🔬 Mode Expert</div>
-                        <div class="text-[11px] text-slate-400">Affiche PMV, humidité absolue (g/m³), inertie τ et indices ISO</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³), inertie τ et indices ISO</div>
                     </div>
-                    <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)" class="sr-only peer">
-                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
                 </label>
 
-                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                <label class="solstice-settings-row">
                     <div>
-                        <div class="text-xs font-bold text-slate-100">🧳 Mode Absence / Vacances</div>
-                        <div class="text-[11px] text-slate-400">Suspend les gestes de confort et conserve uniquement les alertes critiques</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧳 Mode Absence / Vacances</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Suspend les gestes de confort et conserve uniquement les alertes critiques</div>
                     </div>
-                    <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)" class="sr-only peer">
-                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-amber-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
                 </label>
 
-                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                <label class="solstice-settings-row">
                     <div>
-                        <div class="text-xs font-bold text-slate-100">🧱 Inclure les pièces tampons</div>
-                        <div class="text-[11px] text-slate-400">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧱 Inclure les pièces tampons</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
                     </div>
-                    <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)" class="sr-only peer">
-                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-[#D96B43] transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
                 </label>
 
-                <label class="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-slate-800/80">
+                <label class="solstice-settings-row">
                     <div>
-                        <div class="text-xs font-bold text-slate-100">🔥 Forcer la saison de chauffe</div>
-                        <div class="text-[11px] text-slate-400">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔥 Forcer la saison de chauffe</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
                     </div>
-                    <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)" class="sr-only peer">
-                    <div class="relative shrink-0 w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-rose-500 transition-colors after:content-[''] after:top-[2px] after:left-[2px] after:absolute after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)">
+                        <span class="solstice-switch-track"></span>
+                    </span>
                 </label>
             </div>
 
             <!-- Bloc 3 : Configuration Expert des pièces & Compte -->
-            <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 flex flex-col gap-2">
-                <div class="text-[11px] uppercase tracking-wider font-extrabold text-emerald-300">🛠️ Espace Expert &amp; Compte</div>
-                <a href="setup.html" class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-white no-underline transition">
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Expert &amp; Compte</div>
+                <a href="setup.html" class="solstice-settings-link">
                     <div>
-                        <div class="text-xs font-extrabold text-white">Configuration Expert des pièces &amp; capteurs</div>
-                        <div class="text-[11px] text-slate-400">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
+                        <div>Configuration Expert des pièces &amp; capteurs</div>
+                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
                     </div>
-                    <span class="text-amber-300 font-extrabold text-sm">→</span>
+                    <span style="color:#FBBF24; font-weight:800;">→</span>
                 </a>
-                <a href="vitrine.html" class="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-sky-200 no-underline transition text-xs font-bold">
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
                     <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
                     <span>→</span>
                 </a>
-                <button type="button" onclick="solsticeLogout()" class="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-xs font-bold cursor-pointer transition">
+                <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
                 </button>
@@ -837,12 +846,12 @@
 
     <!-- Pied de Page -->
     <footer style="text-align: center; padding: 18px; font-size: 0.8rem; color: #64748B; margin-top: 8px;">
-        <p style="margin: 0;">Solstice Engine v3.7 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
+        <p style="margin: 0;">Solstice Engine v3.8 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
     <!-- Scripts Solstice -->
-    <script src="insights.js?v=4.0" defer></script>
-    <script src="engine.js?v=3.7" defer></script>
+    <script src="insights.js" defer></script>
+    <script src="engine.js" defer></script>
     <script>
         function voirToutesLesRecommandations() {
             sessionStorage.setItem('currentZoneId', 'all');

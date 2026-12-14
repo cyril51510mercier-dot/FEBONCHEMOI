@@ -24,41 +24,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0B101D">
     <title>SOLSTICE • Configuration du Bâtiment</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
     <link rel="stylesheet" href="style.css">
     <script src="insights.js"></script>
-    <style>
-        .setup-topbar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding-bottom: 14px;
-            margin-bottom: 18px;
-            border-bottom: 1px solid rgba(30, 41, 59, 0.85);
-        }
-        .setup-nav-capsule {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            background: #0F172A;
-            border: 1px solid #334155;
-            border-radius: 12px;
-            padding: 4px;
-            flex-wrap: wrap;
-        }
-        .setup-nav-pill {
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 0.78rem;
-            font-weight: 700;
-            text-decoration: none !important;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            white-space: nowrap;
-        }
-    </style>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
@@ -167,6 +137,10 @@
                 <label for="directSensorsToken">Token Bearer passerelle (optionnel) :</label>
                 <input type="password" id="directSensorsToken" placeholder="Token d'accès sécurisé..." style="width:100%; padding:10px 12px; border:1px solid #334155; border-radius:8px; background:#070D19; color:#F8FAFC;">
             </div>
+            <div class="full-width">
+                <label for="weatherProxyUrl">Proxy Météo Supabase Edge Function (optionnel — masque la clé API OpenWeather) :</label>
+                <input type="text" id="weatherProxyUrl" placeholder="ex : https://.../functions/v1/solstice-weather-proxy">
+            </div>
         </div>
     </div>
 
@@ -182,6 +156,7 @@
                 <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 SQL Historique</button>
                 <button type="button" id="btnCopyMultiHouseSql" style="background: #7C3AED; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🏘️ SQL Multi-Maisons (Expert + Client)</button>
                 <button type="button" id="btnCopyShellyScript" style="background: #059669; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📡 Script Shelly BLU Gateway</button>
+                <button type="button" id="btnCopyWeatherProxyGuide" style="background: #0369A1; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">☁️ Edge Function Météo</button>
                 <button type="button" id="btnResetAiLearning" style="background: #dc2626; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🧠 Réinitialiser l'apprentissage IA</button>
             </div>
             <div id="aiConfigFeedback" style="margin-top: 8px; font-weight: 700; font-size: 0.84rem;"></div>
@@ -294,7 +269,7 @@
                 </div>
 
                 <div>
-    <label for="customWallU">Coeff. de déperdition mur $U_{\text{mur}}$ (W/m²·K) — Optionnel :</label>
+    <label for="customWallU">Coeff. de déperdition mur U<sub>mur</sub> (W/m²·K) — Optionnel :</label>
     <input type="number" id="customWallU" step="0.01" min="0.1" max="4.0" placeholder="Auto si vide (ex: 0.22 DPE)">
 </div>
                 <div>
@@ -651,12 +626,6 @@
                 mainEnergySelect.value = globalCfg.mainEnergySource;
             }
 
-            // Restauration de l'état de la saison de chauffe
-            const heatingCb = document.getElementById('heatingSeasonActive');
-            if (heatingCb) {
-                heatingCb.checked = (globalCfg.forcedSeason === 'heating' || globalCfg.heatingSeasonActive === true);
-            }
-
             // Restauration du profil bâtiment, horaires & capteurs Shelly BLU
             const bNameEl = document.getElementById('buildingName');
             if (bNameEl) bNameEl.value = globalCfg.buildingName || '';
@@ -682,6 +651,8 @@
             if (directEpEl) directEpEl.value = globalCfg.directSensorsEndpoint || '';
             const directTokEl = document.getElementById('directSensorsToken');
             if (directTokEl) directTokEl.value = globalCfg.directSensorsToken || '';
+            const weatherProxyEl = document.getElementById('weatherProxyUrl');
+            if (weatherProxyEl) weatherProxyEl.value = globalCfg.weatherProxyUrl || '';
 
             const sqlBox = document.getElementById('supabaseHistorySqlBox');
             if (sqlBox && window.SolsticeInsights && typeof window.SolsticeInsights.getSupabaseHistorySql === 'function') {
@@ -706,6 +677,7 @@
             allConfig.global.shellyAuthKey = (document.getElementById('shellyAuthKey')?.value || '').trim();
             allConfig.global.directSensorsEndpoint = (document.getElementById('directSensorsEndpoint')?.value || '').trim();
             allConfig.global.directSensorsToken = (document.getElementById('directSensorsToken')?.value || '').trim();
+            allConfig.global.weatherProxyUrl = (document.getElementById('weatherProxyUrl')?.value || '').trim();
             localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
             if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
         }
@@ -724,22 +696,8 @@
                 });
             }
 
-            // Écouteur pour la saison de chauffe
-            const heatingCb = document.getElementById('heatingSeasonActive');
-            if (heatingCb) {
-                heatingCb.addEventListener('change', () => {
-                    const allConfig = SolsticeStore.getAllZones();
-                    allConfig.global = allConfig.global || {};
-                    const isChecked = heatingCb.checked;
-                    allConfig.global.forcedSeason = isChecked ? 'heating' : 'auto';
-                    allConfig.global.heatingSeasonActive = isChecked;
-                    localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
-                    if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
-                });
-            }
-
-            // Écouteurs Phase 3 & 4 (Profil bâtiment, Shelly BLU, SQL & reset IA)
-            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken'].forEach(elId => {
+            // Écouteurs Phase 3 & 4 (Profil bâtiment, Shelly BLU, Proxy météo, SQL & reset IA)
+            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken', 'weatherProxyUrl'].forEach(elId => {
                 const el = document.getElementById(elId);
                 if (!el) return;
                 el.addEventListener('change', () => {
@@ -803,6 +761,20 @@
                 });
             }
 
+            const btnCopyWeatherProxy = document.getElementById('btnCopyWeatherProxyGuide');
+            if (btnCopyWeatherProxy) {
+                btnCopyWeatherProxy.addEventListener('click', () => {
+                    const box = document.getElementById('supabaseHistorySqlBox');
+                    const fb = document.getElementById('aiConfigFeedback');
+                    if (box && window.SolsticeInsights?.getWeatherProxyEdgeFunctionGuide) {
+                        box.value = window.SolsticeInsights.getWeatherProxyEdgeFunctionGuide();
+                        navigator.clipboard?.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#7DD3FC'; fb.textContent = '✅ Code Edge Function Proxy Météo affiché et copié.'; }
+                        }).catch(() => {});
+                    }
+                });
+            }
+
             const btnResetAi = document.getElementById('btnResetAiLearning');
             if (btnResetAi) {
                 btnResetAi.addEventListener('click', () => {
@@ -840,20 +812,20 @@
             document.getElementById('btnCopyZone').addEventListener('click', () => {
                 const srcId = copyFromZoneSelect.value;
                 if (!srcId) {
-                    alert("Veuillez sélectionner une zone source à dupliquer.");
+                    showSolsticeToast("Veuillez sélectionner une zone source à dupliquer.", 'warn');
                     return;
                 }
                 const srcData = SolsticeStore.getZone(srcId);
                 if (srcData) {
                     populateForm(srcData, true);
-                    alert(`✅ Paramètres de « ${srcData.name} » copiés dans le formulaire.`);
+                    showSolsticeToast(`✅ Paramètres de « ${srcData.name} » copiés dans le formulaire.`, 'success');
                 }
             });
 
             document.getElementById('loadZoneBtn').addEventListener('click', () => {
                 const name = zoneNameInput.value.trim();
                 if (!name) {
-                    alert("Veuillez saisir un nom de zone valide.");
+                    showSolsticeToast("Veuillez saisir un nom de zone valide.", 'warn');
                     return;
                 }
 
@@ -888,7 +860,7 @@
             deleteZoneBtn.addEventListener('click', () => {
                 const targetId = currentZoneId || existingZonesSelect.value;
                 if (!targetId) {
-                    alert("Aucune zone à supprimer.");
+                    showSolsticeToast("Aucune zone à supprimer.", 'warn');
                     return;
                 }
 
@@ -922,7 +894,7 @@
                     deleteZoneBtn.style.display = 'none';
                     currentZoneId = null;
 
-                    alert(`✅ La zone « ${zoneName} » a été supprimée avec succès.`);
+                    showSolsticeToast(`✅ La zone « ${zoneName} » a été supprimée avec succès.`, 'success');
                 }
             });
 
@@ -1040,7 +1012,7 @@
                     const checked = div.querySelectorAll('.win-orient-cb:checked');
                     if (checked.length > 2) {
                         e.target.checked = false;
-                        alert("Vous ne pouvez sélectionner que 2 orientations maximum par fenêtre.");
+                        showSolsticeToast("Vous ne pouvez sélectionner que 2 orientations maximum par fenêtre.", 'warn');
                     }
                 });
             });
@@ -1050,7 +1022,7 @@
 
         function handleSave() {
             if (!currentZoneId) {
-                alert("Erreur : Aucune zone n'est chargée.");
+                showSolsticeToast("Erreur : Aucune zone n'est chargée.", 'error');
                 return;
             }
 
@@ -1079,11 +1051,6 @@
             const ceilingHeightVal = parseFloat(document.getElementById('ceilingHeight').value);
             const wallThicknessVal = parseFloat(document.getElementById('wallThickness').value);
 
-            const door1 = document.getElementById('doorWall1')?.checked || false;
-            const door2 = document.getElementById('doorWall2')?.checked || false;
-            const door3 = document.getElementById('doorWall3')?.checked || false;
-            const door4 = document.getElementById('doorWall4')?.checked || false;
-
             const zoneConfig = {
                 id: currentZoneId,
                 name: zoneNameInput.value.trim(),
@@ -1105,11 +1072,6 @@
                     wall2: document.getElementById('adjWall2').value,
                     wall3: document.getElementById('adjWall3').value,
                     wall4: document.getElementById('adjWall4').value,
-                    doorWall1: door1,
-                    doorWall2: door2,
-                    doorWall3: door3,
-                    doorWall4: door4,
-                    hasBufferDoor: door1 || door2 || door3 || door4,
                     ceiling: adjCeilingCoches,
                     floor: adjFloorCoches
                 },
@@ -1147,9 +1109,9 @@
             if (isSaved) {
                 refreshExistingZonesDropdown();
                 existingZonesSelect.value = currentZoneId;
-                alert("✅ Paramétrage sauvegardé avec succès dans le stockage Solstice.");
+                showSolsticeToast("✅ Paramétrage sauvegardé avec succès dans le stockage Solstice.", 'success');
             } else {
-                alert("❌ Erreur lors de la sauvegarde du paramétrage.");
+                showSolsticeToast("❌ Erreur lors de la sauvegarde du paramétrage.", 'error');
             }
         }
 
@@ -1291,7 +1253,25 @@
             windowsContainer.innerHTML = '';
             windowCounter = 0;
             addWindowBlock();
-            updateDoorVisibility();
+        }
+
+        function showSolsticeToast(message, type = 'info', durationMs = 4500) {
+            if (typeof window !== 'undefined' && typeof window.showSolsticeToast === 'function') {
+                return window.showSolsticeToast(message, type, durationMs);
+            }
+            if (!document.body) return;
+            let container = document.getElementById('solstice-toast-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'solstice-toast-container';
+                container.className = 'solstice-toast-container';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            toast.className = `solstice-toast solstice-toast--${type}`;
+            toast.textContent = String(message || '');
+            container.appendChild(toast);
+            setTimeout(() => { if (toast && toast.parentNode) toast.parentNode.removeChild(toast); }, durationMs);
         }
 
         function openSolsticeSettingsModal(open) {
@@ -1335,6 +1315,9 @@
         async function solsticeLogout() {
             try {
                 window.SolsticeInsights?.exitDemoMode?.({ redirect: false });
+                if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth?.signOut) {
+                    await supabaseClient.auth.signOut();
+                }
             } catch (e) {}
             window.location.href = 'login.html';
         }
