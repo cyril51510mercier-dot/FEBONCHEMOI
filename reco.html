@@ -414,6 +414,28 @@
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
+
+                <div class="solstice-settings-row" style="cursor:default;">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
+                    </div>
+                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
+                        <option value="owner">Propriétaire</option>
+                        <option value="tenant">Locataire</option>
+                    </select>
+                </div>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
             </div>
 
             <div class="solstice-settings-block">
@@ -425,6 +447,14 @@
                     </div>
                     <span style="color:#FBBF24; font-weight:800;">→</span>
                 </a>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
+                    <span>→</span>
+                </button>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>→</span>
+                </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
                     <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
                     <span>→</span>

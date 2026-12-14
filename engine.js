@@ -151,6 +151,17 @@ function renderHouseSwitcher(houses, activeHouseId) {
         if (h.house_id === activeHouseId) opt.selected = true;
         sel.appendChild(opt);
     });
+    let fleetBtn = document.getElementById('btn-expert-fleet');
+    if (!fleetBtn && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        fleetBtn = document.createElement('button');
+        fleetBtn.id = 'btn-expert-fleet';
+        fleetBtn.type = 'button';
+        fleetBtn.textContent = '🏘️ Parc';
+        fleetBtn.title = 'Vue Parc Multi-Bâtiments Expert';
+        fleetBtn.style.cssText = 'margin-left:6px; background:#0F172A; color:#FDE68A; border:1px solid rgba(245,158,11,0.5); border-radius:10px; padding:6px 10px; font-size:0.75rem; font-weight:800; cursor:pointer;';
+        fleetBtn.onclick = () => window.SolsticeInsights?.openExpertFleetModal?.();
+        wrap.appendChild(fleetBtn);
+    }
     wrap.style.display = 'inline-flex';
 }
 
@@ -733,11 +744,7 @@ window.addEventListener('load', async () => {
         for (const nomPiece of SELECTION_PIECES) {
             const idCapteur = capteursMaison[nomPiece];
             if (DONNEES_HABITAT[nomPiece] && idCapteur) {
-                const statusEl = document.getElementById('status-' + idCapteur);
-                if (statusEl) {
-                    statusEl.textContent = "En mémoire";
-                    statusEl.style.color = "#10B981";
-                }
+                formatSensorStatusBadge(idCapteur, DONNEES_HABITAT[nomPiece], 'En mémoire', '#10B981');
             }
         }
     }
@@ -1201,8 +1208,24 @@ function calculateAirVelocity(zoneConfig, nomPiece = '') {
     if (!zoneConfig) return vel;
 
     const fanSys = zoneConfig.equipment?.fanSystem;
-    if (fanSys === 'plafond') vel += 0.65;
-    else if (fanSys === 'mobile') vel += 0.35;
+    if (fanSys === 'plafond' || fanSys === 'mobile') {
+        let fanRunningToday = false;
+        try {
+            const rawLc = localStorage.getItem('SOLSTICE_RECO_LIFECYCLE');
+            if (rawLc) {
+                const lc = JSON.parse(rawLc);
+                const todayKey = new Date().toISOString().slice(0, 10);
+                if (lc.lastDate === todayKey && lc.recos) {
+                    const lowName = (nomPiece || zoneConfig.name || '').toLowerCase();
+                    fanRunningToday = Object.values(lc.recos).some(it =>
+                        it && it.status === 'completed' && it.actionKey === 'fan_assist' &&
+                        ((it.zoneName || '').toLowerCase() === lowName || (zoneConfig.id && it.zoneId === zoneConfig.id))
+                    );
+                }
+            }
+        } catch (e) {}
+        if (fanRunningToday) vel += (fanSys === 'plafond' ? 0.35 : 0.25);
+    }
 
     const vmcSys = zoneConfig.equipment?.vmcSystem;
     if (vmcSys === 'double_flux' || vmcSys === 'hygro_b') vel += 0.04;
@@ -1907,6 +1930,50 @@ function getRoomActionNudge(nomPiece, zoneConfig, roomData, envData) {
                 badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
                 tooltip = `💧 Air très sec (${rh}%) : courte activation VMC.`;
                 actionKey = 'vmc_humidify';
+            }
+        }
+    }
+
+    // 4e actionnable hiérarchisé (Bloc 2 : "Passif d'abord, Actif en dernier recours")
+    if (actionKey === 'comfort') {
+        const heatSys = zoneConfig?.equipment?.heating?.system || 'none';
+        const hasHeating = heatSys && heatSys !== 'none';
+        const coolSys = zoneConfig?.equipment?.cooling?.system || 'aucun';
+        const hasCooling = coolSys && coolSys !== 'none' && coolSys !== 'aucun';
+        const fanSys = zoneConfig?.equipment?.fanSystem || 'aucun';
+        const hasFan = (fanSys === 'plafond' || fanSys === 'mobile');
+        const heatingActiveNow = typeof isHeatingSeasonActive === 'function' ? isHeatingSeasonActive() : true;
+
+        if (heatingActiveNow && hasHeating && !isBuffer) {
+            if (ta < 7.0 || (!isUnoccupiedBuilding && pmv < -0.35 && ta < 19.0)) {
+                badgeIcon = "🔥";
+                badgeLabel = ta < 7.0 ? "Hors-gel" : "Appoint +0,5°C";
+                badgeStyle = "background: #FEF2F2; border: 1px solid #FCA5A5; color: #B91C1C; font-weight: 700;";
+                tooltip = ta < 7.0
+                    ? `❄️ Alerte hors-gel (${ta.toFixed(1)}°C) : maintenir un appoint minimum.`
+                    : `🔥 Sans relais passif disponible : léger appoint de chauffage conseillé (PMV ${pmv.toFixed(2)}, Air ${ta.toFixed(1)}°C).`;
+                actionKey = 'heating_boost';
+            } else if (!isUnoccupiedBuilding && pmv > 0.35 && ta >= 21.2) {
+                badgeIcon = "🌡️";
+                badgeLabel = "Réduire -1°C";
+                badgeStyle = "background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; font-weight: 700;";
+                tooltip = `♻️ Surchauffe active en hiver (PMV +${pmv.toFixed(2)}, ${ta.toFixed(1)}°C) : baisser le chauffage de 1 °C.`;
+                actionKey = 'heating_trim';
+            }
+        } else if (!heatingActiveNow && !isBuffer && !isUnoccupiedBuilding && isHotPmv) {
+            if (hasCooling && ta >= 24.5 && tExt >= (ta - 1.5)) {
+                const ecoTarget = Math.max(25, Math.round(tExt - 6));
+                badgeIcon = "❄️";
+                badgeLabel = `Clim ${ecoTarget}°C`;
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = `❄️ Consigne clim éco ${ecoTarget}°C (écart ≤ 6°C avec l'extérieur, volets fermés côté soleil).`;
+                actionKey = 'cooling_eco_guard';
+            } else if (!hasCooling && hasFan && ta >= 24.0 && ta < 31.0 && tExt >= (ta - 1.5)) {
+                badgeIcon = "💨";
+                badgeLabel = "Brasseur d'air";
+                badgeStyle = "background: #E0F2FE; border: 1px solid #38BDF8; color: #0369A1; font-weight: 700;";
+                tooltip = `💨 Activer le ventilateur (~25 W) : abaisse la sensation thermique d'environ -2 °C sans clim.`;
+                actionKey = 'fan_assist';
             }
         }
     }
@@ -3081,12 +3148,37 @@ function calculateGlobalHabitatMetrics() {
     };
 }
 
+function formatSensorStatusBadge(idCapteur, data, baseLabel = 'En mémoire', baseColor = '#10B981') {
+    const statusEl = document.getElementById('status-' + idCapteur);
+    if (!statusEl) return;
+    const nowMs = Date.now();
+    const isStale = Boolean(data?.lastSeenTs && (nowMs - data.lastSeenTs) > (4 * 3600 * 1000));
+    const hasBat = (typeof data?.battery === 'number' && !isNaN(data.battery));
+    const batPct = hasBat ? Math.round(data.battery) : null;
+
+    let extra = '';
+    if (isStale) {
+        extra += ' <span style="color:#FBBF24; font-weight:800;" title="Capteur silencieux depuis plus de 4h">· ⚠️ &gt;4h</span>';
+    }
+    if (hasBat) {
+        const batColor = batPct <= 15 ? '#FB7185' : (batPct <= 35 ? '#FBBF24' : '#94A3B8');
+        const batIco = batPct <= 15 ? '🪫' : '🔋';
+        extra += ` <span style="color:${batColor}; font-weight:700;" title="Batterie capteur Shelly">${batIco} ${batPct}%</span>`;
+    }
+    statusEl.style.color = isStale ? '#FBBF24' : baseColor;
+    statusEl.innerHTML = `${baseLabel}${extra}`;
+}
+
 function mettreAJourTuile(nomPiece) {
     if (!SELECTION_PIECES.includes(nomPiece)) return;
 
     const data = DONNEES_HABITAT[nomPiece];
     const idCapteur = capteursMaison[nomPiece];
     if (!idCapteur) return;
+
+    if (data && data.ta !== undefined) {
+        formatSensorStatusBadge(idCapteur, data, data.lastSeenTs ? 'Actuel' : 'En mémoire', '#10B981');
+    }
 
     const tempEl = document.getElementById('temp-' + idCapteur);
     const humEl = document.getElementById('hum-' + idCapteur);
@@ -3371,6 +3463,14 @@ window.openSolsticeSettingsModal = function(open) {
         const expCb = document.getElementById('expert-mode-checkbox');
         if (expCb && window.SolsticeInsights?.isExpertMode) {
             expCb.checked = window.SolsticeInsights.isExpertMode();
+        }
+        const occSel = document.getElementById('occupancy-status-select');
+        if (occSel && window.SolsticeInsights?.getOccupancyStatus) {
+            occSel.value = window.SolsticeInsights.getOccupancyStatus();
+        }
+        const notifCb = document.getElementById('smart-notif-checkbox');
+        if (notifCb && window.SolsticeInsights?.getNotificationPrefs) {
+            notifCb.checked = Boolean(window.SolsticeInsights.getNotificationPrefs().enabled);
         }
         const cityInput = document.getElementById('location');
         if (cityInput && !cityInput.value) {
@@ -5096,7 +5196,9 @@ function normalizeSensorPayload(rawData) {
                     mac: String(mac),
                     temperature: tWiFi,
                     humidity: hWiFi,
-                    battery: dev['devicepower:0']?.battery?.percent ?? dev.bat?.value ?? null
+                    battery: dev['devicepower:0']?.battery?.percent ?? dev.bat?.value ?? null,
+                    rssi: dev.wifi?.rssi ?? dev.wifi_sta?.rssi ?? null,
+                    lastSeenTs: dev._updated ? (Date.parse(dev._updated) || Date.now()) : Date.now()
                 });
             }
 
@@ -5116,13 +5218,17 @@ function normalizeSensorPayload(rawData) {
                     if (!addr) return;
                     const keyAddr = normalizeSensorId(addr);
                     if (!bluByAddr[keyAddr]) {
-                        bluByAddr[keyAddr] = { id: addr, mac: addr, temperature: null, humidity: null, battery: null };
+                        bluByAddr[keyAddr] = { id: addr, mac: addr, temperature: null, humidity: null, battery: null, rssi: null, lastSeenTs: Date.now() };
                     }
                     const rec = bluByAddr[keyAddr];
 
                     if (typeof v.temperature === 'number') rec.temperature = v.temperature;
                     if (typeof v.humidity === 'number') rec.humidity = v.humidity;
                     if (typeof v.battery === 'number') rec.battery = v.battery;
+                    if (typeof v.rssi === 'number') rec.rssi = v.rssi;
+                    if (typeof v.last_updated_ts === 'number' && v.last_updated_ts > 0) {
+                        rec.lastSeenTs = v.last_updated_ts * 1000;
+                    }
                     if (typeof v.window === 'boolean') rec.actualWindowOpen = v.window;
 
                     // Format standard bthomesensor:{obj_id, value, type, unit}
@@ -5169,7 +5275,10 @@ function normalizeSensorPayload(rawData) {
                 id: String(rawId),
                 mac: String(item.mac || item.addr || item.address || rawId),
                 temperature: parseFloat(temp),
-                humidity: parseFloat(hum)
+                humidity: parseFloat(hum),
+                battery: (typeof item.battery === 'number') ? item.battery : (typeof item.bat === 'number' ? item.bat : null),
+                rssi: (typeof item.rssi === 'number') ? item.rssi : null,
+                lastSeenTs: item.lastSeenTs || (typeof item.ts === 'number' ? (item.ts > 1e12 ? item.ts : item.ts * 1000) : Date.now())
             };
             if (typeof item.actualWindowOpen === 'boolean') entry.actualWindowOpen = item.actualWindowOpen;
             else if (typeof item.window === 'boolean') entry.actualWindowOpen = item.window;
@@ -5217,7 +5326,9 @@ window.synchroniserTouteLaMaison = async function(event) {
                     id: z.sensorId,
                     mac: z.sensorId,
                     temperature: parseFloat((cur.ta + jitterT).toFixed(1)),
-                    humidity: Math.max(25, Math.min(95, Math.round(cur.rh + jitterRh)))
+                    humidity: Math.max(25, Math.min(95, Math.round(cur.rh + jitterRh))),
+                    battery: cur.battery ?? 89,
+                    lastSeenTs: Date.now()
                 });
             });
         } else if (bProfileScan && bProfileScan.sensorSource === 'shelly_cloud' && bProfileScan.shellyServerUri && bProfileScan.shellyAuthKey) {
@@ -5266,6 +5377,13 @@ window.synchroniserTouteLaMaison = async function(event) {
                 
                 DONNEES_HABITAT[nomPiece].ta = parseFloat(capteur.temperature);
                 DONNEES_HABITAT[nomPiece].rh = parseFloat(capteur.humidity);
+                DONNEES_HABITAT[nomPiece].lastSeenTs = capteur.lastSeenTs || Date.now();
+                if (typeof capteur.battery === 'number' && !isNaN(capteur.battery)) {
+                    DONNEES_HABITAT[nomPiece].battery = Math.max(0, Math.min(100, Math.round(capteur.battery)));
+                }
+                if (typeof capteur.rssi === 'number' && !isNaN(capteur.rssi)) {
+                    DONNEES_HABITAT[nomPiece].rssi = capteur.rssi;
+                }
                 if (typeof capteur.actualShutterClosed === 'boolean') {
                     DONNEES_HABITAT[nomPiece].actualShutterClosed = capteur.actualShutterClosed;
                 }
@@ -5277,13 +5395,9 @@ window.synchroniserTouteLaMaison = async function(event) {
 
                 if (SELECTION_PIECES.includes(nomPiece)) {
                     mettreAJourTuile(nomPiece);
-                    
-                    const statusEl = document.getElementById('status-' + idCapteur);
-                    if (statusEl) {
-                        const now = new Date();
-                        statusEl.textContent = "Actuel (" + now.getHours() + "h" + (now.getMinutes() < 10 ? '0' : '') + now.getMinutes() + ")";
-                        statusEl.style.color = "#10B981";
-                    }
+                    const now = new Date();
+                    const tsTxt = "Actuel (" + now.getHours() + "h" + (now.getMinutes() < 10 ? '0' : '') + now.getMinutes() + ")";
+                    formatSensorStatusBadge(idCapteur, DONNEES_HABITAT[nomPiece], tsTxt, '#10B981');
                 }
             }
         }
@@ -5474,10 +5588,147 @@ window.SolsticeEngine = {
     calculateHabitatAccordageScore: typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null,
     calculateHabitatHarmonyScore: typeof calculateHabitatHarmonyScore !== 'undefined' ? calculateHabitatHarmonyScore : (typeof calculateHabitatAccordageScore !== 'undefined' ? calculateHabitatAccordageScore : null),
     hasOpenableWindows: typeof hasOpenableWindows !== 'undefined' ? hasOpenableWindows : null,
+    normalizeSensorId: typeof normalizeSensorId !== 'undefined' ? normalizeSensorId : null,
     normalizeSensorPayload: typeof normalizeSensorPayload !== 'undefined' ? normalizeSensorPayload : null,
     stripAccidentalDemoData: typeof stripAccidentalDemoData !== 'undefined' ? stripAccidentalDemoData : null,
     getConnectedHouseId: typeof getConnectedHouseId !== 'undefined' ? getConnectedHouseId : null,
     getUserAccessibleHouses: typeof getUserAccessibleHouses !== 'undefined' ? getUserAccessibleHouses : null,
+
+    async fetchExpertFleetSummary() {
+        const insights = (typeof window !== 'undefined') ? window.SolsticeInsights : null;
+        if ((insights && insights.isDemoMode && insights.isDemoMode()) || typeof supabaseClient === 'undefined' || !supabaseClient) {
+            const demoNow = Date.now();
+            const sampleHomes = [
+                {
+                    houseId: 'demo_house',
+                    name: 'Maison Témoin 115 m²',
+                    role: 'expert',
+                    buildingType: 'logement',
+                    houseConfig: (typeof GLOBAL_HOUSE_CONFIG === 'object' && Object.keys(GLOBAL_HOUSE_CONFIG).length > 1)
+                        ? GLOBAL_HOUSE_CONFIG
+                        : { global: { buildingType: 'logement', buildingName: 'Maison Témoin 115 m²' }, salon: { name: 'Salon', area: 32, sensorId: 'shelly_demo_salon', windows: [{ area: 5, glass: 'double_recent' }] } },
+                    scanData: (typeof DONNEES_HABITAT === 'object' && Object.keys(DONNEES_HABITAT).length > 0)
+                        ? DONNEES_HABITAT
+                        : { Salon: { ta: 19.6, rh: 52, battery: 91, lastSeenTs: demoNow } },
+                    updatedAt: new Date(demoNow - 12 * 60000).toISOString()
+                },
+                {
+                    houseId: 'client_t3_centre',
+                    name: 'Appartement T3 Centre',
+                    role: 'expert',
+                    buildingType: 'logement',
+                    houseConfig: {
+                        global: { buildingType: 'logement', buildingName: 'Appartement T3 Centre' },
+                        salon: { name: 'Séjour Ouest', area: 28, sensorId: 'shelly_t3_sejour', insulation: 'iti_old', windows: [{ area: 4, glass: 'double_old' }] },
+                        chambre: { name: 'Chambre Nord', area: 13, sensorId: 'shelly_t3_ch', insulation: 'low', windows: [{ area: 2, glass: 'double_old' }] }
+                    },
+                    scanData: {
+                        'Séjour Ouest': { ta: 21.4, rh: 48, battery: 84, lastSeenTs: demoNow - 20 * 60000 },
+                        'Chambre Nord': { ta: 17.8, rh: 73, battery: 12, lastSeenTs: demoNow - 20 * 60000 }
+                    },
+                    updatedAt: new Date(demoNow - 20 * 60000).toISOString()
+                },
+                {
+                    houseId: 'client_pierre_famille',
+                    name: 'Maison Pierre Famille',
+                    role: 'expert',
+                    buildingType: 'logement',
+                    houseConfig: {
+                        global: { buildingType: 'logement', buildingName: 'Maison Pierre Famille' },
+                        cuisine: { name: 'Cuisine Jardin', area: 22, sensorId: 'shelly_pierre_cui', wallMat: 'stone', insulation: 'none', windows: [{ area: 3, glass: 'double_recent' }] }
+                    },
+                    scanData: {
+                        'Cuisine Jardin': { ta: 19.1, rh: 56, battery: 76, lastSeenTs: demoNow - 6 * 3600000 }
+                    },
+                    updatedAt: new Date(demoNow - 6 * 3600000).toISOString()
+                }
+            ];
+            return sampleHomes.map(h => {
+                const health = insights?.evaluateSensorsHealth
+                    ? insights.evaluateSensorsHealth(h.houseConfig, h.scanData, demoNow)
+                    : { total: 1, okCount: 1, lowBatteryRooms: [], staleRooms: [], missingRooms: [], overallStatus: 'ok' };
+                let condCount = 0;
+                const vals = [];
+                const rhs = [];
+                Object.entries(h.houseConfig || {}).forEach(([k, z]) => {
+                    if (k === 'global' || !z || typeof z !== 'object') return;
+                    const nm = z.name || k;
+                    if (isOutdoorZone(nm, z)) return;
+                    const rd = h.scanData[nm];
+                    if (rd && typeof rd.ta === 'number') vals.push(rd.ta);
+                    if (rd && typeof rd.rh === 'number') rhs.push(rd.rh);
+                    if (rd && insights?.calculateCondensationRisk) {
+                        const c = insights.calculateCondensationRisk(z, rd.ta, rd.rh, 8, rd.ta);
+                        if (c.status === 'condensation' || c.status === 'moisissure') condCount++;
+                    }
+                });
+                return {
+                    houseId: h.houseId,
+                    name: h.name,
+                    role: h.role,
+                    buildingType: h.buildingType,
+                    roomCount: Object.keys(h.houseConfig).filter(k => k !== 'global').length,
+                    avgTa: vals.length ? parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : null,
+                    avgRh: rhs.length ? Math.round(rhs.reduce((a, b) => a + b, 0) / rhs.length) : null,
+                    sensorHealth: health,
+                    condensationRisks: condCount,
+                    updatedAt: h.updatedAt,
+                    houseConfig: h.houseConfig,
+                    scanData: h.scanData,
+                    isDemoPreview: true
+                };
+            });
+        }
+
+        const houses = await getUserAccessibleHouses();
+        const houseIds = houses.map(h => h.house_id).filter(Boolean);
+        if (houseIds.length === 0) return [];
+        const { data: rows } = await supabaseClient
+            .from('solstice_store')
+            .select('house_id, house_config, donnees_habitat, updated_at')
+            .in('house_id', houseIds);
+        const byId = new Map((rows || []).map(r => [r.house_id, r]));
+        const nowMs = Date.now();
+        return houses.map(h => {
+            const row = byId.get(h.house_id) || {};
+            const cfg = row.house_config || {};
+            const scan = row.donnees_habitat || {};
+            const health = insights?.evaluateSensorsHealth
+                ? insights.evaluateSensorsHealth(cfg, scan, nowMs)
+                : { total: 0, okCount: 0, lowBatteryRooms: [], staleRooms: [], missingRooms: [], overallStatus: 'ok' };
+            const tExtHouse = (scan.__ENV__ && typeof scan.__ENV__.outdoorTemp === 'number') ? scan.__ENV__.outdoorTemp : 10;
+            let condCount = 0;
+            const vals = [];
+            const rhs = [];
+            Object.entries(cfg).forEach(([k, z]) => {
+                if (k === 'global' || !z || typeof z !== 'object') return;
+                const nm = z.name || k;
+                if (isOutdoorZone(nm, z)) return;
+                const rd = scan[nm];
+                if (rd && typeof rd.ta === 'number') vals.push(rd.ta);
+                if (rd && typeof rd.rh === 'number') rhs.push(rd.rh);
+                if (rd && insights?.calculateCondensationRisk) {
+                    const c = insights.calculateCondensationRisk(z, rd.ta, rd.rh, tExtHouse, rd.ta);
+                    if (c.status === 'condensation' || c.status === 'moisissure') condCount++;
+                }
+            });
+            return {
+                houseId: h.house_id,
+                name: cfg.global?.buildingName || h.name || h.house_id,
+                role: h.role,
+                buildingType: cfg.global?.buildingType || 'logement',
+                roomCount: Object.keys(cfg).filter(k => k !== 'global').length,
+                avgTa: vals.length ? parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : null,
+                avgRh: rhs.length ? Math.round(rhs.reduce((a, b) => a + b, 0) / rhs.length) : null,
+                sensorHealth: health,
+                condensationRisks: condCount,
+                updatedAt: row.updated_at || null,
+                houseConfig: cfg,
+                scanData: scan,
+                isDemoPreview: false
+            };
+        });
+    },
 
     evaluateSimulatedPMV(baseState, checkedActionKeys, envData, zoneConfigOpt = null) {
         let simTa = baseState.ta;
@@ -5640,6 +5891,33 @@ window.SolsticeEngine = {
             const dTaVmcCool = Math.min(1.2, Math.max(0.15, qVmcCoolW / Math.max(40, (hCi * 0.35) + hRapide)));
             simTa = Math.max(tExt, simTa - (dTaVmcCool * rf));
             simTr -= (dTaVmcCool * 0.40 * rf);
+        }
+
+        // 5. Chauffage & Refroidissement hiérarchisés (Bloc 2)
+        const basePmvHvac = this.calculatePMV(baseState.ta, baseState.tr, baseState.vel, baseState.rh, baseState.met, baseState.clo);
+        if (checkedActionKeys.includes('heating_boost')) {
+            const deficitPmv = Math.max(0.25, (-0.15) - basePmvHvac);
+            const dTopBoost = Math.min(1.8, Math.max(0.45, deficitPmv * 2.1));
+            const emitter = zCfg?.equipment?.heating?.system || 'convection';
+            const radShare = (emitter === 'floor') ? 0.55 : (emitter === 'radiator_cast' ? 0.45 : 0.32);
+            simTa += (dTopBoost * (1.0 + (0.3 - radShare))) * rf;
+            simTr += (dTopBoost * (0.7 + radShare)) * rf;
+        }
+        if (checkedActionKeys.includes('heating_trim') || checkedActionKeys.includes('heating_inertia_cut') || checkedActionKeys.includes('heating_setback_night')) {
+            const trimDelta = checkedActionKeys.includes('heating_trim')
+                ? Math.min(1.3, Math.max(0.4, (baseState.ta - 20.0) * 0.55))
+                : 0.45;
+            simTa -= trimDelta * rf;
+            simTr -= (trimDelta * 0.45) * rf;
+        }
+        if (checkedActionKeys.includes('cooling_eco_guard')) {
+            const ecoGain = (baseState.ta < 25.0) ? Math.min(0.8, Math.max(0.25, (25.5 - baseState.ta) * 0.35)) : -0.35;
+            simTa += ecoGain * rf;
+        }
+        if (checkedActionKeys.includes('fan_assist')) {
+            const fanType = zCfg?.equipment?.fanSystem || 'mobile';
+            const dVel = (fanType === 'plafond') ? 0.35 : 0.25;
+            simVel += dVel * rf;
         }
 
         const pmvSim = this.calculatePMV(simTa, simTr, simVel, simRh, baseState.met, simClo);

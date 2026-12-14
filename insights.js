@@ -17,6 +17,10 @@
     const STORAGE_AI_MODEL = 'SOLSTICE_AI_MODEL';
     const STORAGE_PROOFS = 'SOLSTICE_ACTION_PROOFS';
     const STORAGE_AI_ANOMALIES = 'SOLSTICE_AI_ANOMALIES';
+    const STORAGE_OCCUPANCY_STATUS = 'SOLSTICE_OCCUPANCY_STATUS';
+    const STORAGE_NOTIF_PREFS = 'SOLSTICE_NOTIF_PREFS';
+    const STORAGE_NOTIF_LOG = 'SOLSTICE_NOTIF_LOG';
+    const STORAGE_ONBOARDING_DONE = 'SOLSTICE_ONBOARDING_DONE';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
     const DEMO_BACKUP_KEYS = [
         'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
@@ -24,6 +28,7 @@
         'SOLSTICE_AI_MODEL', 'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_AI_ANOMALIES',
         'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE', 'SOLSTICE_HOURLY_FORECAST',
         'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'SOLSTICE_HEATING_MODE', 'SOLSTICE_INCLUDE_BUFFER',
+        'SOLSTICE_OCCUPANCY_STATUS', 'SOLSTICE_NOTIF_PREFS', 'SOLSTICE_NOTIF_LOG', 'SOLSTICE_ONBOARDING_DONE',
         'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'outdoorWindDeg', 'sunshineStatus', 'location',
         'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
         'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
@@ -725,13 +730,40 @@
     }
 
     const RENOVATION_SCENARIOS = {
-        triple_glazing: { label: 'Passer en Triple Vitrage (Uw 0,7)', desc: 'Remplace tous les vitrages par du triple vitrage haute performance.' },
-        double_recent: { label: 'Passer en Double Vitrage Récent (Uw 1,2)', desc: 'Remplace les vitrages anciens/simples par du double vitrage VIR.' },
-        ite_heavy: { label: 'Isolation Murs Extérieurs (ITE Lourde)', desc: 'Passe les murs en ITE performante (R=4,2) tout en gardant l\'inertie intérieure.' },
-        ceiling_insulation: { label: 'Isoler Plafond / Combles (ITE/R=4,2)', desc: 'Renforce l\'isolation des plafonds donnant sur l\'extérieur ou les combles.' },
-        shutters_pvc: { label: 'Installer Volets Roulants PVC', desc: 'Ajoute des volets roulants PVC isolants sur toutes les menuiseries sans volet.' },
-        vmc_df: { label: 'Installer VMC Double Flux (85 %)', desc: 'Remplace l\'extraction simple par une VMC Double Flux haute efficacité.' }
+        triple_glazing: { label: 'Passer en Triple Vitrage (Uw 0,7)', desc: 'Remplace tous les vitrages par du triple vitrage haute performance.', audience: 'owner' },
+        double_recent: { label: 'Passer en Double Vitrage Récent (Uw 1,2)', desc: 'Remplace les vitrages anciens/simples par du double vitrage VIR.', audience: 'owner' },
+        ite_heavy: { label: 'Isolation Murs Extérieurs (ITE Lourde)', desc: 'Passe les murs en ITE performante (R=4,2) tout en gardant l\'inertie intérieure.', audience: 'owner' },
+        ceiling_insulation: { label: 'Isoler Plafond / Combles (ITE/R=4,2)', desc: 'Renforce l\'isolation des plafonds donnant sur l\'extérieur ou les combles.', audience: 'owner' },
+        shutters_pvc: { label: 'Installer Volets Roulants PVC', desc: 'Ajoute des volets roulants PVC isolants sur toutes les menuiseries sans volet.', audience: 'owner' },
+        vmc_df: { label: 'Installer VMC Double Flux (85 %)', desc: 'Remplace l\'extraction simple par une VMC Double Flux haute efficacité.', audience: 'owner' },
+        thermal_curtains_thick: { label: 'Poser des Rideaux Thermiques Épais (Locataire)', desc: 'Pose sans perçage : réduit fortement l\'effet paroi froide des vitrages la nuit.', audience: 'tenant' },
+        window_seals: { label: 'Joints d\'étanchéité & Bas de porte (Locataire)', desc: 'Supprime les infiltrations d\'air parasite autour des anciennes menuiseries (~15 %).', audience: 'tenant' },
+        solar_film_summer: { label: 'Film Solaire / Stores Intérieurs Été (Locataire)', desc: 'Freine les apports solaires directs sur les baies exposées sans travaux lourds.', audience: 'tenant' },
+        vmc_hygro_adjust: { label: 'Entrées d\'air hygroréglables / Réglage VMC (Locataire)', desc: 'Limite les débits de renouvellement inutiles par temps sec ou très froid.', audience: 'tenant' }
     };
+
+    function getOccupancyStatus(houseConfigOpt = null) {
+        const stored = localStorage.getItem(STORAGE_OCCUPANCY_STATUS);
+        if (stored === 'tenant' || stored === 'owner') return stored;
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {});
+        return (cfg?.global?.occupancyStatus === 'tenant') ? 'tenant' : 'owner';
+    }
+
+    function setOccupancyStatus(status) {
+        const clean = (status === 'tenant') ? 'tenant' : 'owner';
+        localStorage.setItem(STORAGE_OCCUPANCY_STATUS, clean);
+        const cfg = safeJsonGet('HOUSE_CONFIG', {});
+        cfg.global = cfg.global || {};
+        cfg.global.occupancyStatus = clean;
+        safeJsonSet('HOUSE_CONFIG', cfg);
+        const simEl = (typeof document !== 'undefined') ? document.getElementById('renovation-simulator-container') : null;
+        if (simEl) {
+            delete simEl.dataset.initialized;
+            delete simEl.dataset.occStatus;
+        }
+        renderPiecesInsights(cfg, safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}), {});
+        return clean;
+    }
 
     function applyScenarioToZone(zoneClone, scenarioId) {
         const z = JSON.parse(JSON.stringify(zoneClone));
@@ -752,6 +784,17 @@
             z.windows.forEach(w => { if (w && (!w.shutter || w.shutter === 'aucun' || w.shutter === 'rideau_interieur')) w.shutter = 'roulant_pvc'; });
         } else if (scenarioId === 'vmc_df') {
             z.equipment.vmcType = 'df_eff';
+        } else if (scenarioId === 'thermal_curtains_thick') {
+            z.windows.forEach(w => { if (w && (!w.shutter || w.shutter === 'aucun')) w.shutter = 'rideau_interieur'; });
+        } else if (scenarioId === 'window_seals') {
+            z._infiltrationReductionFactor = 0.85;
+            z.windows.forEach(w => { if (w && (w.glass === 'single' || w.glass === 'double_old')) w.glass = 'double_standard'; });
+        } else if (scenarioId === 'solar_film_summer') {
+            z.windows.forEach(w => { if (w && (!w.shutter || w.shutter === 'aucun')) w.shutter = 'store_interieur'; });
+        } else if (scenarioId === 'vmc_hygro_adjust') {
+            if (!z.equipment.vmcType || z.equipment.vmcType === 'none' || z.equipment.vmcType === 'sf_auto') {
+                z.equipment.vmcType = 'sf_hygro';
+            }
         }
         return z;
     }
@@ -787,18 +830,20 @@
             const modZone = applyScenarioToZone(zone, scenarioId);
             const pAfter = eng.calculateZone2R2CParams(modZone);
 
-            // Prise en compte d'un gain nocturne réaliste pour les volets (équivalent -0.35 W/K par m² vitré sur 11h/24h)
+            // Prise en compte d'un gain nocturne réaliste pour les volets/rideaux/films sans perçage
             let shutterGainWPerK = 0;
-            if (scenarioId === 'shutters_pvc' && Array.isArray(zone.windows)) {
+            if ((scenarioId === 'shutters_pvc' || scenarioId === 'thermal_curtains_thick' || scenarioId === 'solar_film_summer') && Array.isArray(zone.windows)) {
+                const gainPerM2 = scenarioId === 'shutters_pvc' ? (0.45 * 0.46) : (scenarioId === 'thermal_curtains_thick' ? (0.28 * 0.46) : (0.18 * 0.42));
                 zone.windows.forEach(w => {
                     if (w && (!w.shutter || w.shutter === 'aucun')) {
-                        shutterGainWPerK += (parseFloat(w.area) || 1.5) * 0.45 * 0.46;
+                        shutterGainWPerK += (parseFloat(w.area) || 1.5) * gainPerM2;
                     }
                 });
             }
 
+            const infFactor = modZone._infiltrationReductionFactor || 1.0;
             const effHBefore = pBefore.hTotal;
-            const effHAfter = Math.max(1, pAfter.hTotal - shutterGainWPerK);
+            const effHAfter = Math.max(1, (pAfter.hTotal * infFactor) - shutterGainWPerK);
 
             const area = pBefore.area || 15;
             const rData = (scanData && scanData[zName]) || { ta: 20, rh: 50 };
@@ -1849,6 +1894,357 @@ serve(async (req) => {
     }
 
     // ========================================================================
+    // 4A-bis. SANTÉ CAPTEURS SHELLY, COLLECTE 24H/24, NOTIFS, ONBOARDING & PDF
+    // ========================================================================
+    function evaluateSensorsHealth(houseConfig, scanData, nowMs = Date.now()) {
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {});
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const items = [];
+        const lowBatteryRooms = [];
+        const staleRooms = [];
+        const missingRooms = [];
+        let okCount = 0;
+
+        Object.entries(cfg).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object') return;
+            const zName = zone.name || zId;
+            if (!zone.sensorId && !(scan && scan[zName])) return;
+            const rd = (scan && scan[zName]) || null;
+            const hasMeasure = Boolean(rd && typeof rd.ta === 'number' && !isNaN(rd.ta));
+            const lastSeenTs = rd?.lastSeenTs || null;
+            const ageHours = lastSeenTs ? parseFloat(((nowMs - lastSeenTs) / 3600000).toFixed(1)) : null;
+            const isStale = Boolean(lastSeenTs && (nowMs - lastSeenTs) > (4 * 3600 * 1000));
+            const bat = (typeof rd?.battery === 'number' && !isNaN(rd.battery)) ? Math.round(rd.battery) : null;
+            const isLowBat = Boolean(bat !== null && bat <= 15);
+
+            let status = 'ok';
+            if (!hasMeasure) {
+                status = 'missing';
+                missingRooms.push(zName);
+            } else if (isStale) {
+                status = 'stale';
+                staleRooms.push(zName);
+            } else if (isLowBat) {
+                status = 'low_battery';
+                lowBatteryRooms.push(zName);
+            } else {
+                okCount++;
+            }
+
+            items.push({
+                zoneId: zId,
+                roomName: zName,
+                sensorId: zone.sensorId || '',
+                status,
+                battery: bat,
+                rssi: (typeof rd?.rssi === 'number') ? rd.rssi : null,
+                ageHours,
+                lastSeenTs,
+                ta: hasMeasure ? rd.ta : null,
+                rh: hasMeasure ? rd.rh : null
+            });
+        });
+
+        const overallStatus = (staleRooms.length > 0 || missingRooms.length > 0)
+            ? 'error'
+            : (lowBatteryRooms.length > 0 ? 'warn' : 'ok');
+
+        return {
+            total: items.length,
+            okCount,
+            lowBatteryRooms,
+            staleRooms,
+            missingRooms,
+            overallStatus,
+            items
+        };
+    }
+
+    function getShellyCloudCronIngestGuide() {
+        return `// 1. Edge Function Supabase (Deno) : solstice-shelly-ingest
+// Supporte : (A) Push passerelle Shelly BLU Gateway (POST Bearer) OU (B) Cron Cloud Shelly 15 min
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+serve(async (req) => {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+  const houseId = body.house_id || "foyer_principal";
+  const nowTs = Date.now();
+  let sensors = Array.isArray(body.sensors) ? body.sensors : [];
+
+  // Fallback Cron : interrogation directe de Shelly Cloud (/device/all_status)
+  if (sensors.length === 0 && Deno.env.get("SHELLY_SERVER_URI") && Deno.env.get("SHELLY_AUTH_KEY")) {
+    const r = await fetch(\`\${Deno.env.get("SHELLY_SERVER_URI")}/device/all_status\`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: \`auth_key=\${encodeURIComponent(Deno.env.get("SHELLY_AUTH_KEY")!)}\`
+    });
+    const raw = await r.json();
+    const devs = raw?.data?.devices_status || {};
+    Object.values(devs).forEach((d: any) => {
+      Object.entries(d || {}).forEach(([k, v]: [string, any]) => {
+        if (k.startsWith("bthomesensor:") && v?.addr) {
+          sensors.push({ id: v.addr, mac: v.addr, temperature: v.temperature, humidity: v.humidity, battery: v.battery, lastSeenTs: nowTs });
+        }
+      });
+    });
+  }
+
+  // Mise à jour solstice_store + archivage dans solstice_history (collecte 24h/24)
+  const { data: storeRow } = await sb.from("solstice_store").select("house_config, donnees_habitat").eq("house_id", houseId).single();
+  const cfg = storeRow?.house_config || {};
+  const scan = { ...(storeRow?.donnees_habitat || {}) };
+  Object.values(cfg).forEach((z: any) => {
+    if (!z || typeof z !== "object" || !z.sensorId || !z.name) return;
+    const normZ = String(z.sensorId).toLowerCase().replace(/[:\\-\\s]/g, "");
+    const match = sensors.find((s: any) => String(s.mac || s.id || "").toLowerCase().replace(/[:\\-\\s]/g, "") === normZ);
+    if (match && typeof match.temperature === "number") {
+      scan[z.name] = { ...(scan[z.name] || {}), ta: match.temperature, rh: match.humidity, battery: match.battery ?? null, lastSeenTs: nowTs };
+    }
+  });
+  await sb.from("solstice_store").update({ donnees_habitat: scan, updated_at: new Date().toISOString() }).eq("house_id", houseId);
+  await sb.from("solstice_history").insert({ house_id: houseId, recorded_at: new Date().toISOString(), rooms_json: scan });
+  return new Response(JSON.stringify({ ok: true, count: sensors.length }), { headers: { "Content-Type": "application/json" } });
+});
+
+-- 2. Planification pg_cron toutes les 15 min dans Supabase SQL Editor :
+-- SELECT cron.schedule('solstice-shelly-15m', '*/15 * * * *', $$
+--   SELECT net.http_post(url:='https://VOTRE_PROJET.supabase.co/functions/v1/solstice-shelly-ingest', headers:='{"Authorization":"Bearer SERVICE_ROLE_KEY"}'::jsonb, body:='{"house_id":"foyer_principal"}'::jsonb);
+-- $$);`;
+    }
+
+    function getNotificationPrefs() {
+        const def = { enabled: false, maxPerDay: 2, minIntervalHours: 4 };
+        const raw = safeJsonGet(STORAGE_NOTIF_PREFS, null);
+        return raw ? { ...def, ...raw } : def;
+    }
+
+    function setNotificationPrefs(prefs) {
+        const merged = { ...getNotificationPrefs(), ...(prefs || {}) };
+        safeJsonSet(STORAGE_NOTIF_PREFS, merged);
+        return merged;
+    }
+
+    function maybeTriggerSmartNotification(recs, buildingProfileOpt = null, nowMs = Date.now()) {
+        const prefs = getNotificationPrefs();
+        if (!prefs.enabled) return { sent: false, reason: 'disabled' };
+        const bp = buildingProfileOpt || getBuildingProfile(safeJsonGet('HOUSE_CONFIG', {}));
+        if (bp && typeof bp.isOccupiedNow === 'function' && !bp.isOccupiedNow()) {
+            return { sent: false, reason: 'unoccupied' };
+        }
+        const highValueKeys = new Set(['open_win_humidity', 'shutter_close', 'free_cooling', 'heating_trim', 'heating_boost']);
+        const urgent = (recs || []).filter(r => r && r.level === 1 && highValueKeys.has(r.actionKey));
+        if (urgent.length === 0) return { sent: false, reason: 'no_urgent_trigger' };
+
+        const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+        const log = safeJsonGet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: [] });
+        const dayLog = (log.date === todayStr && Array.isArray(log.sentTimestamps)) ? log.sentTimestamps : [];
+        if (dayLog.length >= (prefs.maxPerDay || 2)) {
+            return { sent: false, reason: 'daily_cap_reached' };
+        }
+        const lastTs = dayLog.length > 0 ? Math.max(...dayLog) : 0;
+        if (lastTs && (nowMs - lastTs) < ((prefs.minIntervalHours || 4) * 3600 * 1000)) {
+            return { sent: false, reason: 'cooldown_active' };
+        }
+
+        const top = urgent[0];
+        const title = `SOLSTICE • ${top.zoneName}`;
+        const body = top.title || 'Action recommandée pour votre confort.';
+        if (typeof window !== 'undefined' && typeof window.showSolsticeToast === 'function') {
+            window.showSolsticeToast(`🔔 ${title} : ${body}`, 'info', 6000);
+        }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try { new Notification(title, { body }); } catch (e) {}
+        }
+        dayLog.push(nowMs);
+        safeJsonSet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: dayLog });
+        return { sent: true, title, body, countToday: dayLog.length };
+    }
+
+    function completeOnboardingGuide() {
+        localStorage.setItem(STORAGE_ONBOARDING_DONE, '1');
+        if (typeof document !== 'undefined') {
+            const m = document.getElementById('solstice-onboarding-modal');
+            if (m) m.remove();
+        }
+    }
+
+    function openOnboardingGuide(force = false) {
+        if (typeof document === 'undefined' || !document.body) return false;
+        if (!force && (isDemoMode() || localStorage.getItem(STORAGE_ONBOARDING_DONE) === '1')) return false;
+        if (document.getElementById('solstice-onboarding-modal')) return true;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'solstice-onboarding-modal';
+        overlay.className = 'solstice-settings-overlay';
+        overlay.style.zIndex = '120';
+        overlay.innerHTML = `
+            <div class="solstice-settings-card" style="max-width:560px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #1E293B; padding-bottom:12px;">
+                    <div>
+                        <h2 style="margin:0; font-size:1.12rem; font-weight:900; color:#FFFFFF;">☀️ Bienvenue dans SOLSTICE</h2>
+                        <p style="margin:3px 0 0 0; font-size:0.76rem; color:#94A3B8;">3 clés rapides pour piloter votre logement sans effort</p>
+                    </div>
+                    <button type="button" onclick="window.SolsticeInsights?.completeOnboardingGuide()" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+                <div class="solstice-settings-block" style="gap:10px;">
+                    <div style="padding:10px; border-radius:12px; background:rgba(2,6,23,0.7); border:1px solid #1E293B;">
+                        <strong style="font-size:0.84rem; color:#FDE68A;">1. Vos Parois sont votre vraie batterie</strong>
+                        <p style="margin:4px 0 0 0; font-size:0.78rem; color:#CBD5E1;">L'air change vite, mais ce sont les murs qui font 50 % du confort ressenti. Aérez court (5–10 min) l'hiver pour renouveler l'air sans refroidir les parois.</p>
+                    </div>
+                    <div style="padding:10px; border-radius:12px; background:rgba(2,6,23,0.7); border:1px solid #1E293B;">
+                        <strong style="font-size:0.84rem; color:#7DD3FC;">2. Passif d'abord, chauffage/clim en dernier recours</strong>
+                        <p style="margin:4px 0 0 0; font-size:0.78rem; color:#CBD5E1;">Le Plan d'Action privilégie volets, fenêtres et VMC avant de toucher au thermostat, avec des minuteurs intelligents pour ne rien oublier.</p>
+                    </div>
+                    <div style="padding:10px; border-radius:12px; background:rgba(2,6,23,0.7); border:1px solid #1E293B;">
+                        <strong style="font-size:0.84rem; color:#6EE7B7;">3. Adaptez votre statut dans ⚙️ Paramètres</strong>
+                        <p style="margin:4px 0 0 0; font-size:0.78rem; color:#CBD5E1;">Choisissez <strong>Propriétaire</strong> ou <strong>Locataire</strong> pour adapter les simulations, et activez les alertes sobres (max 2/jour pendant présence).</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.SolsticeInsights?.completeOnboardingGuide()" style="background:linear-gradient(135deg,#0EA5E9,#2563EB); color:#FFFFFF; border:none; border-radius:12px; padding:11px 16px; font-weight:800; font-size:0.86rem; cursor:pointer;">✅ C'est parti</button>
+            </div>`;
+        document.body.appendChild(overlay);
+        return true;
+    }
+
+    function buildPrintableReportHtml(houseConfigOpt = null, scanDataOpt = null, envDataOpt = null, labelOpt = null) {
+        const eng = getEngine();
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {});
+        const scan = scanDataOpt || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const env = envDataOpt || {};
+        const bp = getBuildingProfile(cfg);
+        const title = labelOpt || bp.buildingName || 'Bâtiment SOLSTICE';
+        const period = localStorage.getItem('SOLSTICE_REPORT_PERIOD') || 'monthly';
+        const rep = computePeriodicReports(period);
+        const health = evaluateSensorsHealth(cfg, scan);
+        const tExt = (typeof env.t_ext === 'number') ? env.t_ext : ((scan.__ENV__ && typeof scan.__ENV__.outdoorTemp === 'number') ? scan.__ENV__.outdoorTemp : 10);
+
+        const roomRows = [];
+        Object.entries(cfg || {}).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object') return;
+            const zName = zone.name || zId;
+            if (eng.isOutdoorZone && eng.isOutdoorZone(zName, zone)) return;
+            const rd = scan[zName] || { ta: 20, rh: 50 };
+            const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(zName, rd.ta) : rd.ta;
+            const cond = calculateCondensationRisk(zone, rd.ta, rd.rh, tExt, tStruct);
+            const prof = calculateRoomThermalProfile(zone, rd.ta, tExt);
+            const batTxt = (typeof rd.battery === 'number') ? `${rd.battery}%` : '—';
+            roomRows.push(`<tr><td>${zName}</td><td>${rd.ta.toFixed(1)} °C</td><td>${rd.rh}%</td><td>${cond.label} (${cond.rhSurfacePct}%)</td><td>${prof.badge} (${prof.totalW} W)</td><td>${batTxt}</td></tr>`);
+        });
+
+        const dateStr = new Date().toLocaleDateString('fr-FR');
+        return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Rapport SOLSTICE — ${title}</title>
+        <style>
+            body { font-family: system-ui, -apple-system, sans-serif; color: #0F172A; margin: 28px; line-height: 1.45; }
+            h1 { margin: 0; font-size: 20px; }
+            .sub { color: #475569; font-size: 12px; margin-bottom: 18px; }
+            .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+            .kpi { border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; background: #F8FAFC; }
+            .kpi span { font-size: 11px; color: #64748B; display: block; }
+            .kpi strong { font-size: 16px; color: #0F172A; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+            th, td { border: 1px solid #CBD5E1; padding: 7px 9px; text-align: left; }
+            th { background: #E2E8F0; font-weight: 700; }
+        </style></head><body>
+            <h1>☀️ Rapport Thermo-Aéraulique SOLSTICE — ${title}</h1>
+            <div class="sub">Généré le ${dateStr} · Période : ${period === 'annual' ? '12 mois' : '30 jours'} · Profil : ${getOccupancyStatus(cfg) === 'tenant' ? 'Locataire' : 'Propriétaire'}</div>
+            <div class="kpis">
+                <div class="kpi"><span>Confort équilibré</span><strong>${rep.neutralComfortPct !== null ? rep.neutralComfortPct + ' %' : 'En collecte'}</strong></div>
+                <div class="kpi"><span>Température moyenne</span><strong>${rep.avgTa !== null ? rep.avgTa + ' °C' : '--'}</strong></div>
+                <div class="kpi"><span>Cagnotte / Économies</span><strong>${rep.totalSavedEur.toFixed(2).replace('.', ',')} €</strong></div>
+                <div class="kpi"><span>Santé capteurs Shelly</span><strong>${health.okCount}/${health.total} OK</strong></div>
+            </div>
+            <h3>Diagnostic Pièces, ISO 13788 &amp; Déperditions</h3>
+            <table><thead><tr><th>Pièce</th><th>T° Air</th><th>Humidité</th><th>Risque Condensation (ISO 13788)</th><th>Profil Énergétique</th><th>Batterie</th></tr></thead>
+            <tbody>${roomRows.join('') || '<tr><td colspan="6">Aucune pièce configurée.</td></tr>'}</tbody></table>
+            <p style="margin-top:16px; font-size:11px; color:#64748B;">SOLSTICE Engine v3.8 • Modélisation 2R2C / ISO 7730 / ISO 13788 / EN 16798-7</p>
+        </body></html>`;
+    }
+
+    function openPrintableReport(customOpt = null) {
+        const html = buildPrintableReportHtml(customOpt?.houseConfig, customOpt?.scanData, customOpt?.envData, customOpt?.label);
+        if (typeof window === 'undefined' || typeof window.open !== 'function') return html;
+        const win = window.open('', '_blank', 'width=920,height=740');
+        if (!win) {
+            window.showSolsticeToast?.("⚠️ Pop-up bloquée : autorisez l'ouverture pour imprimer en PDF.", 'warn');
+            return html;
+        }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        try { win.focus(); win.print(); } catch (e) {}
+        return html;
+    }
+
+    function renderExpertFleetHtml(fleetList) {
+        if (!Array.isArray(fleetList) || fleetList.length === 0) {
+            return '<div style="color:#94A3B8; font-size:0.84rem; padding:12px;">Aucun bâtiment accessible sur ce compte.</div>';
+        }
+        window.__SOLSTICE_FLEET_CACHE__ = fleetList;
+        const rows = fleetList.map((h, idx) => {
+            const st = h.sensorHealth?.overallStatus || 'ok';
+            const dot = st === 'error' ? '🔴' : (st === 'warn' ? '🟠' : '🟢');
+            const capTxt = h.sensorHealth?.total
+                ? `${dot} ${h.sensorHealth.okCount}/${h.sensorHealth.total} OK${h.sensorHealth.lowBatteryRooms?.length ? ` (🪫 ${h.sensorHealth.lowBatteryRooms.join(', ')})` : ''}${h.sensorHealth.staleRooms?.length ? ` (⚠️ ${h.sensorHealth.staleRooms.join(', ')})` : ''}`
+                : '⚪ Aucun capteur';
+            const condTxt = h.condensationRisks > 0
+                ? `<span style="color:#FB7185; font-weight:800;">🔴 ${h.condensationRisks} pièce(s)</span>`
+                : `<span style="color:#34D399; font-weight:700;">🟢 0 risque</span>`;
+            const taTxt = h.avgTa !== null ? `${h.avgTa} °C` : '--';
+            const rhTxt = h.avgRh !== null ? `${h.avgRh} %` : '--';
+            return `
+                <div style="background:rgba(15,23,42,0.85); border:1px solid #1E293B; border-radius:14px; padding:12px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+                    <div style="min-width:210px; flex:1;">
+                        <div style="font-size:0.92rem; font-weight:800; color:#FFFFFF;">🏠 ${h.name} <span style="font-size:0.7rem; color:#94A3B8; font-weight:600;">(${h.roomCount} zones)</span></div>
+                        <div style="font-size:0.76rem; color:#CBD5E1; margin-top:4px; display:flex; flex-wrap:wrap; gap:10px;">
+                            <span>Capteurs : <strong>${capTxt}</strong></span>
+                            <span>ISO 13788 : ${condTxt}</span>
+                            <span>Moy. : <strong>${taTxt}</strong> · ${rhTxt}</span>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <button type="button" onclick="window.SolsticeInsights?.openPrintableReport(window.__SOLSTICE_FLEET_CACHE__[${idx}])" style="background:#1E293B; color:#BAE6FD; border:1px solid #334155; border-radius:9px; padding:6px 10px; font-size:0.74rem; font-weight:700; cursor:pointer;">📄 PDF</button>
+                        <button type="button" onclick="window.switchActiveHouse?.('${String(h.houseId).replace(/'/g, "\\'")}')" style="background:#F59E0B; color:#020617; border:none; border-radius:9px; padding:6px 12px; font-size:0.74rem; font-weight:800; cursor:pointer;">Ouvrir →</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        return `<div style="display:flex; flex-direction:column; gap:10px;">${rows}</div>`;
+    }
+
+    async function openExpertFleetModal() {
+        if (typeof document === 'undefined' || !document.body) return;
+        let overlay = document.getElementById('solstice-fleet-modal');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'solstice-fleet-modal';
+            overlay.className = 'solstice-settings-overlay';
+            overlay.style.zIndex = '110';
+            overlay.onclick = (e) => { if (e.target === overlay) overlay.classList.add('hidden'); };
+            overlay.innerHTML = `
+                <div class="solstice-settings-card" style="max-width:740px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #1E293B; padding-bottom:12px;">
+                        <div>
+                            <h2 style="margin:0; font-size:1.12rem; font-weight:900; color:#FFFFFF;">🏘️ Vue Parc Multi-Bâtiments Expert</h2>
+                            <p style="margin:3px 0 0 0; font-size:0.76rem; color:#94A3B8;">Supervision rapide : piles Shelly, déconnexions, risques moisissure et rapports PDF</p>
+                        </div>
+                        <button type="button" onclick="document.getElementById('solstice-fleet-modal')?.classList.add('hidden')" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;">✕</button>
+                    </div>
+                    <div id="solstice-fleet-body" style="color:#CBD5E1; font-size:0.84rem;">Chargement du parc...</div>
+                </div>`;
+            document.body.appendChild(overlay);
+        }
+        overlay.classList.remove('hidden');
+        const body = document.getElementById('solstice-fleet-body');
+        if (body) {
+            const eng = getEngine();
+            const list = eng.fetchExpertFleetSummary ? await eng.fetchExpertFleetSummary() : [];
+            body.innerHTML = renderExpertFleetHtml(list);
+        }
+    }
+
+    // ========================================================================
     // 4B. GRAPHIQUES D'HISTORIQUE 24H / 7 JOURS (SVG INTERACTIF)
     // ========================================================================
     const CHART_DAYS_FR = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -2235,6 +2631,27 @@ serve(async (req) => {
             bBadge.textContent = `${ico} ${bProfile.buildingName} • ${occTxt}`;
         }
 
+        // 1B. Alerte compacte Santé des Capteurs Shelly (masquée si tout est OK)
+        const sensorHealth = evaluateSensorsHealth(houseConfig, scanData);
+        const healthBanner = document.getElementById('sensor-health-alert-banner');
+        if (healthBanner) {
+            if (sensorHealth.overallStatus === 'ok' || sensorHealth.total === 0) {
+                healthBanner.style.display = 'none';
+                healthBanner.innerHTML = '';
+            } else {
+                const parts = [];
+                if (sensorHealth.lowBatteryRooms.length > 0) parts.push(`🪫 Batterie faible : ${sensorHealth.lowBatteryRooms.join(', ')}`);
+                if (sensorHealth.staleRooms.length > 0) parts.push(`⚠️ Capteur silencieux (>4h) : ${sensorHealth.staleRooms.join(', ')}`);
+                if (sensorHealth.missingRooms.length > 0) parts.push(`⏳ Sans mesure récente : ${sensorHealth.missingRooms.join(', ')}`);
+                const isErr = sensorHealth.overallStatus === 'error';
+                healthBanner.style.display = 'flex';
+                healthBanner.className = isErr
+                    ? 'rounded-xl bg-rose-950/50 border border-rose-500/45 px-3.5 py-2 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2'
+                    : 'rounded-xl bg-amber-950/50 border border-amber-500/45 px-3.5 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2';
+                healthBanner.innerHTML = `<span><strong>📡 Capteurs Shelly :</strong> ${parts.join(' · ')}</span><a href="setup.html" class="underline font-bold text-white">Vérifier →</a>`;
+            }
+        }
+
         // 2. Fusion Autonomie dans la carte Réveil 07h + Bandeau Météo Jardin épuré
         const duo = analyzeOutdoorDuo(houseConfig, scanData, envData);
         const autonomy = calculateThermalAutonomy(metrics, envData);
@@ -2476,12 +2893,18 @@ serve(async (req) => {
             `;
         }
 
+        const curOccStatus = getOccupancyStatus(houseConfig);
+        if (simEl && simEl.dataset.initialized && simEl.dataset.occStatus !== curOccStatus) {
+            delete simEl.dataset.initialized;
+        }
         if (simEl && !simEl.dataset.initialized) {
             simEl.dataset.initialized = '1';
+            simEl.dataset.occStatus = curOccStatus;
             const zoneOpts = Object.entries(houseConfig || {})
                 .filter(([k, z]) => k !== 'global' && z && typeof z === 'object' && !isOutdoorOrBuffer(z.name || k, z, false))
                 .map(([k, z]) => `<option value="${k}">${z.name || k}</option>`).join('');
             const scenOpts = Object.entries(RENOVATION_SCENARIOS)
+                .filter(([, s]) => curOccStatus === 'owner' || s.audience === 'tenant' || s.audience === 'both')
                 .map(([id, s]) => `<option value="${id}">${s.label}</option>`).join('');
 
             simEl.innerHTML = `
@@ -2494,7 +2917,7 @@ serve(async (req) => {
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-300 mb-1">Scénario de travaux (« Et si... ? »)</label>
+                        <label class="block text-[11px] font-bold text-slate-300 mb-1">${curOccStatus === 'tenant' ? 'Optimisation sans gros travaux (Locataire)' : 'Scénario de travaux (« Et si... ? »)'}</label>
                         <select id="sim-reno-scenario" class="w-full px-3 py-2 rounded-xl border border-slate-700 text-xs font-semibold bg-slate-950 text-slate-100 outline-none">
                             ${scenOpts}
                         </select>
@@ -2505,7 +2928,8 @@ serve(async (req) => {
 
             const runSimUI = () => {
                 const zVal = document.getElementById('sim-reno-zone')?.value || 'all';
-                const sVal = document.getElementById('sim-reno-scenario')?.value || 'triple_glazing';
+                const firstKey = curOccStatus === 'tenant' ? 'thermal_curtains_thick' : 'triple_glazing';
+                const sVal = document.getElementById('sim-reno-scenario')?.value || firstKey;
                 const out = document.getElementById('sim-reno-result');
                 if (!out) return;
                 const res = simulateRenovationScenario(safeJsonGet('HOUSE_CONFIG', {}), safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}), sVal, zVal, eng.getEffectiveOutdoorAir ? { t_ext: eng.getEffectiveOutdoorAir().tAir } : {});
@@ -2620,6 +3044,19 @@ serve(async (req) => {
         getMultiHouseSetupSql,
         getShellyBluGatewayGuide,
         getWeatherProxyEdgeFunctionGuide,
+        evaluateSensorsHealth,
+        getShellyCloudCronIngestGuide,
+        getOccupancyStatus,
+        setOccupancyStatus,
+        getNotificationPrefs,
+        setNotificationPrefs,
+        maybeTriggerSmartNotification,
+        openOnboardingGuide,
+        completeOnboardingGuide,
+        buildPrintableReportHtml,
+        openPrintableReport,
+        renderExpertFleetHtml,
+        openExpertFleetModal,
         renderIndexInsights,
         renderPiecesInsights,
         renderCompletedProofsHtml,

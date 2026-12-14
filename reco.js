@@ -398,6 +398,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const tonightSlots = normalized.slice(0, 16).filter(s => s.hour >= sunsetHour || s.hour <= sunriseHour + 1);
             const tExtMinTonight = tonightSlots.length ? Math.min(...tonightSlots.map(s => s.temp)) : tExtMin24h;
+            const next6Slots = normalized.slice(1, 7);
+            const sunnyHoursNext6h = next6Slots.filter(s => s.isSunny).length;
+            const tExtMax6h = next6Slots.length ? Math.max(...next6Slots.map(s => s.temp)) : tExtMax24h;
 
             const currentHouseMode = (window.SolsticeInsights && typeof window.SolsticeInsights.getEffectiveHouseMode === 'function')
                 ? window.SolsticeInsights.getEffectiveHouseMode(normalized, envDataGlobal)
@@ -416,6 +419,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 tExtMax48h,
                 tExtMin48h,
                 tExtMinTonight,
+                sunnyHoursNext6h,
+                tExtMax6h,
                 isHeatwaveAhead48h: tExtMax48h >= (currentHouseMode === 'canicule' ? 25.0 : 27.0),
                 isColdSnapAhead48h: tExtMin48h <= (currentHouseMode === 'grand_froid' ? 9.0 : 6.0),
                 findNextSlotBelow(tempThreshold, maxHours = 24) {
@@ -805,7 +810,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     anticipate_sun:       { icon: '🛡️', equip: 'VOLETS / STORES', bg: 'rgba(249, 115, 22, 0.16)', color: '#FDBA74', border: 'rgba(251, 146, 60, 0.38)' },
                     sun_heat:             { icon: '☀️', equip: 'VOLETS / RIDEAUX', bg: 'rgba(234, 179, 8, 0.16)', color: '#FDE047', border: 'rgba(250, 204, 21, 0.35)' },
                     shutter_close_night:  { icon: '🌙', equip: 'VOLETS', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: 'rgba(129, 140, 248, 0.38)' },
-                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', border: 'rgba(167, 139, 250, 0.38)' }
+                    thermal_curtain:      { icon: '🪟', equip: 'RIDEAUX ÉPAIS', bg: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', border: 'rgba(167, 139, 250, 0.38)' },
+                    heating_boost:        { icon: '🔥', equip: 'CHAUFFAGE', bg: 'rgba(239, 68, 68, 0.16)', color: '#FCA5A5', border: 'rgba(248, 113, 113, 0.35)' },
+                    heating_trim:         { icon: '🌡️', equip: 'CHAUFFAGE', bg: 'rgba(16, 185, 129, 0.15)', color: '#6EE7B7', border: 'rgba(52, 211, 153, 0.35)' },
+                    heating_inertia_cut:  { icon: '♨️', equip: 'INERTIE CHAUFF.', bg: 'rgba(245, 158, 11, 0.16)', color: '#FCD34D', border: 'rgba(251, 191, 36, 0.38)' },
+                    heating_setback_night:{ icon: '🌙', equip: 'RÉDUIT NUIT', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: 'rgba(129, 140, 248, 0.38)' },
+                    cooling_eco_guard:    { icon: '❄️', equip: 'CLIMATISATION', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' },
+                    fan_assist:           { icon: '💨', equip: 'BRASSEUR D\'AIR', bg: 'rgba(14, 165, 233, 0.15)', color: '#7DD3FC', border: 'rgba(56, 189, 248, 0.35)' }
                 };
                 return map[actionKey] || { icon: '⚙️', equip: 'ÉQUIPEMENT', bg: 'rgba(30, 41, 59, 0.85)', color: '#CBD5E1', border: '#334155' };
             }
@@ -998,6 +1009,35 @@ document.addEventListener('DOMContentLoaded', function() {
                     const coolDurH = (tStruct >= 23.5) ? 2.5 : 1.2;
                     kwh100 = ((0.34 * qWin * deltaTCool * coolDurH) / 1000) / eerClim;
                     physicsProof = `Tirage naturel ${Math.round(qWin)} m³/h × ΔT=${deltaTCool.toFixed(1)}°C × ${coolDurH}h (EER ${eerClim.toFixed(1)})`;
+                } else if (actionKey === 'heating_boost') {
+                    const dTopBoost = Math.max(0.45, ((simRes.simTa - ta) + (simRes.simTr - tr)) * 0.5);
+                    const boostWh = (cCoupledWhPerK * dTopBoost * 0.45) + (hTotalRoomWPerK * dTopBoost * occHours);
+                    kwh100 = -((boostWh / 1000) / etaGen);
+                    physicsProof = `Appoint +${dTopBoost.toFixed(2)}°C : relance (${Math.round(cCoupledWhPerK)} Wh/K) + maintien H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${occHours}h (η=${etaGen.toFixed(2)})`;
+                } else if (actionKey === 'heating_trim') {
+                    const excessTa = Math.max(0.6, (ta > 20.5 ? (ta - 20.0) : 0.8) + Math.max(0, (tStruct - 20.0) * 0.35));
+                    const durInertiaH = parseFloat(Math.min(10.0, Math.max(3.0, tau * 0.35)).toFixed(1));
+                    kwh100 = ((hTotalRoomWPerK * excessTa * durInertiaH) / 1000) / etaGen;
+                    physicsProof = `Écrêtage -1°C : H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ΔT=${excessTa.toFixed(2)}°C × ${durInertiaH}h (τ=${tau.toFixed(0)}h, η=${etaGen.toFixed(2)})`;
+                } else if (actionKey === 'heating_inertia_cut') {
+                    const dOverheatAvoided = Math.max(0.5, (18.0 / Math.max(10.0, tau)) * 0.75);
+                    const slabHours = parseFloat(Math.min(8.0, Math.max(3.5, tau * 0.25)).toFixed(1));
+                    kwh100 = ((hTotalRoomWPerK * dOverheatAvoided * slabHours) / 1000) / etaGen;
+                    physicsProof = `Anticipation émetteur lourd (τ=${tau.toFixed(0)}h) évitant +${dOverheatAvoided.toFixed(2)}°C × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${slabHours}h`;
+                } else if (actionKey === 'heating_setback_night') {
+                    const nightInt = integrateNightDegreeHours(false);
+                    const deltaSleep = Math.max(0.8, ta - 17.8);
+                    kwh100 = ((hTotalRoomWPerK * deltaSleep * nightInt.nightHours) / 1000) / etaGen;
+                    physicsProof = `Réduit nuit (-${deltaSleep.toFixed(1)}°C vers 17,8°C) × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ${nightInt.nightHours}h de nuit`;
+                } else if (actionKey === 'cooling_eco_guard') {
+                    const deltaCoolSetpoint = Math.max(1.0, 26.0 - Math.min(25.0, ta));
+                    kwh100 = ((hTotalRoomWPerK * deltaCoolSetpoint * occHours) / 1000) / eerClim;
+                    physicsProof = `Consigne clim éco (écart ≤6°C) : H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) × ${deltaCoolSetpoint.toFixed(1)}°C × ${occHours}h (EER ${eerClim.toFixed(1)})`;
+                } else if (actionKey === 'fan_assist') {
+                    const dTopEquiv = solveFangerEquivalentDeltaT(simRes.pmv, roomPmv);
+                    const fanElecKwh = 0.025 * occHours;
+                    kwh100 = Math.max(0.05, (((hTotalRoomWPerK * dTopEquiv * occHours) / 1000) / eerClim) - fanElecKwh);
+                    physicsProof = `Brassage d'air +${(simRes.simVel - vel).toFixed(2)} m/s ≡ -${dTopEquiv.toFixed(2)}°C Fanger × H_2R2C (${hTotalRoomWPerK.toFixed(1)} W/K) sur ${occHours}h (déduit 25W)`;
                 }
 
                 return {
@@ -1979,6 +2019,117 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
+            // =========================================================================
+            // 4e ACTIONNABLE HIÉRARCHISÉ : CHAUFFAGE & REFROIDISSEMENT ("PASSIF D'ABORD")
+            // =========================================================================
+            if (!isBuffer && !isExteriorZone(zoneId, zone)) {
+                const isAbsenceMode = Boolean(
+                    (window.SolsticeInsights?.getHouseMode?.() === 'absence') ||
+                    (window.SolsticeInsights?.getBuildingProfile && !window.SolsticeInsights.getBuildingProfile(houseConfig).isOccupiedNow())
+                );
+                const heatSys = zone?.equipment?.heating?.system || 'none';
+                const hasHeating = heatSys && heatSys !== 'none';
+                const coolSys = zone?.equipment?.cooling?.system || 'aucun';
+                const hasCooling = coolSys && coolSys !== 'none' && coolSys !== 'aucun';
+                const fanSys = zone?.equipment?.fanSystem || 'aucun';
+                const hasFan = (fanSys === 'plafond' || fanSys === 'mobile');
+                const isBedroomRoom = Boolean(zone?.usages?.includes('bedroom')) || zoneName.toLowerCase().includes('chambre');
+                const hasAutoSetback = zone?.equipment?.heating?.intermittency === 'yes';
+                const hasPassiveWarmAction = recs.some(r => r.level === 1 && ['sun_heat', 'free_heating', 'shutter_close_night'].includes(r.actionKey));
+                let hvacEmitted = false;
+
+                if (isHeatingSeasonActive && hasHeating) {
+                    if (ta < 7.0) {
+                        hvacEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_heating_boost`,
+                            level: 1,
+                            actionKey: 'heating_boost',
+                            zoneId, zoneName, timing: 'immediate', type: 'type-heat',
+                            title: `Sécurité hors-gel (${ta.toFixed(1)} °C) : Activer un appoint`,
+                            text: `Température critique dans ${zoneName} : maintenez un minimum hors-gel pour protéger les canalisations et les parois.`,
+                            impactWeight: 26
+                        });
+                    } else if (!isAbsenceMode && !hasPassiveWarmAction && roomPmv < -0.35 && ta < 19.0) {
+                        hvacEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_heating_boost`,
+                            level: 1,
+                            actionKey: 'heating_boost',
+                            zoneId, zoneName, timing: 'immediate', type: 'type-heat',
+                            title: `Appoint chauffage ciblé (+0,5 °C — aucun relais passif)`,
+                            text: `Inconfort frais sans apport solaire ni free-heating possible (PMV ${roomPmv.toFixed(2)}, Air ${ta.toFixed(1)} °C, Parois ${tStruct.toFixed(1)} °C) : relevez légèrement le thermostat (coût estimé déduit de la cagnotte).`,
+                            impactWeight: 18
+                        });
+                    } else if (!isAbsenceMode && roomPmv > 0.35 && ta >= 21.2) {
+                        hvacEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_heating_trim`,
+                            level: 1,
+                            actionKey: 'heating_trim',
+                            zoneId, zoneName, timing: 'immediate', type: 'type-eco',
+                            title: `Baisser le chauffage d'un cran (-1 °C)`,
+                            text: `Surchauffe en saison de chauffe (PMV +${roomPmv.toFixed(2)}, ${ta.toFixed(1)} °C) : réduisez le thermostat ou le robinet pour économiser sans perdre en confort.`,
+                            impactWeight: 20
+                        });
+                    } else if (!isAbsenceMode && !hvacEmitted && (heatSys === 'floor' || heatSys === 'radiator_cast') && roomPmv >= -0.10 && ta >= 19.5 && (forecast48h.sunnyHoursNext6h >= 2 || forecast48h.tExtMax6h >= (ta - 6.0))) {
+                        hvacEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_heating_inertia_cut`,
+                            level: 2,
+                            actionKey: 'heating_inertia_cut',
+                            zoneId, zoneName, timing: 'anticipated', type: 'type-eco',
+                            title: `Anticiper l'inertie (${heatSys === 'floor' ? 'Plancher chauffant' : 'Fonte'}) : abaisser dès maintenant`,
+                            text: `Émetteur à forte inertie (τ ${tau.toFixed(0)}h) et soleil/douceur prévus dans les 6h : baissez dès maintenant pour éviter la surchauffe et profiter de la chaleur stockée.`,
+                            impactWeight: 16
+                        });
+                    } else if (!isAbsenceMode && !hvacEmitted && isBedroomRoom && !hasAutoSetback && nowFloat >= 19.5 && nowFloat <= 23.0 && ta >= 19.2) {
+                        hvacEmitted = true;
+                        const nightRes = engine.simulateRoomTargetHour2R2C
+                            ? engine.simulateRoomTargetHour2R2C(zone, Math.min(ta, 18.0), tStruct, 4, tExtNow, rhExtNow, isSunny)
+                            : null;
+                        const proj04Note = nightRes ? ` (projection 04h 2R2C : ~${nightRes.projTemp} °C)` : '';
+                        pushRec({
+                            id: `${zoneId}_heating_setback_night`,
+                            level: 2,
+                            actionKey: 'heating_setback_night',
+                            zoneId, zoneName, timing: 'anticipated', type: 'type-eco',
+                            title: `Passage en consigne nuit (17,5–18 °C)`,
+                            text: `Chambre à ${ta.toFixed(1)} °C sans programmation automatique : baissez pour optimiser le sommeil${proj04Note} et économiser durant la nuit.`,
+                            impactWeight: 17
+                        });
+                    }
+                } else if (!isHeatingSeasonActive && !isAbsenceMode && isHotPmv) {
+                    if (hasCooling && ta >= 24.5 && tExtNow >= (ta - 1.5)) {
+                        hvacEmitted = true;
+                        const ecoTarget = Math.max(25, Math.round(tExtNow - 6));
+                        const openSolarWarn = (isSunny && shutterCaps.hasSolarProtection && solarExp.isExposedNow && assumedShutter.state === 'open')
+                            ? ` Fermez d'abord ${protName} côté ${solarExp.exposedLabel} pour ne pas climatiser le soleil !`
+                            : '';
+                        pushRec({
+                            id: `${zoneId}_cooling_eco_guard`,
+                            level: 1,
+                            actionKey: 'cooling_eco_guard',
+                            zoneId, zoneName, timing: 'immediate', type: 'type-cool',
+                            title: `Consigne climatisation éco à ${ecoTarget} °C`,
+                            text: `Maintenez un écart ≤ 6 °C avec l'extérieur (${tExtNow.toFixed(1)} °C) pour préserver santé et sobriété.${openSolarWarn}`,
+                            impactWeight: 20
+                        });
+                    } else if (!hasCooling && hasFan && ta >= 24.0 && ta < 31.0 && tExtNow >= (ta - 1.5)) {
+                        hvacEmitted = true;
+                        pushRec({
+                            id: `${zoneId}_fan_assist`,
+                            level: 1,
+                            actionKey: 'fan_assist',
+                            zoneId, zoneName, timing: 'immediate', type: 'type-cool',
+                            title: `Activer le brasseur d'air (~25 W)`,
+                            text: `Sans air frais extérieur disponible (${tExtNow.toFixed(1)} °C), le brassage d'air abaisse la température ressentie d'environ -2 °C sans climatiseur.`,
+                            impactWeight: 18
+                        });
+                    }
+                }
+            }
+
             return recs;
         }
 
@@ -2129,6 +2280,7 @@ document.addEventListener('DOMContentLoaded', function() {
             renderNotificationHub(pendingRecs);
             renderArbitrageCard(recs);
             updateMetrics(recs);
+            window.SolsticeInsights?.maybeTriggerSmartNotification?.(pendingRecs, window.SolsticeInsights?.getBuildingProfile?.(houseConfig));
         }
 
         window.solsticeRefreshReco = render;
@@ -2212,6 +2364,13 @@ document.addEventListener('DOMContentLoaded', function() {
                    </button>`
                 : `<span style="font-size: 0.75rem; font-weight: 700; color: #6EE7B7; background: rgba(16, 185, 129, 0.18); padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(16, 185, 129, 0.4);">🔔 Alertes actives</span>`;
 
+            const routineLabel = currentHour < 11
+                ? '🌅 Routine Matin'
+                : (currentHour < 17 ? '☀️ Créneau Journée' : (currentHour < 22 ? '🌇 Routine Soir' : '🌙 Veille Nocturne'));
+            const batchBtnHtml = (immediateList.length >= 2)
+                ? `<button type="button" id="btn-validate-all-immediate" onclick="window.solsticeValidateAllImmediate()" style="background: #10B981; color: #052E16; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">⚡ Tout valider (${immediateList.length} gestes)</button>`
+                : '';
+
             const isExpHub = Boolean(window.SolsticeInsights?.isExpertMode?.());
             hubEl.innerHTML = `
                 <div class="notif-hub-banner notif-hub-active">
@@ -2220,14 +2379,17 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span style="font-size: 1.65rem; line-height: 1;">🔔</span>
                             <div>
                                 <div style="font-weight: 900; color: #FDE68A; font-size: 1.02rem;">
-                                    ${immediateList.length} action${immediateList.length > 1 ? 's' : ''} à réaliser maintenant dans votre bâtiment
+                                    ${routineLabel} · ${immediateList.length} action${immediateList.length > 1 ? 's' : ''} à réaliser maintenant
                                 </div>
                                 <div style="font-size: 0.84rem; color: #FCD34D; margin-top: 2px;">
                                     ${isExpHub ? `Potentiel immédiat : <strong>+${avgImmediatePmv.toFixed(2)} PMV</strong> de confort moyen` : `Amélioration directe du confort`}${totalImmediateEur > 0.01 ? ` et <strong>+${totalImmediateEur.toFixed(2).replace('.', ',')} €</strong> d'économies` : ''}
                                 </div>
                             </div>
                         </div>
-                        ${notifBtnHtml}
+                        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                            ${batchBtnHtml}
+                            ${notifBtnHtml}
+                        </div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px;">
                         <span style="font-size: 0.76rem; font-weight: 800; color: #FCD34D; text-transform: uppercase;">Équipements concernés :</span>
@@ -2247,7 +2409,11 @@ document.addEventListener('DOMContentLoaded', function() {
             'vmc_boost',
             'vmc_humidify',
             'shutter_close',
-            'shutter_reopen_shade'
+            'shutter_reopen_shade',
+            'heating_boost',
+            'heating_trim',
+            'cooling_eco_guard',
+            'fan_assist'
         ]);
         const LONG_TERM_KEYS = new Set([
             'sun_heat',
@@ -2260,7 +2426,9 @@ document.addEventListener('DOMContentLoaded', function() {
             'wall_preheat',
             'vmc_reduce',
             'vmc_reduce_cold',
-            'vmc_night_cool'
+            'vmc_night_cool',
+            'heating_inertia_cut',
+            'heating_setback_night'
         ]);
 
         window.solsticeApplyArbitrageOption = function(mode) {
@@ -2326,6 +2494,45 @@ document.addEventListener('DOMContentLoaded', function() {
             render();
         };
 
+        window.solsticeValidateAllImmediate = function() {
+            const now = Date.now();
+            const allRecs = getAllRecommendations();
+            const immPending = allRecs.filter(r => {
+                const it = lifecycleState.recos[r.id];
+                return r.level === 1 && (!it || it.status !== 'completed');
+            });
+            if (immPending.length === 0) return 0;
+
+            immPending.forEach(rec => {
+                let item = lifecycleState.recos[rec.id];
+                if (!item) {
+                    item = { ...rec, appearedAt: rec.appearedAt || now, status: 'active' };
+                    lifecycleState.recos[rec.id] = item;
+                }
+                const timeInfo = getActionTimeInfo(rec, item);
+                item.status = 'completed';
+                item.completedAt = now;
+                item.earnedPoints = timeInfo.currentPoints;
+                item.reactivityPercent = timeInfo.percent;
+                item.elapsedMin = timeInfo.elapsedMin;
+                item.elapsedMs = timeInfo.elapsedMs;
+                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                }
+                startWindowCloseTimerForItem(item);
+            });
+
+            const completedMap = {};
+            Object.values(lifecycleState.recos || {}).forEach(i => {
+                if (i.status === 'completed') completedMap[i.id] = true;
+            });
+            localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(completedMap));
+            saveRecoLifecycleState(lifecycleState);
+            render();
+            window.showSolsticeToast?.(`✅ ${immPending.length} geste(s) validé(s) d'un coup !`, 'success');
+            return immPending.length;
+        };
+
         function renderArbitrageCard(allRecs) {
             const container = document.getElementById('arbitrage-card-container');
             if (!container) return;
@@ -2341,7 +2548,9 @@ document.addEventListener('DOMContentLoaded', function() {
             'anticipate_sun',
             'wall_precool',
             'wall_preheat',
-            'vmc_reduce'
+            'vmc_reduce',
+            'heating_boost',
+            'cooling_eco_guard'
         ]);
 
         function hasActionArbitrage(actionKey) {
@@ -2425,6 +2634,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 anticipate_sun: {
                     short: `Demande d'anticiper la fermeture avant le pic solaire (compromis luminosité l'après-midi).`,
                     long: `Évite le pic de chaleur sur les façades Sud/Ouest sur 24–48h : +${kwhGain} kWh (+${eurGain} €).`
+                },
+                heating_boost: {
+                    short: `Restaure rapidement le confort ressenti (+${pmvGain} PMV) lorsqu'aucun apport gratuit n'est disponible.`,
+                    long: `Consomme de l'énergie active (${kwhGain} kWh, ${eurGain} € déduits de la cagnotte) mais protège la masse des parois.`
+                },
+                cooling_eco_guard: {
+                    short: `Confort estival maîtrisé sans choc thermique (>6 °C d'écart) avec l'extérieur.`,
+                    long: `Évite une surconsommation de compresseur tout en préservant l'hygrométrie : +${kwhGain} kWh (+${eurGain} €).`
                 }
             };
 
@@ -2620,6 +2837,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else if (group.actionKey === 'sun_heat') {
                     groupTitle = `Ouvrir les volets/rideaux au soleil (${totalRooms} pièces exposées)`;
                     groupText = `Ouvrez grand les protections dans ces ${totalRooms} pièces ensoleillées pour chauffer gratuitement l'air et les parois.`;
+                } else if (group.actionKey === 'heating_boost') {
+                    groupTitle = `Appoint chauffage ciblé (${totalRooms} pièces sans relais passif)`;
+                    groupText = `Aucun apport solaire ni free-heating disponible : relevez légèrement le thermostat dans ces ${totalRooms} pièces (coût déduit de la cagnotte).`;
+                } else if (group.actionKey === 'heating_trim') {
+                    groupTitle = `Baisser le chauffage de -1 °C (${totalRooms} pièces)`;
+                    groupText = `Surchauffe en saison de chauffe dans ces ${totalRooms} pièces : baissez d'un cran pour économiser sans inconfort.`;
+                } else if (group.actionKey === 'heating_inertia_cut') {
+                    groupTitle = `Anticiper l'inertie chauffage (${totalRooms} pièces)`;
+                    groupText = `Soleil ou douceur à venir dans les 6h : abaissez dès maintenant pour profiter de la chaleur déjà accumulée dans vos émetteurs.`;
+                } else if (group.actionKey === 'heating_setback_night') {
+                    groupTitle = `Passer en réduit nuit (${totalRooms} chambres)`;
+                    groupText = `Abaissez la consigne vers 17,5–18 °C pour un meilleur sommeil et des économies nocturnes.`;
+                } else if (group.actionKey === 'cooling_eco_guard') {
+                    groupTitle = `Consigne climatisation éco (${totalRooms} pièces)`;
+                    groupText = `Limitez l'écart à ≤ 6 °C avec l'extérieur et gardez les volets fermés côté soleil.`;
+                } else if (group.actionKey === 'fan_assist') {
+                    groupTitle = `Activer les brasseurs d'air (${totalRooms} pièces)`;
+                    groupText = `Le brassage d'air abaisse la sensation de chaleur d'environ -2 °C pour seulement ~25 W par ventilateur.`;
                 }
 
                 const totalGroupCurrentPts = group.items.reduce((sum, item) => {
@@ -3061,6 +3296,45 @@ document.addEventListener('DOMContentLoaded', function() {
             render();
         };
 
+        window.solsticeValidateAllImmediate = function() {
+            const now = Date.now();
+            const allRecs = getAllRecommendations();
+            const immPending = allRecs.filter(r => {
+                const it = lifecycleState.recos[r.id];
+                return r.level === 1 && (!it || it.status !== 'completed');
+            });
+            if (immPending.length === 0) return 0;
+
+            immPending.forEach(rec => {
+                let item = lifecycleState.recos[rec.id];
+                if (!item) {
+                    item = { ...rec, appearedAt: rec.appearedAt || now, status: 'active' };
+                    lifecycleState.recos[rec.id] = item;
+                }
+                const timeInfo = getActionTimeInfo(rec, item);
+                item.status = 'completed';
+                item.completedAt = now;
+                item.earnedPoints = timeInfo.currentPoints;
+                item.reactivityPercent = timeInfo.percent;
+                item.elapsedMin = timeInfo.elapsedMin;
+                item.elapsedMs = timeInfo.elapsedMs;
+                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                }
+                startWindowCloseTimerForItem(item);
+            });
+
+            const completedMap = {};
+            Object.values(lifecycleState.recos || {}).forEach(i => {
+                if (i.status === 'completed') completedMap[i.id] = true;
+            });
+            localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(completedMap));
+            saveRecoLifecycleState(lifecycleState);
+            render();
+            window.showSolsticeToast?.(`✅ ${immPending.length} geste(s) validé(s) d'un coup !`, 'success');
+            return immPending.length;
+        };
+
         window.solsticeToggleGroup = function(groupKey, targetState) {
             const now = Date.now();
             const allRecs = getAllRecommendations();
@@ -3118,6 +3392,45 @@ document.addEventListener('DOMContentLoaded', function() {
 
             saveRecoLifecycleState(lifecycleState);
             render();
+        };
+
+        window.solsticeValidateAllImmediate = function() {
+            const now = Date.now();
+            const allRecs = getAllRecommendations();
+            const immPending = allRecs.filter(r => {
+                const it = lifecycleState.recos[r.id];
+                return r.level === 1 && (!it || it.status !== 'completed');
+            });
+            if (immPending.length === 0) return 0;
+
+            immPending.forEach(rec => {
+                let item = lifecycleState.recos[rec.id];
+                if (!item) {
+                    item = { ...rec, appearedAt: rec.appearedAt || now, status: 'active' };
+                    lifecycleState.recos[rec.id] = item;
+                }
+                const timeInfo = getActionTimeInfo(rec, item);
+                item.status = 'completed';
+                item.completedAt = now;
+                item.earnedPoints = timeInfo.currentPoints;
+                item.reactivityPercent = timeInfo.percent;
+                item.elapsedMin = timeInfo.elapsedMin;
+                item.elapsedMs = timeInfo.elapsedMs;
+                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
+                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
+                }
+                startWindowCloseTimerForItem(item);
+            });
+
+            const completedMap = {};
+            Object.values(lifecycleState.recos || {}).forEach(i => {
+                if (i.status === 'completed') completedMap[i.id] = true;
+            });
+            localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(completedMap));
+            saveRecoLifecycleState(lifecycleState);
+            render();
+            window.showSolsticeToast?.(`✅ ${immPending.length} geste(s) validé(s) d'un coup !`, 'success');
+            return immPending.length;
         };
 
         // ============================================================

@@ -52,6 +52,7 @@
                 <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
                 <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
                 <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Plan d'Action</span></a>
+                <button type="button" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
                 <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                 <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab is-active" aria-current="page" title="Paramètres &amp; Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
             </nav>
@@ -156,6 +157,7 @@
                 <button type="button" id="btnCopyHistorySql" style="background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📋 SQL Historique</button>
                 <button type="button" id="btnCopyMultiHouseSql" style="background: #7C3AED; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🏘️ SQL Multi-Maisons (Expert + Client)</button>
                 <button type="button" id="btnCopyShellyScript" style="background: #059669; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">📡 Script Shelly BLU Gateway</button>
+                <button type="button" id="btnCopyCronIngestGuide" style="background: #0F766E; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">⏱️ Edge Function Collecte 24h/24</button>
                 <button type="button" id="btnCopyWeatherProxyGuide" style="background: #0369A1; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">☁️ Edge Function Météo</button>
                 <button type="button" id="btnResetAiLearning" style="background: #dc2626; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;">🧠 Réinitialiser l'apprentissage IA</button>
             </div>
@@ -184,7 +186,11 @@
             </div>
             <div class="full-width">
                 <label for="sensorId">Identifiant unique Capteur (ID / MAC / Topic MQTT) :</label>
-                <input type="text" id="sensorId" placeholder="ex : shellyhtg3-e8e077678400 ou zigbee_0x00158d0001">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="text" id="sensorId" placeholder="ex : shellyhtg3-e8e077678400 ou zigbee_0x00158d0001" style="flex:1; min-width:220px;">
+                    <button type="button" id="btnTestSensor" style="background:#0EA5E9; color:#020617; border:none; border-radius:8px; padding:10px 14px; font-weight:800; font-size:0.84rem; cursor:pointer;">📡 Tester ce capteur</button>
+                </div>
+                <div id="sensorTestResult" style="margin-top:6px; font-size:0.82rem; font-weight:700; color:#94A3B8;"></div>
             </div>
         </div>
 
@@ -535,7 +541,7 @@
         </select>
     </div>
     <div>
-        <label for="vmcAirflow">Débit nominal d'extraction ($q_v$ en m³/h) :</label>
+        <label for="vmcAirflow">Débit nominal d'extraction (q<sub>v</sub> en m³/h) :</label>
         <input type="number" id="vmcAirflow" step="5" min="0" placeholder="Auto d'après DPE (ex: 45)">
     </div>
 </div>
@@ -771,6 +777,74 @@
                         navigator.clipboard?.writeText(box.value).then(() => {
                             if (fb) { fb.style.color = '#7DD3FC'; fb.textContent = '✅ Code Edge Function Proxy Météo affiché et copié.'; }
                         }).catch(() => {});
+                    }
+                });
+            }
+
+            const btnCopyCronIngest = document.getElementById('btnCopyCronIngestGuide');
+            if (btnCopyCronIngest) {
+                btnCopyCronIngest.addEventListener('click', () => {
+                    const box = document.getElementById('supabaseHistorySqlBox');
+                    const fb = document.getElementById('aiConfigFeedback');
+                    if (box && window.SolsticeInsights?.getShellyCloudCronIngestGuide) {
+                        box.value = window.SolsticeInsights.getShellyCloudCronIngestGuide();
+                        navigator.clipboard?.writeText(box.value).then(() => {
+                            if (fb) { fb.style.color = '#5EEAD4'; fb.textContent = '✅ Edge Function + pg_cron Collecte 24h/24 affichée et copiée.'; }
+                        }).catch(() => {});
+                    }
+                });
+            }
+
+            const btnTestSensor = document.getElementById('btnTestSensor');
+            if (btnTestSensor) {
+                btnTestSensor.addEventListener('click', async () => {
+                    const out = document.getElementById('sensorTestResult');
+                    const rawSid = (sensorIdInput?.value || '').trim();
+                    const rName = (zoneNameInput?.value || '').trim();
+                    if (!rawSid) {
+                        if (out) { out.style.color = '#FBBF24'; out.textContent = '⚠️ Saisissez d\'abord un identifiant ou MAC de capteur.'; }
+                        return;
+                    }
+                    if (out) { out.style.color = '#7DD3FC'; out.textContent = '⏳ Test de réception du capteur...'; }
+                    const normTarget = rawSid.toLowerCase().replace(/[:\-\s]/g, '');
+                    try {
+                        const cfg = SolsticeStore.getAllZones ? (SolsticeStore.getAllZones().global || {}) : {};
+                        let found = null;
+                        if (cfg.sensorSource === 'shelly_cloud' && cfg.shellyServerUri && cfg.shellyAuthKey) {
+                            const res = await fetch(`${cfg.shellyServerUri.replace(/\/+$/, '')}/device/all_status`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                                body: `auth_key=${encodeURIComponent(cfg.shellyAuthKey)}`
+                            });
+                            if (res.ok) {
+                                const raw = await res.json();
+                                const normList = window.SolsticeEngine?.normalizeSensorPayload ? window.SolsticeEngine.normalizeSensorPayload(raw) : [];
+                                found = normList.find(s => [s.id, s.mac].some(x => String(x || '').toLowerCase().replace(/[:\-\s]/g, '') === normTarget));
+                            }
+                        } else if (cfg.directSensorsEndpoint) {
+                            const opts = cfg.directSensorsToken ? { headers: { Authorization: `Bearer ${cfg.directSensorsToken}` } } : {};
+                            const res = await fetch(cfg.directSensorsEndpoint, opts);
+                            if (res.ok) {
+                                const raw = await res.json();
+                                const normList = window.SolsticeEngine?.normalizeSensorPayload ? window.SolsticeEngine.normalizeSensorPayload(raw) : [];
+                                found = normList.find(s => [s.id, s.mac].some(x => String(x || '').toLowerCase().replace(/[:\-\s]/g, '') === normTarget));
+                            }
+                        }
+                        if (!found) {
+                            const localScan = JSON.parse(localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || '{}');
+                            const rd = rName ? localScan[rName] : null;
+                            if (rd && typeof rd.ta === 'number') {
+                                found = { temperature: rd.ta, humidity: rd.rh, battery: rd.battery ?? null, source: 'mémoire locale' };
+                            }
+                        }
+                        if (found) {
+                            const batInfo = (typeof found.battery === 'number') ? ` · 🔋 ${found.battery}%` : '';
+                            if (out) { out.style.color = '#34D399'; out.textContent = `✅ Réception OK${found.source ? ' (' + found.source + ')' : ''} : ${found.temperature}°C · ${found.humidity}% HR${batInfo}`; }
+                        } else {
+                            if (out) { out.style.color = '#FBBF24'; out.textContent = '⚠️ Capteur non détecté pour le moment (vérifiez la MAC et la portée BLE vers la prise passerelle).'; }
+                        }
+                    } catch (err) {
+                        if (out) { out.style.color = '#FB7185'; out.textContent = '❌ Erreur test capteur : ' + (err?.message || err); }
                     }
                 });
             }
@@ -1292,6 +1366,10 @@
                 if (aCb) aCb.checked = (window.SolsticeInsights?.getHouseMode?.() === 'absence');
                 const bCb = document.getElementById('include-buffer-checkbox');
                 if (bCb) bCb.checked = localStorage.getItem('SOLSTICE_INCLUDE_BUFFER') !== 'false';
+                const occSel = document.getElementById('occupancy-status-select');
+                if (occSel && window.SolsticeInsights?.getOccupancyStatus) occSel.value = window.SolsticeInsights.getOccupancyStatus();
+                const notifCb = document.getElementById('smart-notif-checkbox');
+                if (notifCb && window.SolsticeInsights?.getNotificationPrefs) notifCb.checked = Boolean(window.SolsticeInsights.getNotificationPrefs().enabled);
             }
         }
         window.openSolsticeSettingsModal = openSolsticeSettingsModal;
@@ -1378,8 +1456,38 @@
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
+
+                <div class="solstice-settings-row" style="cursor:default;">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
+                    </div>
+                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
+                        <option value="owner">Propriétaire</option>
+                        <option value="tenant">Locataire</option>
+                    </select>
+                </div>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
             </div>
             <div class="solstice-settings-block">
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
+                    <span>→</span>
+                </button>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>→</span>
+                </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
                     <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
                     <span>→</span>

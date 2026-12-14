@@ -108,6 +108,9 @@
                 </div>
             </div>
 
+            <!-- 2B. ALERTE COMPACTE SANTÉ CAPTEURS SHELLY (MASQUÉE SI TOUT EST OK) -->
+            <div id="sensor-health-alert-banner" style="display:none;"></div>
+
             <!-- 3. COUPE ARCHITECTURALE TECHNIQUE HD (JUMEAU NUMÉRIQUE PROFESSIONNEL) -->
             <div class="relative w-full max-w-[980px] mx-auto bg-gradient-to-b from-[#070D19] via-[#0B1426] to-[#080E1A] border border-slate-800/90 rounded-3xl p-2 sm:p-4 overflow-hidden select-none shadow-inner">
                 
@@ -595,9 +598,14 @@
                                 Diagnostic & évolution thermique
                             </strong>
                         </div>
-                        <a href="pieces.html" class="px-3 py-1 rounded-lg bg-sky-950/90 hover:bg-sky-900 border border-sky-400/40 text-sky-200 text-xs font-bold no-underline transition flex items-center gap-1.5">
-                            <span>🏡</span> <span>Voir pièce par pièce →</span>
-                        </a>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="window.SolsticeInsights?.openPrintableReport?.()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition flex items-center gap-1.5" title="Générer un bilan mensuel imprimable / PDF">
+                                <span>📄</span> <span>Rapport PDF</span>
+                            </button>
+                            <a href="pieces.html" class="px-3 py-1 rounded-lg bg-sky-950/90 hover:bg-sky-900 border border-sky-400/40 text-sky-200 text-xs font-bold no-underline transition flex items-center gap-1.5">
+                                <span>🏡</span> <span>Voir pièce par pièce →</span>
+                            </a>
+                        </div>
                     </div>
 
                     <!-- Texte de synthèse remonté juste sous le titre -->
@@ -820,6 +828,28 @@
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
+
+                <div class="solstice-settings-row" style="cursor:default;">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
+                    </div>
+                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
+                        <option value="owner">Propriétaire</option>
+                        <option value="tenant">Locataire</option>
+                    </select>
+                </div>
+
+                <label class="solstice-settings-row">
+                    <div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                    </div>
+                    <span class="solstice-switch">
+                        <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
+                        <span class="solstice-switch-track"></span>
+                    </span>
+                </label>
             </div>
 
             <!-- Bloc 3 : Configuration Expert des pièces & Compte -->
@@ -832,6 +862,14 @@
                     </div>
                     <span style="color:#FBBF24; font-weight:800;">→</span>
                 </a>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
+                    <span>→</span>
+                </button>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>→</span>
+                </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
                     <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
                     <span>→</span>
@@ -876,6 +914,7 @@
             if (typeof updateHeatingSeasonDisplay === 'function') {
                 updateHeatingSeasonDisplay();
             }
+            window.SolsticeInsights?.openOnboardingGuide?.(false);
         });
     </script>
 </body>
