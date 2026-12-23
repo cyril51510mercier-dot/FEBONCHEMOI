@@ -748,7 +748,6 @@ tr:last-child td {
     }
 
     .responsive-mobile-cards td[data-label="Bilan Net (24h)"],
-    .responsive-mobile-cards td[data-label="Séchage Linge"],
     .responsive-mobile-cards td[data-label="Humidité Abs."] {
         display: none !important;
     }

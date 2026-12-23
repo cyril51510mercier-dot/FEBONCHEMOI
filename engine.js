@@ -804,7 +804,7 @@ function initialiserDashboard() {
     if (tableBody) {
         tableBody.innerHTML = '';
         if (SELECTION_PIECES.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: #7f8c8d; padding: 20px;">Aucune zone sélectionnée.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #7f8c8d; padding: 20px;">Aucune zone sélectionnée.</td></tr>`;
             return;
         }
 
@@ -820,8 +820,7 @@ function initialiserDashboard() {
                 <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;"><button type="button" onclick="window.SolsticeInsights?.openRoomDetail?.('${safeName}')" style="background:none; border:none; padding:0; color:#F8FAFC; font-weight:800; font-size:0.9rem; cursor:pointer; text-align:left;" title="Ouvrir la fiche détaillée">${nomPiece} <span style="color:#38BDF8; font-weight:700;">→</span></button></td>
                 <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #1E293B; color: #94A3B8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; font-weight: 600;">En attente</span></td>
                 <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #F8FAFC;" id="temp-${idCapteur}">-- °C</td>
-                <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
-                <td data-label="Humidité Abs." class="expert-only" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #38BDF8;" id="ah-${idCapteur}">-- g/m³</td>
+                <td data-label="Humidité" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
                 <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: rgba(49, 46, 129, 0.55); border: 1px solid rgba(129, 140, 248, 0.45);"></span></td>
                 <td data-label="Bilan Net (24h)" style="padding: 12px 10px; text-align: right; font-weight: 600;" id="energy-${idCapteur}">-- kWh/j</td>
                 <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #FBBF24;" id="tstruct-${idCapteur}">-- °C</td>
@@ -2717,7 +2716,14 @@ function updateStructureTemperature(nomPiece, currentTa) {
     }
 
     const dtHours = (now - lastTimestamp) / (1000 * 3600);
-    if (dtHours < 0.016) return roomData.tStruct;
+    if (dtHours < 0.016) {
+        if (roomData.tStruct === undefined && typeof lastTstruct === 'number' && !isNaN(lastTstruct)) {
+            roomData.tStruct = parseFloat(lastTstruct.toFixed(2));
+            if (roomData.lastTimestamp === undefined) roomData.lastTimestamp = lastTimestamp;
+            if (roomData.modelVersion === undefined) roomData.modelVersion = '2R2C_v1';
+        }
+        return roomData.tStruct;
+    }
 
     let newTstruct = lastTstruct;
     const prevTargetTm = lastTop !== undefined ? lastTop : currentTargetTm;
@@ -3209,8 +3215,12 @@ function mettreAJourTuile(nomPiece) {
     const currentTa = (data && data.ta !== undefined) ? data.ta : (isOutdoor ? outdoorTemp : 0);
     const currentRh = (data && data.rh !== undefined) ? data.rh : (isOutdoor ? outdoorHumidity : 0);
 
+    const ahVal = calculateAbsoluteHumidity(currentTa, currentRh);
     if (tempEl) tempEl.textContent = currentTa.toFixed(1) + " °C";
-    if (humEl) humEl.textContent = currentRh.toFixed(0) + " %";
+    if (humEl) {
+        humEl.innerHTML = `${currentRh.toFixed(0)} % <span style="color:#7DD3FC; font-size:0.78em; font-weight:600; white-space:nowrap;">· ${ahVal.toFixed(1)} g/m³</span>`;
+        humEl.title = `Humidité relative : ${currentRh.toFixed(0)} % | Humidité absolue : ${ahVal.toFixed(1)} g/m³`;
+    }
 
     const ahEl = document.getElementById('ah-' + idCapteur);
     const dryingEl = document.getElementById('drying-' + idCapteur);
@@ -3219,8 +3229,7 @@ function mettreAJourTuile(nomPiece) {
     const pmvBadge = document.getElementById('pmv-badge-' + idCapteur);
 
     if (ahEl) {
-        const ah = calculateAbsoluteHumidity(currentTa, currentRh);
-        ahEl.textContent = ah.toFixed(1) + " g/m³";
+        ahEl.textContent = ahVal.toFixed(1) + " g/m³";
     }
 
     if (isOutdoor) {

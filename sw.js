@@ -3,7 +3,7 @@
  * Stratégie : Network-First + Purge Automatique des Caches Obsolètes
  */
 
-const CACHE_NAME = 'solstice-v7.38'; // ⚡ Incremente uniquement ce numéro lors des mises à jour !
+const CACHE_NAME = 'solstice-v7.39'; // ⚡ Incremente uniquement ce numéro lors des mises à jour !
 
 const ASSETS = [
   './',
@@ -11,6 +11,7 @@ const ASSETS = [
   './pieces.html',
   './setup.html',
   './reco.html',
+  './analyse.html',
   './login.html',
   './vitrine.html',
   './icon.svg',

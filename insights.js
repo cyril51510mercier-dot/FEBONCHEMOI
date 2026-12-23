@@ -1050,12 +1050,14 @@
         let tGarden = envData.t_ext_garden ?? envData.t_ext ?? 12;
         let rhGarden = envData.rh_ext_garden ?? envData.rh_ext ?? 65;
         let tStreet = envData.t_ext_street ?? null;
+        let hasGardenSensor = (typeof envData.t_ext_garden === 'number');
 
         Object.entries(scanData || {}).forEach(([nom, d]) => {
             if (!d || typeof d.ta !== 'number') return;
             const low = nom.toLowerCase();
             if (low.includes('jardin') || low.includes('goutti')) {
                 tGarden = d.ta;
+                hasGardenSensor = true;
                 if (typeof d.rh === 'number') rhGarden = d.rh;
             } else if (low.includes('rue') || low.includes('appui')) {
                 tStreet = d.ta;
@@ -1102,6 +1104,7 @@
         const solarCapturedKwhToday = parseFloat(((instantSolarW * Math.min(6, elapsedSunHours * 0.65)) / 1000).toFixed(2));
 
         return {
+            hasGardenSensor,
             tGarden,
             rhGarden,
             tStreet,
@@ -2291,7 +2294,7 @@ serve(async (req) => {
 
     function getNotificationPrefs() {
         const def = {
-            enabled: false,
+            enabled: true,
             profile: 'discret',
             adaptiveThetaP1: 45,
             autoAdapt: true,
@@ -3054,6 +3057,8 @@ serve(async (req) => {
         if (typeof document !== 'undefined') {
             const m = document.getElementById('solstice-onboarding-modal');
             if (m) m.remove();
+            const inline = document.getElementById('today-onboarding-card');
+            if (inline) { inline.style.display = 'none'; inline.innerHTML = ''; }
         }
     }
 
@@ -4151,7 +4156,7 @@ serve(async (req) => {
                             <p class="text-xs sm:text-sm text-slate-300 m-0 mt-1">${hero.detail}</p>
                         </div>
                     </div>
-                    <a href="reco.html" class="text-xs font-bold text-sky-300 hover:text-sky-200 no-underline">Voir le bilan →</a>
+                    <a href="reco.html" class="text-xs font-bold text-sky-300 hover:text-sky-200 no-underline">Voir les actions →</a>
                 </div>`;
         } else {
             // Veille sereine : zéro bouton
@@ -4188,9 +4193,266 @@ serve(async (req) => {
         });
         pendingAnom.forEach(a => {
             const aid = String(a.id).replace(/'/g, "\\'");
-            cards.push(`<div class="rounded-xl bg-amber-950/40 border border-amber-500/40 px-3.5 py-2.5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2 w-full"><span>🤔 <strong>${a.roomName}</strong> a refroidi plus vite que prévu : fenêtre ouverte ?</span><div class="flex gap-1.5"><button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','window_open')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white border border-slate-600 text-[11px] font-bold cursor-pointer">Oui</button><button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','real_envelope')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 border-0 text-[11px] font-extrabold cursor-pointer">Non</button></div></div>`);
+            cards.push(`
+                <div class="rounded-xl bg-amber-950/40 border border-amber-500/40 px-3.5 py-2.5 text-xs text-amber-100 flex flex-col gap-2 w-full">
+                    <span>🤔 <strong>${a.roomName}</strong> — ${a.message || 'Variation inhabituelle détectée : une action explique-t-elle cet écart ?'}</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','window_open')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-[11px] font-bold cursor-pointer">🪟 Fenêtre / Porte</button>
+                        <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','guests')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-[11px] font-bold cursor-pointer">👥 Invités</button>
+                        <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','cooking')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-[11px] font-bold cursor-pointer">🍳 Cuisson / Douche</button>
+                        <button type="button" onclick="window.SolsticeInsights?.resolveAIAnomaly('${aid}','real_envelope')" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-0 text-[11px] font-extrabold cursor-pointer">🧱 Non → Ajuster le modèle</button>
+                    </div>
+                </div>`);
         });
         el.innerHTML = cards.join('');
+    }
+
+    function renderTodayOnboardingCard() {
+        const el = document.getElementById('today-onboarding-card');
+        if (!el) return false;
+        const done = localStorage.getItem(STORAGE_ONBOARDING_DONE) === '1';
+        if (done || isDemoMode()) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return false;
+        }
+        el.style.display = 'flex';
+        el.className = 'rounded-2xl bg-sky-950/40 border border-sky-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs';
+        el.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-xl shrink-0">🎓</span>
+                <div class="min-w-0">
+                    <strong class="text-white font-extrabold block">Guide rapide (4 étapes)</strong>
+                    <span class="text-sky-200/85">Prenez en main vos capteurs et réglez vos alertes en 1 minute.</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="window.SolsticeInsights?.openOnboardingGuide?.(true)" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[11px] border-0 cursor-pointer">🚀 Commencer</button>
+                <button type="button" onclick="window.SolsticeInsights?.completeOnboardingGuide?.()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px] border border-slate-700 cursor-pointer">Plus tard</button>
+            </div>`;
+        return true;
+    }
+
+    function renderTodayConciseSummary(metrics, envData) {
+        const el = document.getElementById('today-concise-summary');
+        if (!el) return '';
+        if (!metrics || typeof metrics.avgTemp !== 'number' || isNaN(metrics.avgTemp)) {
+            el.style.display = 'none';
+            el.textContent = '';
+            return '';
+        }
+        const tExt = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : 12;
+        const rhExt = (envData && typeof envData.rh_ext === 'number') ? envData.rh_ext : 65;
+        const ahExt = calcAH(tExt, rhExt);
+        const ahInt = (typeof metrics.avgAH === 'number' && !isNaN(metrics.avgAH)) ? metrics.avgAH : calcAH(metrics.avgTemp, metrics.avgRH || 50);
+        const deltaAh = ahInt - ahExt;
+        const pmvLbl = comfortLabelFromPmv(metrics.avgPMV || 0).toLowerCase();
+        const fluxWall = (typeof metrics.totalFluxWallKw === 'number') ? metrics.totalFluxWallKw : 0;
+
+        let part1 = `Air ${metrics.avgTemp.toFixed(1)} °C (${pmvLbl}), parois ${Number(metrics.avgTStruct ?? metrics.avgTemp).toFixed(1)} °C`;
+        if (fluxWall > 0.08) part1 += ' qui restituent leur chaleur.';
+        else if (fluxWall < -0.08) part1 += ' qui stockent la chaleur ambiante.';
+        else part1 += ' en équilibre.';
+
+        let part2 = `Air sain (${Math.round(metrics.avgRH ?? 50)} %).`;
+        if ((metrics.avgRH ?? 50) > 58 && deltaAh >= 0.5) part2 = `Humidité élevée (${Math.round(metrics.avgRH)} %) : aération courte conseillée.`;
+        else if ((metrics.avgRH ?? 50) >= 58 && deltaAh < 0.2) part2 = `Humidité (${Math.round(metrics.avgRH)} %) : air extérieur trop humide, gardez fermé.`;
+        else if ((metrics.avgRH ?? 50) < 35) part2 = `Air sec (${Math.round(metrics.avgRH)} %) : évitez d'aérer longuement.`;
+
+        const txt = `${part1} ${part2}`;
+        el.textContent = txt;
+        el.style.display = 'block';
+        return txt;
+    }
+
+    function renderTodayBriefingStrip(houseConfig, scanData, envData) {
+        const el = document.getElementById('today-briefing-strip');
+        if (!el) return null;
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const tl = buildTimeline48h(cfg, scan, envData);
+        const chips = [];
+        if (tl.bestVentSlot) {
+            chips.push(`<div class="flex-1 min-w-[200px] rounded-xl bg-slate-900/75 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-300 font-semibold">🪟 Meilleur moment pour aérer</span>
+                <strong class="text-sky-300 font-black whitespace-nowrap">${tl.bestVentSlot.hourLabel}</strong>
+            </div>`);
+        }
+        if (tl.bestDryingSlot && tl.bestDryingSlot.isWorthwhile) {
+            chips.push(`<div class="flex-1 min-w-[200px] rounded-xl bg-slate-900/75 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-300 font-semibold">👕 Séchage linge dehors</span>
+                <strong class="text-emerald-300 font-black whitespace-nowrap">${tl.bestDryingSlot.hourLabel} (~${tl.bestDryingSlot.estHours}h)</strong>
+            </div>`);
+        }
+        if (chips.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return tl;
+        }
+        el.style.display = 'flex';
+        el.className = 'flex flex-wrap gap-2';
+        el.innerHTML = chips.join('');
+        return tl;
+    }
+
+    function renderTodayHealthAlerts(houseConfig, scanData, envData) {
+        const el = document.getElementById('today-health-alerts');
+        if (!el) return [];
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const eng = getEngine();
+        const tExt = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : (scan.__ENV__?.outdoorTemp ?? 12);
+
+        const alerts = [];
+        Object.entries(cfg).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return;
+            if (eng.isOutdoorZone && eng.isOutdoorZone(zone.name, zone)) return;
+            const rd = scan[zone.name];
+            if (!rd || typeof rd.ta !== 'number') return;
+            const rh = (typeof rd.rh === 'number') ? Math.round(rd.rh) : 50;
+            const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(zone.name, rd.ta) : rd.ta;
+            const cond = calculateCondensationRisk(zone, rd.ta, rh, tExt, tStruct);
+            if (cond.status === 'moisissure' || cond.status === 'condensation') {
+                alerts.push({
+                    kind: cond.status,
+                    room: zone.name,
+                    severity: cond.status === 'moisissure' ? 'high' : 'warn',
+                    text: `<strong>${zone.name}</strong> : ${cond.label} (paroi ~${cond.minSurfTemp} °C, humidité paroi ${cond.rhSurfacePct} %)`
+                });
+            } else if (!isOutdoorOrBuffer(zone.name, zone, false) && rh > 70) {
+                alerts.push({
+                    kind: 'high_rh',
+                    room: zone.name,
+                    severity: 'warn',
+                    text: `<strong>${zone.name}</strong> : humidité très élevée (${rh} %)`
+                });
+            } else if (!isOutdoorOrBuffer(zone.name, zone, false) && rh < 32) {
+                alerts.push({
+                    kind: 'low_rh',
+                    room: zone.name,
+                    severity: 'info',
+                    text: `<strong>${zone.name}</strong> : air très sec (${rh} %)`
+                });
+            }
+        });
+        if (tExt <= 1.0) {
+            alerts.push({
+                kind: 'frost',
+                room: null,
+                severity: 'info',
+                text: `<strong>Gel / givre extérieur</strong> (${tExt.toFixed(1)} °C) : protégez les points d'eau et évitez les aérations prolongées.`
+            });
+        }
+
+        if (alerts.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return alerts;
+        }
+        el.style.display = 'flex';
+        el.className = 'flex flex-col gap-1.5';
+        el.innerHTML = alerts.map(a => {
+            const cls = a.severity === 'high'
+                ? 'bg-rose-950/50 border-rose-500/50 text-rose-100'
+                : (a.severity === 'warn' ? 'bg-amber-950/45 border-amber-500/45 text-amber-100' : 'bg-sky-950/40 border-sky-500/40 text-sky-100');
+            const ico = a.kind === 'moisissure' ? '🍄' : (a.kind === 'condensation' ? '💧' : (a.kind === 'frost' ? '❄️' : '💨'));
+            const link = a.room ? `<a href="pieces.html?room=${encodeURIComponent(a.room)}" class="underline font-bold text-white whitespace-nowrap shrink-0">Voir →</a>` : '';
+            return `<div class="rounded-xl border ${cls} px-3.5 py-2 text-xs flex items-center justify-between gap-2"><span>${ico} ${a.text}</span>${link}</div>`;
+        }).join('');
+        return alerts;
+    }
+
+    function renderTodayBedtimeSleep(houseConfig, scanData, envData, nowMs = Date.now()) {
+        const el = document.getElementById('today-bedtime-sleep');
+        if (!el) return [];
+        const h = new Date(nowMs).getHours();
+        if (h < 19 && h >= 2) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return [];
+        }
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const eng = getEngine();
+        const tExt = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : (scan.__ENV__?.outdoorTemp ?? 12);
+        const rhExt = (envData && typeof envData.rh_ext === 'number') ? envData.rh_ext : (scan.__ENV__?.outdoorHumidity ?? 65);
+
+        const beds = [];
+        Object.entries(cfg).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return;
+            const isBed = (Array.isArray(zone.usages) && zone.usages.includes('bedroom')) || zone.name.toLowerCase().includes('chambre');
+            if (!isBed) return;
+            const rd = scan[zone.name];
+            if (!rd || typeof rd.ta !== 'number') return;
+            const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(zone.name, rd.ta) : rd.ta;
+            const tmr = eng.calculateMeanRadiantTemp ? eng.calculateMeanRadiantTemp(zone, rd.ta, tStruct) : rd.ta;
+            const sleep = calculateSleepComfort(zone, rd.ta, rd.rh ?? 50, tmr, tExt - 3, { tStruct, tExtNow: tExt, rhExtNow: rhExt });
+            beds.push({ name: zone.name, score: sleep.score, label: sleep.verdict, color: sleep.color, t04: sleep.proj04h ?? rd.ta });
+        });
+        if (beds.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return beds;
+        }
+        el.style.display = 'flex';
+        el.className = 'rounded-2xl bg-indigo-950/35 border border-indigo-500/35 px-4 py-3 flex-col gap-2';
+        const pills = beds.map(b => `<a href="pieces.html?room=${encodeURIComponent(b.name)}" class="no-underline rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-indigo-400/30 px-3 py-1.5 text-xs flex items-center gap-2 text-slate-100">
+            <span class="font-bold">${b.name}</span>
+            <strong style="color:${b.color || '#A5B4FC'}">${b.score}/100</strong>
+            <span class="text-[10.5px] text-slate-400">~${Number(b.t04).toFixed(1)}°C à 04h</span>
+        </a>`).join('');
+        el.innerHTML = `<div class="text-xs font-extrabold text-indigo-200">🌙 Sommeil ce soir (chambres · projection 04h)</div><div class="flex flex-wrap gap-2">${pills}</div>`;
+        return beds;
+    }
+
+    function renderTodayHighlights(metrics, envData, houseConfig, scanData) {
+        const el = document.getElementById('today-highlights-grid');
+        if (!el) return;
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const eng = getEngine();
+        const tExt = envData?.t_ext ?? scan.__ENV__?.outdoorTemp ?? 12;
+
+        const buildCard = (snap, kind) => {
+            if (!snap) return '';
+            const zone = Object.values(cfg).find(z => z && z.name === snap.name) || {};
+            const rd = scan[snap.name] || { ta: snap.ta, rh: snap.rh };
+            const rh = (typeof rd.rh === 'number') ? Math.round(rd.rh) : Math.round(snap.rh ?? 50);
+            const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(snap.name, rd.ta) : rd.ta;
+            const tmr = eng.calculateMeanRadiantTemp ? eng.calculateMeanRadiantTemp(zone, rd.ta, tStruct) : rd.ta;
+            const tOp = parseFloat(((rd.ta + tmr) * 0.5).toFixed(1));
+            const pmv = (typeof snap.pmv === 'number') ? snap.pmv : 0;
+            const cLabel = comfortLabelFromPmv(pmv);
+            const cond = calculateCondensationRisk(zone, rd.ta, rh, tExt, tStruct);
+            const isTop = (kind === 'best');
+            const borderCls = isTop ? 'border-emerald-500/40 hover:border-emerald-400/70' : 'border-amber-500/45 hover:border-amber-400/75';
+            const badgeCls = isTop ? 'text-emerald-300 bg-emerald-950/60 border-emerald-500/35' : 'text-amber-300 bg-amber-950/60 border-amber-500/35';
+            const headerTxt = isTop ? '🏆 Top confort' : '⚠️ Vigilance';
+            const warnDot = (cond.status !== 'sain') ? `<span title="${cond.label}">💧</span>` : '';
+            const urlRoom = encodeURIComponent(snap.name);
+            return `
+                <a href="pieces.html?room=${urlRoom}" class="no-underline rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 border ${borderCls} p-4 flex flex-col justify-between gap-2 transition">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider ${isTop ? 'text-emerald-300' : 'text-amber-300'}">${headerTxt}</span>
+                        <span class="text-xs">${warnDot}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-black text-white truncate">${snap.name}</span>
+                        <strong class="text-2xl font-black text-white shrink-0">${tOp.toFixed(1)}<span class="text-xs font-semibold text-slate-400">°C</span></strong>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${badgeCls}">${cLabel}</span>
+                        <span>${rh} % hum.</span>
+                    </div>
+                </a>`;
+        };
+
+        let best = metrics?.bestComfortRoom || null;
+        let worst = metrics?.worstComfortRoom || null;
+        if (best && worst && best.name === worst.name) worst = null;
+
+        const html = [buildCard(best, 'best'), buildCard(worst, 'worst')].filter(Boolean).join('');
+        el.innerHTML = html || `<div class="col-span-full rounded-2xl bg-slate-900/60 border border-slate-800 p-4 text-center text-xs text-slate-400">En attente des mesures de vos pièces.</div>`;
     }
 
     function renderTodayRoomsGrid(metrics, envData, houseConfig, scanData) {
@@ -4301,7 +4563,7 @@ serve(async (req) => {
                     <div class="flex flex-wrap gap-2 text-xs">
                         <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-sky-300 font-bold">🌬️ Air : ${rd.ta.toFixed(1)} °C</span>
                         <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-amber-300 font-bold">🧱 Parois : ${tmr.toFixed(1)} °C</span>
-                        <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-emerald-300 font-bold">💧 Humidité : ${Math.round(rd.rh ?? 50)} %</span>
+                        <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-emerald-300 font-bold">💧 Humidité : ${Math.round(rd.rh ?? 50)} % · ${ahInt.toFixed(1)} g/m³</span>
                     </div>
                     <div>
                         <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-1"><span>Frais</span><span class="text-emerald-300">Confort · ${cLabel}</span><span>Tiède</span></div>
@@ -4436,9 +4698,13 @@ serve(async (req) => {
         if (bBadge) {
             const showBadge = (bProfile.buildingType !== 'logement' || (bProfile.buildingName && bProfile.buildingName !== 'Habitat principal'));
             bBadge.style.display = showBadge ? 'inline-flex' : 'none';
-            const occTxt = bProfile.isOccupiedNow() ? 'Occupé' : 'Hors occupation';
             const ico = bProfile.buildingType === 'ecole' ? '🏫' : (bProfile.buildingType === 'bureau' ? '🏢' : '🏠');
-            bBadge.textContent = `${ico} ${bProfile.buildingName} • ${occTxt}`;
+            if (bProfile.buildingType === 'logement') {
+                bBadge.textContent = `${ico} ${bProfile.buildingName}`;
+            } else {
+                const occTxt = bProfile.isOccupiedNow() ? 'Occupé' : 'Hors occupation';
+                bBadge.textContent = `${ico} ${bProfile.buildingName} • ${occTxt}`;
+            }
         }
 
         // 1B. Alerte compacte Santé des Capteurs Shelly avec actions directes sans cul-de-sac
@@ -4485,10 +4751,56 @@ serve(async (req) => {
             }
         }
 
-        // 1C. Rendu Écran 1 (Aujourd'hui : Hero Card + Rétroaction + Grille Pièces)
+        // 1C. Rendu Écran 1 (Accueil minimaliste)
+        try { renderTodayOnboardingCard(); } catch (e) { console.warn('[SolsticeInsights] onboarding:', e); }
+        try { renderTodayConciseSummary(metrics, envData); } catch (e) { console.warn('[SolsticeInsights] concise:', e); }
         try { renderTodayHeroCard(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] hero:', e); }
+        try { renderTodayBriefingStrip(houseConfig, scanData, envData); } catch (e) { console.warn('[SolsticeInsights] briefing:', e); }
+        try { renderTodayHealthAlerts(houseConfig, scanData, envData); } catch (e) { console.warn('[SolsticeInsights] health:', e); }
+        try { renderTodayBedtimeSleep(houseConfig, scanData, envData); } catch (e) { console.warn('[SolsticeInsights] sleep:', e); }
         try { renderTodayFeedbackStrip(houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] feedback:', e); }
+        try { renderTodayHighlights(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] highlights:', e); }
         try { renderTodayRoomsGrid(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] rooms:', e); }
+
+        // 1D. Météo min/max du jour & Météo Jardin conditionnelle (uniquement si utile)
+        const mmEl = document.getElementById('today-weather-minmax');
+        if (mmEl) {
+            const rawFut = (Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length > 0)
+                ? window.futureHourlyForecast
+                : safeJsonGet('SOLSTICE_FUTURE_FORECAST', []);
+            const temps24 = (Array.isArray(rawFut) ? rawFut.slice(0, 24) : []).map(s => s?.temp).filter(t => typeof t === 'number' && !isNaN(t));
+            if (temps24.length >= 2) {
+                mmEl.textContent = `(${Math.min(...temps24).toFixed(0)}°/${Math.max(...temps24).toFixed(0)}°)`;
+                mmEl.style.display = 'inline';
+            } else {
+                mmEl.style.display = 'none';
+            }
+        }
+        const duo = analyzeOutdoorDuo(houseConfig, scanData, envData);
+        const gardenPill = document.getElementById('today-garden-pill');
+        if (gardenPill) {
+            const hasGarden = Boolean(duo && (duo.hasGardenSensor || (envData && typeof envData.t_ext_garden === 'number')));
+            const tRefApi = (envData && typeof envData.t_ext === 'number') ? envData.t_ext : 12;
+            const usefulFrost = hasGarden && duo.tGarden <= 2.0;
+            const usefulSun = hasGarden && (duo.deltaSun >= 3.0);
+            const usefulDiff = hasGarden && Math.abs(duo.tGarden - tRefApi) >= 2.0;
+            if (usefulFrost || usefulSun || usefulDiff) {
+                gardenPill.style.display = 'inline-flex';
+                if (usefulFrost) {
+                    gardenPill.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold border bg-sky-950/75 border-sky-400/50 text-sky-200';
+                    gardenPill.textContent = `🌿❄️ Jardin ${duo.tGarden.toFixed(1)}°C (Gel)`;
+                } else if (usefulSun) {
+                    gardenPill.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold border bg-amber-950/75 border-amber-400/50 text-amber-200';
+                    gardenPill.textContent = `🌿☀️ Soleil façade +${duo.deltaSun.toFixed(1)}°C`;
+                } else {
+                    gardenPill.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold border bg-emerald-950/65 border-emerald-500/40 text-emerald-200';
+                    gardenPill.textContent = `🌿 Jardin ${duo.tGarden.toFixed(1)}°C`;
+                }
+                gardenPill.title = `Capteur Jardin in situ : ${duo.tGarden.toFixed(1)} °C · ${duo.rhGarden} % d'humidité`;
+            } else {
+                gardenPill.style.display = 'none';
+            }
+        }
 
         // Bascule rapide Présence / Absence sur l'accueil
         const presBtn = document.getElementById('today-presence-toggle');
@@ -4501,7 +4813,6 @@ serve(async (req) => {
         }
 
         // 2. Fusion Autonomie dans la carte Réveil 07h + Bandeau Météo Jardin épuré
-        const duo = analyzeOutdoorDuo(houseConfig, scanData, envData);
         const autonomy = calculateThermalAutonomy(metrics, envData);
         const inlineAutEl = document.getElementById('txt-autonomy-inline');
         if (inlineAutEl) {
@@ -4927,6 +5238,12 @@ serve(async (req) => {
         buildTodayHeroState,
         renderTodayHeroCard,
         renderTodayFeedbackStrip,
+        renderTodayOnboardingCard,
+        renderTodayConciseSummary,
+        renderTodayBriefingStrip,
+        renderTodayHealthAlerts,
+        renderTodayBedtimeSleep,
+        renderTodayHighlights,
         renderTodayRoomsGrid,
         renderStackedChartsHtml,
         renderRoomDetailHtml,

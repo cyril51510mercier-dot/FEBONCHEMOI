@@ -469,6 +469,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
 
             for (const item of roomDone) {
+                // Anti-ping-pong : une fermeture anticipée du soir (niveau 2) cochée en journée ne signifie pas que le volet est déjà fermé maintenant.
+                if (['shutter_close_night', 'thermal_curtain'].includes(item.actionKey) && (item.level === 2 || item.timing === 'anticipated') && nowFloat < (sunsetFloat - 0.5)) {
+                    continue;
+                }
                 if (['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'].includes(item.actionKey)) {
                     state = 'closed';
                     source = 'user_action';
@@ -854,24 +858,27 @@ document.addEventListener('DOMContentLoaded', function() {
                 return parseFloat(Math.min(tau * 0.45, Math.max(1.5, Math.min(10.0, rawRem))).toFixed(1));
             }
 
-            // Intégration horaire astronomique et météo réelle de la nuit (du coucher au lever du soleil)
+            // Intégration horaire astronomique et météo réelle de la nuit en heures fractionnaires (décroît continûment selon l'heure de consultation)
             function integrateNightDegreeHours(fromNowIfNight = true) {
-                const nightLen = Math.max(7, (24 - sunsetHour) + sunriseHour);
+                const nightLen = Math.max(6.0, (24 - sunsetFloat) + sunriseFloat);
                 const effNightHours = (fromNowIfNight && isNight)
-                    ? (currentHour >= sunsetHour ? ((24 - currentHour) + sunriseHour) : Math.max(2, sunriseHour - currentHour))
+                    ? (nowFloat >= sunsetFloat ? ((24 - nowFloat) + sunriseFloat) : Math.max(0.5, sunriseFloat - nowFloat))
                     : nightLen;
                 let sumDeltaT = 0;
                 const forecastArr = Array.isArray(window.futureHourlyForecast) ? window.futureHourlyForecast : [];
-                for (let h = 0; h < effNightHours; h++) {
+                const fullHours = Math.floor(effNightHours);
+                const fracTail = effNightHours - fullHours;
+                const totalSteps = fullHours + (fracTail > 0.01 ? 1 : 0);
+                for (let h = 0; h < totalSteps; h++) {
+                    const weight = (h < fullHours) ? 1.0 : fracTail;
                     const slot = forecastArr[h];
-                    // Profil thermique nocturne réel (ou interpolation physique vers tExtMinDay à l'aube)
-                    const nightProg = (h + 1) / Math.max(1, effNightHours);
+                    const nightProg = (h + weight * 0.5) / Math.max(0.5, effNightHours);
                     const tExtH = (slot && typeof slot.temp === 'number')
                         ? slot.temp
                         : (envDataGlobal.t_ext - ((envDataGlobal.t_ext - tExtMinDay) * Math.sin(nightProg * Math.PI * 0.5)));
-                    sumDeltaT += Math.max(1.0, ta - tExtH);
+                    sumDeltaT += Math.max(1.0, ta - tExtH) * weight;
                 }
-                return { nightHours: effNightHours, degreeHours: sumDeltaT, avgDeltaT: sumDeltaT / Math.max(1, effNightHours) };
+                return { nightHours: parseFloat(effNightHours.toFixed(1)), degreeHours: sumDeltaT, avgDeltaT: sumDeltaT / Math.max(0.5, effNightHours) };
             }
 
             // Intégration horaire astronomique des apports solaires restants sur les vitrages orientés de CETTE pièce jusqu'au coucher du soleil
@@ -1160,7 +1167,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
             function emitNightShutterClose(isAnticipated) {
                 if (!hasNightInsulation) return;
-                const actKeyNight = shutterCaps.hasIsolatingExt ? 'shutter_close_night' : 'thermal_curtain';
+                // Unification : volets extérieurs et rideaux/stores thermiques partagent la même actionKey
+                // tout en conservant le calcul physique ΔR / ΔH propre à chaque pièce.
+                const actKeyNight = 'shutter_close_night';
                 if (isAnticipated) {
                     if (shutterPlannedEmitted) return;
                     shutterPlannedEmitted = true;
@@ -2357,13 +2366,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 </span>`;
             }).join('');
 
-            const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
-            const notifBtnHtml = (notifPerm !== 'granted')
-                ? `<button type="button" onclick="window.solsticeEnableActionNotifications()" style="background: #F59E0B; color: #0F172A; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
-                    🔔 Activer alertes & son
-                   </button>`
-                : `<span style="font-size: 0.75rem; font-weight: 700; color: #6EE7B7; background: rgba(16, 185, 129, 0.18); padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(16, 185, 129, 0.4);">🔔 Alertes actives</span>`;
-
             const routineLabel = currentHour < 11
                 ? '🌅 Routine Matin'
                 : (currentHour < 17 ? '☀️ Créneau Journée' : (currentHour < 22 ? '🌇 Routine Soir' : '🌙 Veille Nocturne'));
@@ -2371,28 +2373,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 ? `<button type="button" id="btn-validate-all-immediate" onclick="window.solsticeValidateAllImmediate()" style="background: #10B981; color: #052E16; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">⚡ Tout valider (${immediateList.length} gestes)</button>`
                 : '';
 
-            const isExpHub = Boolean(window.SolsticeInsights?.isExpertMode?.());
             hubEl.innerHTML = `
                 <div class="notif-hub-banner notif-hub-active">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
                         <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-size: 1.65rem; line-height: 1;">🔔</span>
+                            <span style="font-size: 1.5rem; line-height: 1;">⚡</span>
                             <div>
-                                <div style="font-weight: 900; color: #FDE68A; font-size: 1.02rem;">
-                                    ${routineLabel} · ${immediateList.length} action${immediateList.length > 1 ? 's' : ''} à réaliser maintenant
+                                <div style="font-weight: 900; color: #FDE68A; font-size: 1rem;">
+                                    ${routineLabel} · ${immediateList.length} geste${immediateList.length > 1 ? 's' : ''} utile${immediateList.length > 1 ? 's' : ''} maintenant
                                 </div>
-                                <div style="font-size: 0.84rem; color: #FCD34D; margin-top: 2px;">
-                                    ${isExpHub ? `Potentiel immédiat : <strong>+${avgImmediatePmv.toFixed(2)} PMV</strong> de confort moyen` : `Amélioration directe du confort`}${totalImmediateEur > 0.01 ? ` et <strong>+${totalImmediateEur.toFixed(2).replace('.', ',')} €</strong> d'économies` : ''}
+                                <div style="font-size: 0.82rem; color: #FCD34D; margin-top: 2px;">
+                                    +${avgImmediatePmv.toFixed(2)} PMV${totalImmediateEur > 0.01 ? ` · +${totalImmediateEur.toFixed(2).replace('.', ',')} €` : ''}
                                 </div>
                             </div>
                         </div>
                         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                             ${batchBtnHtml}
-                            ${notifBtnHtml}
                         </div>
                     </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px;">
-                        <span style="font-size: 0.76rem; font-weight: 800; color: #FCD34D; text-transform: uppercase;">Équipements concernés :</span>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 2px;">
                         ${equipPillsHtml}
                     </div>
                 </div>
@@ -2547,14 +2546,14 @@ document.addEventListener('DOMContentLoaded', function() {
             container.style.display = 'none';
         }
 
+        // Arbitrage réservé aux vrais compromis où attendre / ne pas agir peut avoir un intérêt à long terme
+        // (open_win_humidity et vmc_reduce retirés : aucune raison de conserver de la vapeur d'eau à long terme).
         const ARBITRAGE_ACTIONS = new Set([
-            'open_win_humidity',
             'free_cooling',
             'shutter_close',
             'anticipate_sun',
             'wall_precool',
             'wall_preheat',
-            'vmc_reduce',
             'heating_boost',
             'cooling_eco_guard'
         ]);
@@ -2568,131 +2567,75 @@ document.addEventListener('DOMContentLoaded', function() {
             const u = unitImpact || { deltaPmv100: 0.15, kwh100: 0.10, eur100: 0.02 };
             const f = (typeof factor === 'number' && !isNaN(factor)) ? factor : 1.0;
             const pmvGain = (u.deltaPmv100 * f).toFixed(2);
-            const kwhGain = (u.kwh100 * f).toFixed(2);
-            const eurGain = (u.eur100 * f).toFixed(2).replace('.', ',');
+            const eurGain = Math.abs(u.eur100 * f).toFixed(2).replace('.', ',');
             const durMin = itemOrGroup?.timerDurationMin || itemOrGroup?.ventDurationMin || 10;
 
             const views = {
-                open_win_humidity: {
-                    short: `Purge flash (${durMin} min) : assainit l'air (+${pmvGain} PMV), baisse légère et brève de la température d'air pendant l'ouverture.`,
-                    long: `Préserve la masse sèche des parois (évite moisissures et condensation) et économise +${kwhGain} kWh (+${eurGain} €) de dérive latente.`
-                },
-                open_win_humidify: {
-                    short: `Ré-humidification douce (${durMin} min) : apaise l'air sec (+${pmvGain} PMV) sans courant d'air prolongé.`,
-                    long: `Stabilise l'hygrométrie du bâti et limite la sensation de froid sec sur 24h (${kwhGain >= 0 ? `+${kwhGain} kWh` : `${kwhGain} kWh`}).`
-                },
                 free_cooling: {
-                    short: `Rafraîchissement immédiat (+${pmvGain} PMV) dès l'ouverture (${durMin} min) grâce au tirage d'air frais.`,
-                    long: `Décharge la chaleur stockée dans les parois (Tm) pour les 24–48h à venir : +${kwhGain} kWh (+${eurGain} €) de climatisation évités.`
-                },
-                free_heating: {
-                    short: `Apport d'air doux immédiat (+${pmvGain} PMV) pendant ${durMin} min sans allumer le chauffage.`,
-                    long: `Pré-charge gratuitement l'inertie des parois pour la soirée : +${kwhGain} kWh (+${eurGain} €) de chauffage économisés.`
+                    short: `Rafraîchit tout de suite (+${pmvGain} PMV, ${durMin} min) et évite ~+${eurGain} € de refroidissement.`,
+                    long: `Attendre si un air plus humide ou une nuit beaucoup plus fraîche arrive : vous évitez de refroidir inutilement si le confort redevient neutre ou si une baisse météo est prévue.`
                 },
                 wall_precool: {
-                    short: `Ventilation nocturne/matinale (${durMin} min) : fraîcheur ressentie (+${pmvGain} PMV) nécessitant d'ouvrir/refermer au créneau prévu.`,
-                    long: `Régénère le stock de fraîcheur des parois avant la chaleur 24–48h : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                    short: `Demande d'ouvrir au créneau frais (${durMin} min) pour décharger la chaleur des parois (+${pmvGain} PMV).`,
+                    long: `Si aucune vague de chaleur ne dure au-delà de demain, ne pas sur-ventiler préserve le confort matinal sans refroidir excessivement les murs.`
                 },
                 wall_preheat: {
-                    short: `Aération douce ciblée (${durMin} min) : léger réchauffement immédiat (+${pmvGain} PMV).`,
-                    long: `Charge les parois en calories gratuites avant le coup de froid 48h : +${kwhGain} kWh (+${eurGain} €) économisés.`
-                },
-                vmc_boost: {
-                    short: `Extraction mécanique immédiate (${durMin} min, +${pmvGain} PMV) sans avoir à ouvrir les fenêtres.`,
-                    long: `Protège durablement les parois contre l'humidité (+${kwhGain} kWh, +${eurGain} €) en maîtrisant les pertes.`
-                },
-                vmc_reduce: {
-                    short: `Coupe le sur-débit courant d'air/chaleur ou d'air saturé dès maintenant (+${pmvGain} PMV).`,
-                    long: `Réduit les déperditions ou apports indésirables sur la durée d'occupation : +${kwhGain} kWh (+${eurGain} €) économisés.`
-                },
-                vmc_humidify: {
-                    short: `Courte relance (${durMin} min) : atténue l'air sec sans ouvrir de menuiserie (+${pmvGain} PMV).`,
-                    long: `Évite une sécheresse excessive persistante dans les pièces aveugles sur 24h.`
-                },
-                vmc_night_cool: {
-                    short: `Brassage d'air frais nocturne (+${pmvGain} PMV) sans ouvrir de fenêtre (bruit/sécurité préservés).`,
-                    long: `Allège la charge thermique des parois durant la nuit : +${kwhGain} kWh (+${eurGain} €) économisés.`
-                },
-                sun_heat: {
-                    short: `Lumière naturelle et chaleur solaire radiante quasi immédiates (+${pmvGain} PMV).`,
-                    long: `Recharge gratuitement la masse des parois avant la nuit froide : +${kwhGain} kWh (+${eurGain} €) de chauffage évités.`
+                    short: `Ouvrir ${durMin} min pendant la douceur pour pré-charger les parois (+${pmvGain} PMV).`,
+                    long: `Si le pic doux est très court ou venteux, s'abstenir évite des courants d'air et la perte d'humidité intérieure.`
                 },
                 shutter_close: {
-                    short: `Coupe l'éblouissement et la chaleur solaire directe (+${pmvGain} PMV), réduit temporairement la lumière du jour (~${durMin} min).`,
-                    long: `Empêche les parois de monter en température pour les 24–48h suivantes : +${kwhGain} kWh (+${eurGain} €) de surchauffe évitée.`
-                },
-                shutter_reopen_shade: {
-                    short: `Retrouve la lumière naturelle et évite l'effet enfermé (+${pmvGain} PMV).`,
-                    long: `Libère les déperditions radiatives sortantes de la façade à l'ombre : +${kwhGain} kWh (+${eurGain} €).`
-                },
-                shutter_open_night: {
-                    short: `Dissipe l'effet étuve et prépare l'ouverture des fenêtres (+${pmvGain} PMV).`,
-                    long: `Accélère le refroidissement nocturne des vitrages et parois : +${kwhGain} kWh (+${eurGain} €).`
-                },
-                shutter_close_night: {
-                    short: `Supprime immédiatement l'effet paroi froide des vitres (+${pmvGain} PMV), occulte la vue extérieure.`,
-                    long: `Piège la chaleur des parois jusqu'au lever du soleil et amortit la chute à 07h : +${kwhGain} kWh (+${eurGain} €).`
-                },
-                thermal_curtain: {
-                    short: `Coupe le rayonnement froid des vitrages (+${pmvGain} PMV) dès la fermeture des rideaux.`,
-                    long: `Réduit les déperditions nocturnes et stabilise les parois : +${kwhGain} kWh (+${eurGain} €) économisés.`
+                    short: `Bloque le soleil direct tout de suite (+${pmvGain} PMV) et limite la surchauffe (+${eurGain} €).`,
+                    long: `Ne pas fermer peut être utile en intersaison si une baisse de température arrive sous 24–48h : la lumière naturelle et l'appoint solaire rechargent gratuitement vos parois.`
                 },
                 anticipate_sun: {
-                    short: `Demande d'anticiper la fermeture avant le pic solaire (compromis luminosité l'après-midi).`,
-                    long: `Évite le pic de chaleur sur les façades Sud/Ouest sur 24–48h : +${kwhGain} kWh (+${eurGain} €).`
+                    short: `Fermer avant le pic réduit la luminosité cet après-midi mais évite ~+${eurGain} € de surchauffe.`,
+                    long: `Rester ouvert conserve la lumière du jour et un apport gratuit si les nuits à venir restent fraîches (< 15 °C).`
                 },
                 heating_boost: {
-                    short: `Restaure rapidement le confort ressenti (+${pmvGain} PMV) lorsqu'aucun apport gratuit n'est disponible.`,
-                    long: `Consomme de l'énergie active (${kwhGain} kWh, ${eurGain} € déduits de la cagnotte) mais protège la masse des parois.`
+                    short: `Remonte vite le confort (+${pmvGain} PMV) mais coûte ~-${eurGain} € d'énergie active.`,
+                    long: `Attendre (ou ajouter un vêtement) permet d'économiser ces ${eurGain} € si un apport solaire ou un redoux est attendu prochainement.`
                 },
                 cooling_eco_guard: {
-                    short: `Confort estival maîtrisé sans choc thermique (>6 °C d'écart) avec l'extérieur.`,
-                    long: `Évite une surconsommation de compresseur tout en préservant l'hygrométrie : +${kwhGain} kWh (+${eurGain} €).`
+                    short: `Garde une fraîcheur maîtrisée (+${pmvGain} PMV, écart ≤ 6 °C) tout en économisant ~+${eurGain} €.`,
+                    long: `Une consigne trop basse consomme beaucoup et accentue le choc thermique ; patienter jusqu'à la fraîcheur nocturne limite durablement la facture.`
                 }
             };
 
             const v = views[actionKey] || {
-                short: `Effet immédiat sur le confort de la pièce (+${pmvGain} PMV).`,
-                long: `Impact inertie & énergie sur 24–48h : +${kwhGain} kWh (+${eurGain} €).`
+                short: `Effet immédiat sur le confort (+${pmvGain} PMV).`,
+                long: `Évaluer la météo à 24–48h avant d'agir si le confort est déjà proche de l'équilibre.`
             };
 
             return `
                 <div class="action-arbitrage-box" style="margin-top: 0.65rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; background: #070D19; border: 1px solid #1E293B; border-radius: 10px; padding: 8px 10px;">
                     <div style="background: rgba(120, 53, 15, 0.25); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 7px 10px;">
-                        <div style="font-size: 0.72rem; font-weight: 800; color: #FCD34D; text-transform: uppercase; margin-bottom: 2px;">⚡ Vision Court Terme (&lt; 1h)</div>
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #FCD34D; text-transform: uppercase; margin-bottom: 2px;">⚡ Si vous agissez maintenant (Court terme)</div>
                         <div style="font-size: 0.78rem; color: #FDE68A; line-height: 1.38;">${v.short}</div>
                     </div>
                     <div style="background: rgba(6, 78, 59, 0.28); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 7px 10px;">
-                        <div style="font-size: 0.72rem; font-weight: 800; color: #6EE7B7; text-transform: uppercase; margin-bottom: 2px;">🛡️ Vision Long Terme (24h–48h)</div>
+                        <div style="font-size: 0.72rem; font-weight: 800; color: #6EE7B7; text-transform: uppercase; margin-bottom: 2px;">⏳ Intérêt d'attendre / ne pas agir (Long terme)</div>
                         <div style="font-size: 0.78rem; color: #A7F3D0; line-height: 1.38;">${v.long}</div>
                     </div>
                 </div>
             `;
         }
 
-        // Formatage des badges visuels de gain (Confort PMV + Économie ou Coût financier honnête + Preuve physique 2R2C) selon le % de réactivité et Mode Simple/Expert
-        function formatGainBadgeHtml(unitImpact, factor, pct) {
+        // Formatage épuré des gains : uniquement PMV et € (zéro kWh, zéro points XP)
+        function formatGainBadgeHtml(unitImpact, factor) {
             if (!unitImpact) return '';
-            const effPmvNum = unitImpact.deltaPmv100 * factor;
-            const effKwhNum = unitImpact.kwh100 * factor;
-            const effEurNum = unitImpact.eur100 * factor;
-            const isExp = Boolean(window.SolsticeInsights?.isExpertMode?.());
-            const proofTip = unitImpact.physicsProof ? ` | Calcul physique 2R2C de la pièce : ${unitImpact.physicsProof}` : '';
+            const f = (typeof factor === 'number' && !isNaN(factor)) ? factor : 1.0;
+            const effPmvNum = (unitImpact.deltaPmv100 || 0) * f;
+            const effEurNum = (unitImpact.eur100 || 0) * f;
+            const proofTip = unitImpact.physicsProof ? `Calcul physique 2R2C : ${unitImpact.physicsProof}` : '';
 
             const pills = [];
             if (effPmvNum > 0.01) {
-                const pmvPillTxt = isExp
-                    ? `🌡️ Confort (${pct}%) : +${effPmvNum.toFixed(2)} PMV`
-                    : `🌡️ Confort amélioré (${pct}%)`;
-                pills.push(`<span class="impact-pill-pmv" title="Gain de confort thermique ressenti pondéré par votre réactivité (${pct}%)${proofTip}">${pmvPillTxt}</span>`);
+                pills.push(`<span class="impact-pill-pmv" title="${proofTip}">🌡️ +${effPmvNum.toFixed(2)} PMV</span>`);
             }
-            if (effKwhNum > 0.01) {
-                const ecoTxt = isExp
-                    ? `💶 Économie : +${effEurNum.toFixed(2).replace('.', ',')} € (+${effKwhNum.toFixed(2)} kWh)`
-                    : `💶 Économie : +${effEurNum.toFixed(2).replace('.', ',')} €`;
-                pills.push(`<span class="impact-pill-eur-pos" title="Énergie et dépenses évitées grâce à cette action${proofTip}">${ecoTxt}</span>`);
-            } else if (effKwhNum < -0.01) {
-                pills.push(`<span class="impact-pill-eur-neg" title="Coût énergétique de cet appoint actif (déduit de la cagnotte du jour)${proofTip}">⚡ Coût appoint (déduit cagnotte) : -${Math.abs(effEurNum).toFixed(2).replace('.', ',')} € (-${Math.abs(effKwhNum).toFixed(2)} kWh)</span>`);
+            if (effEurNum > 0.005) {
+                pills.push(`<span class="impact-pill-eur-pos" title="${proofTip}">💶 +${effEurNum.toFixed(2).replace('.', ',')} €</span>`);
+            } else if (effEurNum < -0.005) {
+                pills.push(`<span class="impact-pill-eur-neg" title="${proofTip}">⚡ -${Math.abs(effEurNum).toFixed(2).replace('.', ',')} €</span>`);
             }
             return pills.join('');
         }
@@ -2710,18 +2653,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 const vMeta = firstItem?.visualMeta || lifecycleState.recos[firstItem?.id]?.visualMeta || {
                     icon: '⚙️', equip: 'ÉQUIPEMENT', bg: 'rgba(30, 41, 59, 0.85)', color: '#CBD5E1', border: '#334155'
                 };
-                const timingLabel = group.level === 1
-                    ? '🟢 À FAIRE MAINTENANT'
-                    : (group.level === 2 ? '🕒 ANTICIPATION 24H' : '📅 STRATÉGIE 48-72H');
+                const timingBadgeHtml = group.level === 2
+                    ? '<span class="level-badge level-2">🕒 Anticipation 24h</span>'
+                    : (group.level === 3 ? '<span class="level-badge level-3">📅 Stratégie 48–72h</span>' : '');
 
                 // ============================================================
-                // CAS 1 : UNE SEULE PIÈCE CONCERNÉE (Carte visuelle d'actionnable)
+                // CAS 1 : UNE SEULE PIÈCE CONCERNÉE
                 // ============================================================
                 if (totalRooms === 1) {
                     const item = group.items[0];
                     const tInfo = item.timeInfo || getActionTimeInfo(item, lifecycleState.recos[item.id]);
                     const uImp = item.unitImpact || lifecycleState.recos[item.id]?.unitImpact;
-                    const gainPills = formatGainBadgeHtml(uImp, tInfo.factor, tInfo.percent);
+                    const gainPills = formatGainBadgeHtml(uImp, tInfo.factor);
                     const timerDur = item.timerDurationMin || item.ventDurationMin || 0;
                     const timerMeta = TIMED_ACTIONS_META[item.actionKey];
                     let btnActionText = '✅ Fait';
@@ -2747,18 +2690,17 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span class="actionable-name-tag">${vMeta.equip}</span>
                         </div>
                         <div style="flex: 1; min-width: 0;">
-                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 0.35rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 0.4rem;">
                                 <div style="display: flex; gap: 7px; align-items: center; flex-wrap: wrap;">
                                     <span class="room-badge-bold">📍 ${item.zoneName}</span>
-                                    <span class="level-badge level-${item.level}">${timingLabel}</span>
-                                    <span class="badge-delay expert-only ${tInfo.delayClass}">⏱️ ${tInfo.elapsedText} • ${tInfo.percent}% (+${tInfo.currentPoints} pts)</span>
-                                    ${item.occurrence > 1 ? `<span class="badge-occurrence">🔁 Interv. #${item.occurrence}</span>` : ''}
+                                    ${timingBadgeHtml}
+                                    ${item.occurrence > 1 ? `<span class="badge-occurrence">🔁 #${item.occurrence}</span>` : ''}
                                 </div>
                                 <button type="button" class="btn-validate-direct" onclick="window.solsticeToggleSingle('${item.id}', event)">
                                     ${btnActionText}
                                 </button>
                             </div>
-                            <div class="reco-title" style="margin-bottom: 0.25rem; font-size: 1.02rem;">${item.title}</div>
+                            <div class="reco-title" style="margin-bottom: 0.25rem;">${item.title}</div>
                             <div class="reco-text">${item.text}</div>
                             <div class="impact-pills-row">
                                 ${gainPills}
@@ -2780,7 +2722,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 // ============================================================
-                // CAS 2 : PLUSIEURS PIÈCES CONCERNÉES (Carte groupée par Actionnable)
+                // CAS 2 : PLUSIEURS PIÈCES CONCERNÉES (Pièces & validation EN PREMIER)
                 // ============================================================
                 const totalVerres = group.items.reduce((sum, item) => sum + (item.nbVerres || 0), 0);
                 const verresGroupTxt = `~${totalVerres} verre${totalVerres > 1 ? 's' : ''} d'eau au total`;
@@ -2790,41 +2732,41 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 if (group.actionKey === 'open_win_humidity') {
                     groupTitle = `Ouvrir les fenêtres (${totalRooms} pièces — ${verresGroupTxt})`;
-                    groupText = `Ouvrez les fenêtres dans les ${totalRooms} pièces concernées (avec minuteur automatique de fermeture) : vous évacuerez ${verresGroupTxt} sans entamer la chaleur des parois.`;
+                    groupText = `Ouvrez les fenêtres dans les ${totalRooms} pièces concernées (minuteur automatique) pour évacuer ${verresGroupTxt} sans refroidir les parois.`;
                 } else if (group.actionKey === 'open_win_humidify') {
-                    groupTitle = `Ré-humidifier naturellement par les fenêtres (${totalRooms} pièces)`;
-                    groupText = `Air intérieur sec et air extérieur doux plus humide en HA : ouvrez brièvement 1 fenêtre dans ces ${totalRooms} pièces (avec minuteur de rappel).`;
+                    groupTitle = `Ré-humidifier naturellement (${totalRooms} pièces)`;
+                    groupText = `Ouvrez brièvement 1 fenêtre dans ces ${totalRooms} pièces (avec minuteur).`;
                 } else if (group.actionKey === 'free_heating') {
-                    groupTitle = `Ouvrir les fenêtres — Free-heating gratuit (${totalRooms} pièces)`;
-                    groupText = `L'air extérieur est plus doux (${envDataGlobal.t_ext.toFixed(1)} °C). Ouvrez dans ces ${totalRooms} pièces pour réchauffer gratuitement air et parois.`;
+                    groupTitle = `Free-heating gratuit par les fenêtres (${totalRooms} pièces)`;
+                    groupText = `L'air extérieur est plus doux (${envDataGlobal.t_ext.toFixed(1)} °C). Ouvrez dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'wall_preheat') {
                     groupTitle = (group.level === 2 || group.timing === 'anticipated' || group.timing === 'strategic')
                         ? `Anticiper la pré-charge des parois (${totalRooms} pièces)`
                         : `Pré-charger les parois par les fenêtres (${totalRooms} pièces)`;
-                    groupText = `Profitez du créneau doux prévu pour recharger la masse thermique de vos parois avant la baisse des températures.`;
+                    groupText = `Profitez du créneau doux prévu pour recharger la masse thermique de vos parois.`;
                 } else if (group.actionKey === 'wall_precool') {
                     groupTitle = (group.level === 2 || group.timing === 'anticipated' || group.timing === 'strategic')
                         ? `Anticiper la sur-ventilation des parois (${totalRooms} pièces)`
                         : `Décharger les parois par les fenêtres (${totalRooms} pièces)`;
-                    groupText = `Profitez de la fraîcheur nocturne pour décharger la chaleur accumulée dans la masse de vos parois.`;
+                    groupText = `Profitez de la fraîcheur nocturne pour décharger la chaleur accumulée dans les parois.`;
                 } else if (group.actionKey === 'vmc_boost') {
                     groupTitle = `Activer la VMC anti-humidité (${totalRooms} pièces)`;
-                    groupText = `Passez la VMC en extraction ciblée dans ces ${totalRooms} pièces pour évacuer la vapeur d'eau.`;
+                    groupText = `Passez la VMC en extraction ciblée dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'vmc_reduce' || group.actionKey === 'vmc_reduce_cold') {
                     groupTitle = `Réduire la VMC au débit minimal (${totalRooms} pièces)`;
-                    groupText = `Évitez les pertes ou apports indésirables depuis l'extérieur en maintenant la VMC au débit minimal dans ces ${totalRooms} pièces.`;
+                    groupText = `Limitez les pertes ou apports indésirables depuis l'extérieur dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'vmc_humidify') {
                     groupTitle = `Courte activation VMC — Ré-humidification (${totalRooms} pièces)`;
-                    groupText = `Renouvelez brièvement l'air via la VMC dans ces ${totalRooms} pièces sans ouvrant pour remonter l'hygrométrie.`;
+                    groupText = `Renouvelez brièvement l'air via la VMC dans ces ${totalRooms} pièces sans ouvrant.`;
                 } else if (group.actionKey === 'vmc_night_cool') {
                     groupTitle = `VMC nocturne — Free-cooling de secours (${totalRooms} pièces)`;
                     groupText = `Pièces sans ouvrant disponible : activez la VMC pour profiter de la fraîcheur nocturne.`;
                 } else if (group.actionKey === 'shutter_close') {
                     groupTitle = `Fermer les protections solaires (${totalRooms} pièces exposées)`;
-                    groupText = `Fermez les volets ou stores dans les ${totalRooms} pièces au soleil pour bloquer le rayonnement direct avant le vitrage.`;
+                    groupText = `Bloquez le rayonnement direct avant le vitrage dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'shutter_reopen_shade') {
                     groupTitle = `Rouvrir les volets côté ombre (${totalRooms} pièces)`;
-                    groupText = `Les façades ne sont plus au soleil direct : rouvrez pour retrouver la lumière naturelle et libérer la chaleur.`;
+                    groupText = `Retrouvez la lumière naturelle et libérez la chaleur dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'shutter_open_night') {
                     groupTitle = (group.level === 2)
                         ? `À prévoir ce soir : Ouvrir les volets (${totalRooms} pièces)`
@@ -2832,41 +2774,36 @@ document.addEventListener('DOMContentLoaded', function() {
                     groupText = `Libérez la chaleur et facilitez le rafraîchissement nocturne dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'shutter_close_night' || group.actionKey === 'thermal_curtain') {
                     groupTitle = (group.level === 2)
-                        ? `À ${sunsetDisplayStr} : Fermer les volets et rideaux (${totalRooms} pièces)`
-                        : `Fermer les volets et rideaux pour la nuit (${totalRooms} pièces)`;
+                        ? `À ${sunsetDisplayStr} : Fermer volets et rideaux (${totalRooms} pièces)`
+                        : `Fermer volets et rideaux pour la nuit (${totalRooms} pièces)`;
                     groupText = (group.level === 2)
-                        ? `Rendez-vous thermique au coucher du soleil (${sunsetDisplayStr}) : fermez les protections dans ces ${totalRooms} pièces pour piéger la chaleur des parois avant la nuit.`
-                        : `Nuit tombée : fermez les volets/rideaux dans ces ${totalRooms} pièces pour couper l'effet paroi froide des vitrages et réduire les pertes nocturnes.`;
+                        ? `Rendez-vous thermique au coucher du soleil (${sunsetDisplayStr}) : fermez les protections dans ces ${totalRooms} pièces pour piéger la chaleur avant la nuit.`
+                        : `Nuit tombée : fermez les volets/rideaux dans ces ${totalRooms} pièces pour couper l'effet paroi froide des vitrages.`;
                 } else if (group.actionKey === 'free_cooling') {
                     groupTitle = `Ouvrir les fenêtres — Rafraîchissement gratuit (${totalRooms} pièces)`;
-                    groupText = `Il fait plus frais dehors (${envDataGlobal.t_ext.toFixed(1)} °C). Ouvrez dans ces ${totalRooms} pièces pour décharger l'air chaud.`;
+                    groupText = `Il fait plus frais dehors (${envDataGlobal.t_ext.toFixed(1)} °C). Ouvrez dans ces ${totalRooms} pièces.`;
                 } else if (group.actionKey === 'sun_heat') {
-                    groupTitle = `Ouvrir les volets/rideaux au soleil (${totalRooms} pièces exposées)`;
-                    groupText = `Ouvrez grand les protections dans ces ${totalRooms} pièces ensoleillées pour chauffer gratuitement l'air et les parois.`;
+                    groupTitle = `Ouvrir volets/rideaux au soleil (${totalRooms} pièces exposées)`;
+                    groupText = `Captez le soleil gratuit dans ces ${totalRooms} pièces ensoleillées.`;
                 } else if (group.actionKey === 'heating_boost') {
-                    groupTitle = `Appoint chauffage ciblé (${totalRooms} pièces sans relais passif)`;
-                    groupText = `Aucun apport solaire ni free-heating disponible : relevez légèrement le thermostat dans ces ${totalRooms} pièces (coût déduit de la cagnotte).`;
+                    groupTitle = `Appoint chauffage ciblé (${totalRooms} pièces)`;
+                    groupText = `Aucun apport gratuit disponible : relevez légèrement le thermostat (coût déduit des économies).`;
                 } else if (group.actionKey === 'heating_trim') {
                     groupTitle = `Baisser le chauffage de -1 °C (${totalRooms} pièces)`;
-                    groupText = `Surchauffe en saison de chauffe dans ces ${totalRooms} pièces : baissez d'un cran pour économiser sans inconfort.`;
+                    groupText = `Surchauffe en saison de chauffe dans ces ${totalRooms} pièces : baissez d'un cran.`;
                 } else if (group.actionKey === 'heating_inertia_cut') {
                     groupTitle = `Anticiper l'inertie chauffage (${totalRooms} pièces)`;
-                    groupText = `Soleil ou douceur à venir dans les 6h : abaissez dès maintenant pour profiter de la chaleur déjà accumulée dans vos émetteurs.`;
+                    groupText = `Soleil ou douceur à venir sous 6h : abaissez dès maintenant.`;
                 } else if (group.actionKey === 'heating_setback_night') {
                     groupTitle = `Passer en réduit nuit (${totalRooms} chambres)`;
-                    groupText = `Abaissez la consigne vers 17,5–18 °C pour un meilleur sommeil et des économies nocturnes.`;
+                    groupText = `Abaissez la consigne vers 17,5–18 °C pour la nuit.`;
                 } else if (group.actionKey === 'cooling_eco_guard') {
                     groupTitle = `Consigne climatisation éco (${totalRooms} pièces)`;
                     groupText = `Limitez l'écart à ≤ 6 °C avec l'extérieur et gardez les volets fermés côté soleil.`;
                 } else if (group.actionKey === 'fan_assist') {
                     groupTitle = `Activer les brasseurs d'air (${totalRooms} pièces)`;
-                    groupText = `Le brassage d'air abaisse la sensation de chaleur d'environ -2 °C pour seulement ~25 W par ventilateur.`;
+                    groupText = `Le brassage d'air abaisse la sensation de chaleur d'environ -2 °C (~25 W).`;
                 }
-
-                const totalGroupCurrentPts = group.items.reduce((sum, item) => {
-                    const itInfo = item.timeInfo || getActionTimeInfo(item, lifecycleState.recos[item.id]);
-                    return sum + itInfo.currentPoints;
-                }, 0);
 
                 const avgGroupPmvGain = group.items.reduce((sum, item) => {
                     const itInfo = item.timeInfo || getActionTimeInfo(item, lifecycleState.recos[item.id]);
@@ -2886,12 +2823,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     return sum + (uImp.eur100 * itInfo.factor);
                 }, 0);
 
-                const earliestItem = group.items.slice().sort((a, b) => (a.appearedAt || 0) - (b.appearedAt || 0))[0];
-                const earliestInfo = earliestItem?.timeInfo || getActionTimeInfo(earliestItem, lifecycleState.recos[earliestItem?.id]);
                 const groupGainPills = formatGainBadgeHtml(
                     { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur },
-                    1.0,
-                    earliestInfo.percent
+                    1.0
                 );
 
                 const card = document.createElement('div');
@@ -2904,23 +2838,35 @@ document.addEventListener('DOMContentLoaded', function() {
                         <span class="actionable-name-tag">${vMeta.equip}</span>
                     </div>
                     <div style="flex: 1; min-width: 0;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 0.4rem; flex-wrap: wrap;">
-                            <div style="display: flex; gap: 7px; align-items: center; flex-wrap: wrap;">
-                                <span class="level-badge level-${group.level}">${timingLabel}</span>
-                                <span class="badge-delay expert-only ${earliestInfo.delayClass}">⏱️ ${earliestInfo.elapsedText} • ${earliestInfo.percent}% (+${totalGroupCurrentPts} pts)</span>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 0.45rem; flex-wrap: wrap;">
+                            <div class="room-chips-container" style="flex: 1;">
+                                ${timingBadgeHtml}
+                                ${group.items.map(item => {
+                                    const chipVerres = item.nbVerres ? `~${item.nbVerres} v.` : '';
+                                    return `
+                                        <button type="button"
+                                                class="room-chip chip-pending"
+                                                onclick="window.solsticeToggleSingle('${item.id}', event)"
+                                                title="Valider dans ${item.zoneName}">
+                                            <span class="chip-check">⬜</span>
+                                            <span class="chip-name">📍 ${item.zoneName}</span>
+                                            ${chipVerres ? `<span class="chip-pts">${chipVerres}</span>` : ''}
+                                        </button>
+                                    `;
+                                }).join('')}
                             </div>
                             <button type="button" class="btn-validate-direct" onclick="window.solsticeToggleGroup('${group.groupKey}', true)">
-                                ⚡ Tout valider (${totalRooms} pièces)
+                                ⚡ Tout valider (${totalRooms})
                             </button>
                         </div>
 
-                        <div class="reco-title" style="margin-bottom: 0.25rem; font-size: 1.02rem;">${groupTitle}</div>
-                        <div class="reco-text" style="margin-bottom: 0.55rem;">${groupText}</div>
+                        <div class="reco-title" style="margin-bottom: 0.25rem;">${groupTitle}</div>
+                        <div class="reco-text" style="margin-bottom: 0.45rem;">${groupText}</div>
 
-                        <div class="impact-pills-row" style="margin-bottom: 0.65rem;">
+                        <div class="impact-pills-row">
                             ${groupGainPills}
                         </div>
-                        <details class="action-details-drawer" style="margin-bottom: 0.65rem;">
+                        <details class="action-details-drawer" style="margin-top: 8px;">
                             <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #94A3B8; user-select: none;">
                                 ${hasActionArbitrage(group.actionKey) ? '⚖️ Arbitrage Court/Long terme &amp; Preuve 2R2C ▾' : '📐 Détail physique 2R2C ▾'}
                             </summary>
@@ -2929,23 +2875,6 @@ document.addEventListener('DOMContentLoaded', function() {
                                 ${buildActionArbitrageHtml(group.actionKey, { deltaPmv100: avgGroupPmvGain, kwh100: sumGroupKwh, eur100: sumGroupEur }, 1.0, group.items[0])}
                             </div>
                         </details>
-
-                        <div class="room-chips-container">
-                            ${group.items.map(item => {
-                                const itInfo = item.timeInfo || getActionTimeInfo(item, lifecycleState.recos[item.id]);
-                                const chipVerres = item.nbVerres ? `~${item.nbVerres} verre${item.nbVerres > 1 ? 's' : ''}, ` : '';
-                                return `
-                                    <button type="button" 
-                                            class="room-chip chip-pending" 
-                                            onclick="window.solsticeToggleSingle('${item.id}', event)"
-                                            title="Cliquer pour valider dans ${item.zoneName}">
-                                        <span class="chip-check">⬜</span>
-                                        <span class="chip-name">📍 ${item.zoneName}</span>
-                                        <span class="chip-pts">${chipVerres}+${itInfo.currentPoints} pts</span>
-                                    </button>
-                                `;
-                            }).join('')}
-                        </div>
                     </div>
                 `;
 
@@ -2977,22 +2906,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 const pts = item.earnedPoints ?? item.basePoints ?? item.impactWeight ?? 15;
                 const pct = item.reactivityPercent ?? 100;
                 const factor = pct / 100;
-                const gainBadge = formatGainBadgeHtml(item.unitImpact, factor, pct);
+                const gainBadge = formatGainBadgeHtml(item.unitImpact, factor);
 
                 card.innerHTML = `
                     <div style="padding-top: 2px;">
-                        <input type="checkbox" 
-                               checked 
-                               onchange="window.solsticeToggleSingle('${item.id}', event)" 
+                        <input type="checkbox"
+                               checked
+                               onchange="window.solsticeToggleSingle('${item.id}', event)"
                                style="width: 20px; height: 20px; cursor: pointer; accent-color: #10B981;">
                     </div>
                     <div style="flex: 1;">
                         <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 0.35rem; flex-wrap: wrap;">
-                            <span class="level-badge level-${item.level || 1}">Niveau ${item.level || 1}</span>
                             <span class="room-badge-bold">📍 ${item.zoneName || 'Habitat'}</span>
-                            ${item.occurrence > 1 ? `<span class="badge-occurrence">🔁 Interv. #${item.occurrence}</span>` : ''}
-                            <span class="completed-meta">✅ Réalisé à ${compHour} • Délai : ${delayTxt} (${pct}%)</span>
-                            <span class="tag-weight" style="background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3);">+${pts} pts</span>
+                            ${item.occurrence > 1 ? `<span class="badge-occurrence">🔁 #${item.occurrence}</span>` : ''}
+                            <span class="completed-meta">✅ ${compHour}</span>
                             ${gainBadge}
                         </div>
                         <div class="reco-title" style="margin-bottom: 0.25rem; text-decoration: line-through; opacity: 0.85;">${item.title}</div>
@@ -3376,6 +3303,52 @@ document.addEventListener('DOMContentLoaded', function() {
         // ============================================================
         // MOTEUR DE CALCUL THERMODYNAMIQUE DYNAMIQUE
         // ============================================================
+        // Anti-ping-pong : réduit ou annule le gain des actions opposées enchaînées trop rapidement sur le même équipement/pièce
+        function getOppositeActionFactorMap(completedItems) {
+            const factors = {};
+            const familyOf = (k) => {
+                if (['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'].includes(k)) return { fam: 'shutter', pol: 'close' };
+                if (['sun_heat', 'shutter_reopen_shade', 'shutter_open_night'].includes(k)) return { fam: 'shutter', pol: 'open' };
+                if (['vmc_boost', 'vmc_humidify', 'vmc_night_cool'].includes(k)) return { fam: 'vmc', pol: 'on' };
+                if (k === 'vmc_reduce' || k === 'vmc_reduce_cold') return { fam: 'vmc', pol: 'off' };
+                if (k === 'heating_boost') return { fam: 'heat', pol: 'up' };
+                if (['heating_trim', 'heating_inertia_cut', 'heating_setback_night'].includes(k)) return { fam: 'heat', pol: 'down' };
+                return null;
+            };
+            const byRoomFam = {};
+            completedItems.forEach(it => {
+                if (!it || !it.id) return;
+                factors[it.id] = 1.0;
+                const info = familyOf(it.actionKey);
+                if (!info) return;
+                const roomKey = it.zoneId || it.zoneName || 'global';
+                const gKey = `${roomKey}::${info.fam}`;
+                if (!byRoomFam[gKey]) byRoomFam[gKey] = [];
+                byRoomFam[gKey].push({ it, pol: info.pol, ts: it.completedAt || 0 });
+            });
+            Object.values(byRoomFam).forEach(list => {
+                list.sort((a, b) => a.ts - b.ts);
+                for (let i = 1; i < list.length; i++) {
+                    const prev = list[i - 1];
+                    const cur = list[i];
+                    if (prev.pol === cur.pol) continue;
+                    const dtMin = Math.max(0, (cur.ts - prev.ts) / 60000);
+                    // Action anticipée (level 2) inversée avant même son créneau -> aucun gain
+                    if ((prev.it.level === 2 || prev.it.timing === 'anticipated') && dtMin < 180) {
+                        factors[prev.it.id] = 0;
+                        factors[cur.it.id] = 0;
+                    } else if (dtMin < 15) {
+                        factors[prev.it.id] = 0;
+                        factors[cur.it.id] = 0;
+                    } else if (dtMin < 60) {
+                        const pr = Math.max(0, Math.min(1, dtMin / 60));
+                        factors[prev.it.id] = Math.min(factors[prev.it.id], pr);
+                    }
+                }
+            });
+            return factors;
+        }
+
         function calculateFinancialImpact(allRecs) {
             let savedKwhDay = 0;
             let savedEurDay = 0;
@@ -3385,10 +3358,12 @@ document.addEventListener('DOMContentLoaded', function() {
             const defaultCostPerKwh = getEnergyCostPerKwh(houseConfig[selectedZone] || null);
 
             const completedItems = Object.values(lifecycleState.recos || {}).filter(item => item.status === 'completed');
+            const antiPingPongFactors = getOppositeActionFactorMap(completedItems);
 
             completedItems.forEach(item => {
-                earnedPointsToday += (item.earnedPoints ?? item.basePoints ?? item.impactWeight ?? 15);
-                const reactivityFactor = (item.reactivityPercent !== undefined ? item.reactivityPercent / 100 : 1.0);
+                const oppFactor = (antiPingPongFactors[item.id] !== undefined) ? antiPingPongFactors[item.id] : 1.0;
+                earnedPointsToday += Math.round((item.earnedPoints ?? item.basePoints ?? item.impactWeight ?? 15) * oppFactor);
+                const reactivityFactor = (item.reactivityPercent !== undefined ? item.reactivityPercent / 100 : 1.0) * oppFactor;
 
                 if (item.unitImpact && typeof item.unitImpact.kwh100 === 'number') {
                     const itemKwh = item.unitImpact.kwh100 * reactivityFactor;
@@ -3442,7 +3417,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (eurDayEl) {
                 const signEur = savedEurDay > 0 ? '+' : '';
                 eurDayEl.textContent = `${signEur}${savedEurDay.toFixed(2).replace('.', ',')} €`;
-                eurDayEl.style.color = savedEurDay < -0.005 ? '#c2410c' : (savedEurDay > 0.005 ? '#047857' : '#0f172a');
+                eurDayEl.style.color = savedEurDay < -0.005 ? '#FB923C' : (savedEurDay > 0.005 ? '#34D399' : '#F8FAFC');
             }
             if (kwhDayEl) {
                 if (savedKwhDay >= 0) {

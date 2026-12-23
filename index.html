@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SOLSTICE • Aujourd'hui</title>
+    <title>SOLSTICE • Accueil</title>
 
-    <link rel="stylesheet" href="style.css?v=7.38">
+    <link rel="stylesheet" href="style.css?v=7.39">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -47,27 +47,27 @@
 
         <div class="w-full bg-[#0B101D] border border-slate-800/90 rounded-3xl p-3.5 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] text-slate-100 flex flex-col gap-4">
 
-            <!-- EN-TÊTE UNIFIÉ : 3 ONGLETS + PARAMÈTRES + SCAN ADAPTATIF -->
+            <!-- EN-TÊTE UNIFIÉ : 4 ONGLETS + PARAMÈTRES + SCAN ADAPTATIF -->
             <header class="solstice-app-header" style="margin-bottom: 0;">
                 <div class="solstice-app-brand">
                     <span class="solstice-app-brand-icon">☀️</span>
                     <div>
                         <div class="solstice-app-title-row">
                             <h1 class="solstice-app-title">SOLSTICE</h1>
-                            <span class="solstice-app-page-badge">Aujourd'hui</span>
                         </div>
-                        <p class="solstice-app-sub">L'essentiel du moment pour votre confort et vos économies</p>
+                        <p class="solstice-app-sub">Suivez le confort de vos pièces en direct et les bons gestes du moment</p>
                     </div>
                 </div>
 
                 <div class="solstice-app-controls">
                     <nav class="solstice-app-nav" aria-label="Navigation Solstice">
-                        <span class="solstice-app-tab is-active" aria-current="page"><span>🏠</span><span>Aujourd'hui</span></span>
+                        <span class="solstice-app-tab is-active" aria-current="page"><span>🏠</span><span>Accueil</span></span>
                         <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
                         <button type="button" onclick="voirBilan()" class="solstice-app-tab">
-                            <span>📊</span><span>Bilan</span>
+                            <span>📋</span><span>Actions</span>
                             <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
                         </button>
+                        <a href="analyse.html" class="solstice-app-tab"><span>📈</span><span>Analyse</span></a>
                         <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                         <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
                     </nav>
@@ -80,8 +80,8 @@
                 </div>
             </header>
 
-            <!-- BLOC 1 : BARRE D'ÉTAT COMPACTE & BASCULE PRÉSENCE -->
-            <section aria-label="État du logement" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <!-- BLOC 1 : BANDEAU MÉTÉO MINIMALISTE, MÉTÉO JARDIN (SI UTILE) & BASCULE PRÉSENCE -->
+            <section id="today-weather-strip" aria-label="État du logement et météo du jour" class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/50 border border-slate-800/80 rounded-2xl px-3 py-1.5">
                     <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
                         <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
@@ -93,7 +93,9 @@
                         <span id="txt-ext-emoji">☀️</span>
                         <strong id="txt-ext-temp" class="text-white">-- °C</strong>
                         <span id="txt-ext-label" class="hidden sm:inline text-slate-400">--</span>
+                        <span id="today-weather-minmax" style="display:none;" class="text-[10.5px] text-slate-400 ml-1"></span>
                     </span>
+                    <span id="today-garden-pill" style="display:none;" class="px-2 py-0.5 rounded-md text-[11px] font-bold border"></span>
                     <span id="heating-season-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 bg-slate-900/80 text-slate-200">⏳ Analyse...</span>
                     <span id="weather-regime-badge" style="display:none;" class="px-2 py-0.5 rounded-md text-[11px] font-bold border"></span>
                     <span id="building-profile-badge" style="display:none;" class="px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold"></span>
@@ -106,30 +108,43 @@
                 </button>
             </section>
 
+            <!-- GUIDE RAPIDE INLINE (AFFICHÉ SI NON REMPLI) -->
+            <div id="today-onboarding-card" style="display:none;"></div>
+
             <!-- ALERTE SANTÉ CAPTEURS (MASQUÉE SI TOUT EST SAIN) -->
             <div id="sensor-health-alert-banner" style="display:none;"></div>
 
-            <!-- BLOC 2 : HERO CARD UNIQUE (4 ÉTATS : P0 / P1 / P2 / VEILLE SEREINE) -->
+            <!-- BILAN ÉCRIT CONCIS DE LA MAISON -->
+            <p id="today-concise-summary" style="display:none;" class="rounded-xl bg-slate-900/65 border border-slate-800 border-l-4 border-l-amber-400/75 px-3.5 py-2 text-xs sm:text-[13px] text-slate-200 leading-relaxed m-0"></p>
+
+            <!-- BLOC 2 : HERO CARD ACTION + BRIEFING (AÉRATION & SÉCHAGE DEHORS) -->
             <section id="today-hero-card" aria-label="Priorité du moment" class="rounded-3xl bg-slate-900/75 border border-slate-800 p-5 text-sm text-slate-300">
                 ⏳ Chargement de vos dernières mesures...
             </section>
+            <section id="today-briefing-strip" style="display:none;" aria-label="Briefing du jour"></section>
 
-            <!-- BLOC 3 : BANDEAU DE RÉTROACTION CONDITIONNEL (MASQUÉ SI VIDE) -->
-            <section id="today-feedback-strip" style="display:none;" class="flex-col gap-2" aria-label="Suivi de vos derniers gestes"></section>
+            <!-- ALERTES IMPORTANTES CONDITIONNELLES (MOISISSURE, AIR CRITIQUE, GEL) -->
+            <section id="today-health-alerts" style="display:none;" aria-label="Alertes sanitaires et vigilance"></section>
 
-            <!-- BLOC 4 : GRILLE COMPACTE « VOS PIÈCES » (TEMPÉRATURE RESSENTIE) -->
-            <section aria-label="Vos pièces" class="flex flex-col gap-2.5">
+            <!-- SYNTHÈSE SOMMEIL DES CHAMBRES (DÈS 19H) -->
+            <section id="today-bedtime-sleep" style="display:none;" aria-label="Confort de sommeil ce soir"></section>
+
+            <!-- BLOC 3 : RÉTROACTION & VÉRIFICATION D'ANOMALIE IA (MASQUÉ SI VIDE) -->
+            <section id="today-feedback-strip" style="display:none;" class="flex-col gap-2" aria-label="Suivi de vos derniers gestes et vérification du modèle"></section>
+
+            <!-- BLOC 4 : TOP CONFORT & VIGILANCE (REMPLACE LA GRILLE COMPLÈTE) -->
+            <section aria-label="Repères pièces" class="flex flex-col gap-2.5">
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-sm font-extrabold text-white m-0">🏡 Vos pièces</h2>
-                    <a href="pieces.html" class="text-xs font-bold text-sky-300 hover:text-sky-200 no-underline">Tout voir →</a>
+                    <h2 class="text-sm font-extrabold text-white m-0">🎯 En un coup d'œil</h2>
+                    <a href="pieces.html" class="text-xs font-bold text-sky-300 hover:text-sky-200 no-underline">Voir toutes les pièces →</a>
                 </div>
-                <div id="today-rooms-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+                <div id="today-highlights-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
             </section>
 
         </div>
     </main>
 
-    <!-- MODALE PARAMÈTRES UNIFIÉS (SANS CLIVAGE SIMPLE / EXPERT) -->
+    <!-- MODALE PARAMÈTRES UNIFIÉS -->
     <div id="settings-modal" class="solstice-settings-overlay hidden" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
         <div class="solstice-settings-card">
             <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #1E293B;">
@@ -202,7 +217,7 @@
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Démarre en mode Discret, s'adapte à votre rythme</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Activées par défaut en mode Discret, s'adaptent à votre rythme</div>
                     </div>
                     <span class="solstice-switch">
                         <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
@@ -211,7 +226,7 @@
                 </label>
 
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Régler les alertes &amp; prévisualiser 7 jours</span>
+                    <span>🔔 Régler les alertes, le son &amp; prévisualiser 7 jours</span>
                     <span>→</span>
                 </button>
             </div>
@@ -246,11 +261,11 @@
     </div>
 
     <footer style="text-align: center; padding: 14px; font-size: 0.78rem; color: #64748B;">
-        <p style="margin: 0;">Solstice Engine v3.8 • Confort thermique &amp; jumeau numérique multi-pièces</p>
+        <p style="margin: 0;">Solstice Engine v3.9 • Confort thermique &amp; jumeau numérique multi-pièces</p>
     </footer>
 
-    <script src="insights.js?v=7.38" defer></script>
-    <script src="engine.js?v=7.38" defer></script>
+    <script src="insights.js?v=7.39" defer></script>
+    <script src="engine.js?v=7.39" defer></script>
     <script>
         function voirBilan() {
             sessionStorage.setItem('currentZoneId', 'all');
@@ -263,7 +278,6 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof updateHeatingSeasonDisplay === 'function') updateHeatingSeasonDisplay();
             try { window.SolsticeInsights?.refreshIndex?.(); } catch (e) {}
-            window.SolsticeInsights?.openOnboardingGuide?.(false);
         });
     </script>
 </body>

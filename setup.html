@@ -27,21 +27,20 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <link rel="stylesheet" href="style.css?v=7.38">
-    <script src="insights.js?v=7.38"></script>
+    <link rel="stylesheet" href="style.css?v=7.39">
+    <script src="insights.js?v=7.39"></script>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
     <main class="setup-master-card">
     <header class="solstice-app-header">
         <div class="solstice-app-brand">
-            <span class="solstice-app-brand-icon">⚙️</span>
+            <span class="solstice-app-brand-icon">☀️</span>
             <div>
                 <div class="solstice-app-title-row">
                     <h1 class="solstice-app-title">SOLSTICE</h1>
-                    <span class="solstice-app-page-badge">Config Expert</span>
                 </div>
-                <p class="subtitle solstice-app-sub">Modélisation Thermique Bâtiment (BEM), profils d'occupation &amp; capteurs IoT</p>
+                <p class="subtitle solstice-app-sub">Suivez le confort de vos pièces en direct et les bons gestes du moment</p>
             </div>
         </div>
         <div class="solstice-app-controls">
@@ -49,9 +48,10 @@
                 <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment client" style="background:#070D19; border:1px solid rgba(245,158,11,0.5); color:#FDE68A; border-radius:10px; padding:7px 10px; font-size:0.78rem; font-weight:800; cursor:pointer;"></select>
             </div>
             <nav class="solstice-app-nav" aria-label="Navigation Solstice">
-                <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Aujourd'hui</span></a>
+                <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Accueil</span></a>
                 <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                <a href="reco.html" class="solstice-app-tab"><span>📊</span><span>Bilan</span></a>
+                <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Actions</span></a>
+                <a href="analyse.html" class="solstice-app-tab"><span>📈</span><span>Analyse</span></a>
                 <button type="button" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
                 <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                 <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab is-active" aria-current="page" title="Paramètres &amp; Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
@@ -570,7 +570,7 @@
     </center>
     </main>
 
-    <script src="engine.js?v=7.38"></script>
+    <script src="engine.js?v=7.39"></script>
     <script>
         if (typeof SolsticeStore === 'undefined') {
             window.SolsticeStore = {
