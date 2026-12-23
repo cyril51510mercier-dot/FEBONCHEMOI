@@ -20,6 +20,8 @@
     const STORAGE_OCCUPANCY_STATUS = 'SOLSTICE_OCCUPANCY_STATUS';
     const STORAGE_NOTIF_PREFS = 'SOLSTICE_NOTIF_PREFS';
     const STORAGE_NOTIF_LOG = 'SOLSTICE_NOTIF_LOG';
+    const STORAGE_NOTIF_DECISIONS = 'SOLSTICE_NOTIF_DECISIONS';
+    const STORAGE_NOTIF_ENGAGEMENT = 'SOLSTICE_NOTIF_ENGAGEMENT';
     const STORAGE_ONBOARDING_DONE = 'SOLSTICE_ONBOARDING_DONE';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
     const DEMO_BACKUP_KEYS = [
@@ -28,7 +30,8 @@
         'SOLSTICE_AI_MODEL', 'SOLSTICE_ACTION_PROOFS', 'SOLSTICE_AI_ANOMALIES',
         'SOLSTICE_CHECKED_RECOS', 'SOLSTICE_RECO_LIFECYCLE', 'SOLSTICE_HOURLY_FORECAST',
         'SOLSTICE_FUTURE_FORECAST', 'SOLSTICE_HOUSE_MODE', 'SOLSTICE_HEATING_MODE', 'SOLSTICE_INCLUDE_BUFFER',
-        'SOLSTICE_OCCUPANCY_STATUS', 'SOLSTICE_NOTIF_PREFS', 'SOLSTICE_NOTIF_LOG', 'SOLSTICE_ONBOARDING_DONE',
+        'SOLSTICE_OCCUPANCY_STATUS', 'SOLSTICE_NOTIF_PREFS', 'SOLSTICE_NOTIF_LOG',
+        'SOLSTICE_NOTIF_DECISIONS', 'SOLSTICE_NOTIF_ENGAGEMENT', 'SOLSTICE_ONBOARDING_DONE',
         'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'outdoorWindDeg', 'sunshineStatus', 'location',
         'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
         'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
@@ -1896,14 +1899,183 @@ serve(async (req) => {
     // ========================================================================
     // 4A-bis. SANTÉ CAPTEURS SHELLY, COLLECTE 24H/24, NOTIFS, ONBOARDING & PDF
     // ========================================================================
+    function detectTelemetryCadence(historyOpt = null, houseConfigOpt = null) {
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {});
+        const history = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const slice = Array.isArray(history) ? history.slice(-13) : [];
+        const intervals = [];
+        for (let i = 1; i < slice.length; i++) {
+            const p = slice[i - 1];
+            const c = slice[i];
+            if (!p || !c || typeof p.ts !== 'number' || typeof c.ts !== 'number') continue;
+            const dtMin = (c.ts - p.ts) / 60000;
+            if (dtMin >= 1 && dtMin <= 720) intervals.push(dtMin);
+        }
+        intervals.sort((a, b) => a - b);
+        let medianIntervalMin = null;
+        if (intervals.length > 0) {
+            const mid = Math.floor(intervals.length / 2);
+            const med = (intervals.length % 2 === 0) ? ((intervals[mid - 1] + intervals[mid]) / 2) : intervals[mid];
+            medianIntervalMin = parseFloat(med.toFixed(1));
+        }
+        const cfgAutoMin = parseFloat(cfg?.global?.autoScanIntervalMin);
+        const isAuto = Boolean(
+            (cfgAutoMin > 0 && cfgAutoMin <= 20) ||
+            cfg?.global?.autoIngestActive === true ||
+            (medianIntervalMin !== null && medianIntervalMin <= 20)
+        );
+        return {
+            mode: isAuto ? 'auto' : 'manual',
+            medianIntervalMin,
+            isAutoReady: isAuto
+        };
+    }
+
+    function computeSensorConfidence(zoneConfig, roomData, historyOpt = null, envDataOpt = null, nowMs = Date.now(), telemetryModeOpt = null) {
+        const history = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const telemetryMode = telemetryModeOpt || detectTelemetryCadence(history).mode;
+        const flags = [];
+
+        if (!roomData || typeof roomData.ta !== 'number' || isNaN(roomData.ta)) {
+            return {
+                score: 0,
+                level: 'low',
+                flags: ['missing'],
+                breakdown: { age: 0, battery: 1, sun: 1, saturation: 1, wall: 1 },
+                telemetryMode
+            };
+        }
+
+        const rName = zoneConfig?.name || '';
+        const rh = (typeof roomData.rh === 'number' && !isNaN(roomData.rh)) ? roomData.rh : 50;
+        const bat = (typeof roomData.battery === 'number' && !isNaN(roomData.battery)) ? roomData.battery : null;
+        const lastSeenTs = (typeof roomData.lastSeenTs === 'number' && !isNaN(roomData.lastSeenTs)) ? roomData.lastSeenTs : null;
+
+        // 1. Fraîcheur / Âge de la mesure
+        let fAge = 0.75;
+        if (lastSeenTs !== null) {
+            const ageMin = Math.max(0, (nowMs - lastSeenTs) / 60000);
+            if (telemetryMode === 'auto') {
+                if (ageMin <= 20) fAge = 1.0;
+                else if (ageMin <= 60) fAge = 0.85;
+                else if (ageMin <= 240) fAge = 0.55;
+                else { fAge = 0.15; flags.push('stale'); }
+            } else {
+                if (ageMin <= 90) fAge = 1.0;
+                else if (ageMin <= 240) fAge = 0.80;
+                else if (ageMin <= 720) fAge = 0.50;
+                else { fAge = 0.20; flags.push('stale_manual'); }
+            }
+        }
+
+        // 2. Batterie
+        let fBat = 1.0;
+        if (bat !== null && bat <= 5) {
+            fBat = 0.65;
+            flags.push('low_battery');
+        } else if (bat !== null && bat <= 15) {
+            fBat = 0.85;
+            flags.push('low_battery');
+        }
+
+        // Environnement extérieur de référence
+        const eng = getEngine();
+        const storedEnv = safeJsonGet('SOLSTICE_ENV_DATA', {}) || {};
+        const effOut = (eng.getEffectiveOutdoorAir) ? eng.getEffectiveOutdoorAir() : null;
+        const tExtRaw = envDataOpt?.t_ext ?? envDataOpt?.outdoorTemp ?? storedEnv.t_ext ?? effOut?.tAir;
+        const tExt = (typeof tExtRaw === 'number' && !isNaN(tExtRaw)) ? tExtRaw : null;
+        const sunFactorRaw = envDataOpt?.sunFactor ?? envDataOpt?.sun_factor ?? effOut?.sunFactor;
+        const sunFactor = (typeof sunFactorRaw === 'number' && !isNaN(sunFactorRaw)) ? sunFactorRaw : 0;
+
+        // Historique propre à la pièce
+        const roomHist = [];
+        if (rName && Array.isArray(history)) {
+            for (let i = Math.max(0, history.length - 12); i < history.length; i++) {
+                const pt = history[i];
+                const rr = pt?.rooms?.[rName];
+                if (pt && typeof pt.ts === 'number' && rr && typeof rr.ta === 'number') {
+                    roomHist.push({
+                        ts: pt.ts,
+                        ta: rr.ta,
+                        rh: (typeof rr.rh === 'number') ? rr.rh : 50,
+                        ah: (typeof rr.ah === 'number') ? rr.ah : calcAH(rr.ta, (typeof rr.rh === 'number') ? rr.rh : 50)
+                    });
+                }
+            }
+        }
+
+        // 3. Pic soleil direct sur capteur
+        let fSun = 1.0;
+        let hasSunSpike = false;
+        const usages = Array.isArray(zoneConfig?.usages) ? zoneConfig.usages : [];
+        const lowName = rName.toLowerCase();
+        const isSolarRoom = usages.includes('veranda') || usages.includes('loggia') || lowName.includes('veranda') || lowName.includes('véranda') || lowName.includes('loggia');
+        if (roomData.ta >= 38) {
+            hasSunSpike = true;
+        } else if (!isSolarRoom && tExt !== null && tExt >= 18 && sunFactor >= 0.4 && roomData.ta >= (tExt + 16)) {
+            hasSunSpike = true;
+        } else if (roomHist.length >= 2) {
+            const p = roomHist[roomHist.length - 2];
+            const c = roomHist[roomHist.length - 1];
+            const dtMin = (c.ts - p.ts) / 60000;
+            const dTa = c.ta - p.ta;
+            const dAh = c.ah - p.ah;
+            if (dtMin >= 2 && dtMin <= 35 && dTa >= 3.5 && Math.abs(dAh) <= 1.2) {
+                hasSunSpike = true;
+            }
+        }
+        if (hasSunSpike) {
+            fSun = 0.45;
+            flags.push('sun_spike');
+        }
+
+        // 4. Saturation HR capteur (70–75 %+ durable ou >= 92 %)
+        let fSat = 1.0;
+        if (rh >= 92) {
+            fSat = 0.60;
+            flags.push('rh_saturation');
+        } else if (rh >= 75) {
+            const recentRh = roomHist.slice(-3);
+            if (recentRh.length >= 3 && recentRh.every(x => x.rh >= 75)) {
+                fSat = 0.75;
+                flags.push('rh_saturation');
+            }
+        }
+
+        // 5. Biais mur froid
+        let fWall = 1.0;
+        const tempOffset = parseFloat(zoneConfig?.surfaceCalibration?.tempOffsetC);
+        const insStr = String(zoneConfig?.insulation || 'none').toLowerCase().trim();
+        const isUninsulated = !zoneConfig?.insulation || insStr === 'none' || insStr === 'aucune' || insStr === 'uninsulated';
+        if ((!isNaN(tempOffset) && tempOffset <= -3.5 && isUninsulated) || (tExt !== null && tExt < 12 && roomData.ta < (tExt - 2))) {
+            fWall = 0.80;
+            flags.push('cold_wall_bias');
+        }
+
+        const score = parseFloat(Math.max(0, Math.min(1, fAge * fBat * fSun * fSat * fWall)).toFixed(2));
+        const level = score >= 0.75 ? 'high' : (score >= 0.50 ? 'medium' : 'low');
+
+        return {
+            score,
+            level,
+            flags,
+            breakdown: { age: fAge, battery: fBat, sun: fSun, saturation: fSat, wall: fWall },
+            telemetryMode
+        };
+    }
+
     function evaluateSensorsHealth(houseConfig, scanData, nowMs = Date.now()) {
         const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {});
         const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const history = safeJsonGet(STORAGE_HISTORY, []);
+        const cadence = detectTelemetryCadence(history, cfg);
         const items = [];
         const lowBatteryRooms = [];
         const staleRooms = [];
         const missingRooms = [];
+        const lowConfidenceRooms = [];
         let okCount = 0;
+        let confSum = 0;
 
         Object.entries(cfg).forEach(([zId, zone]) => {
             if (zId === 'global' || !zone || typeof zone !== 'object') return;
@@ -1916,6 +2088,7 @@ serve(async (req) => {
             const isStale = Boolean(lastSeenTs && (nowMs - lastSeenTs) > (4 * 3600 * 1000));
             const bat = (typeof rd?.battery === 'number' && !isNaN(rd.battery)) ? Math.round(rd.battery) : null;
             const isLowBat = Boolean(bat !== null && bat <= 15);
+            const conf = computeSensorConfidence(zone, rd, history, scan?.__ENV__ || null, nowMs, cadence.mode);
 
             let status = 'ok';
             if (!hasMeasure) {
@@ -1931,6 +2104,11 @@ serve(async (req) => {
                 okCount++;
             }
 
+            if (hasMeasure && conf.score < 0.50) {
+                lowConfidenceRooms.push(zName);
+            }
+            confSum += conf.score;
+
             items.push({
                 zoneId: zId,
                 roomName: zName,
@@ -1941,13 +2119,18 @@ serve(async (req) => {
                 ageHours,
                 lastSeenTs,
                 ta: hasMeasure ? rd.ta : null,
-                rh: hasMeasure ? rd.rh : null
+                rh: hasMeasure ? rd.rh : null,
+                confidence: conf.score,
+                confidenceLevel: conf.level,
+                confidenceFlags: conf.flags
             });
         });
 
         const overallStatus = (staleRooms.length > 0 || missingRooms.length > 0)
             ? 'error'
-            : (lowBatteryRooms.length > 0 ? 'warn' : 'ok');
+            : ((lowBatteryRooms.length > 0 || lowConfidenceRooms.length > 0) ? 'warn' : 'ok');
+
+        const avgConfidence = items.length > 0 ? parseFloat((confSum / items.length).toFixed(2)) : 0;
 
         return {
             total: items.length,
@@ -1955,6 +2138,9 @@ serve(async (req) => {
             lowBatteryRooms,
             staleRooms,
             missingRooms,
+            lowConfidenceRooms,
+            avgConfidence,
+            telemetryMode: cadence.mode,
             overallStatus,
             items
         };
@@ -2014,52 +2200,775 @@ serve(async (req) => {
 -- $$);`;
     }
 
+    // ------------------------------------------------------------------------
+    // MOTEUR D'ALERTES P0–P3, SCORE S_P1, AUTO-ADAPTATION, PREVIEW 7J & SCORE
+    // ------------------------------------------------------------------------
+    const NOTIF_PROFILE_THRESHOLDS = { discret: 45, equilibre: 30, expert: 22 };
+    const ACTION_EFFORT_MAP = {
+        heating_trim: 0.15,
+        heating_boost: 0.15,
+        heating_setback_night: 0.15,
+        heating_inertia_cut: 0.15,
+        cooling_eco_guard: 0.15,
+        fan_assist: 0.15,
+        vmc_boost: 0.15,
+        vmc_reduce: 0.15,
+        vmc_humidify: 0.15,
+        vmc_night_cool: 0.15,
+        shutter_close: 0.25,
+        shutter_close_night: 0.25,
+        sun_heat: 0.25,
+        shutter_reopen_shade: 0.25,
+        shutter_open_night: 0.25,
+        thermal_curtain: 0.25,
+        anticipate_sun: 0.25,
+        open_win_humidity: 0.60,
+        open_win_humidify: 0.60,
+        free_cooling: 0.60,
+        free_heating: 0.60,
+        wall_precool: 0.60,
+        wall_preheat: 0.60
+    };
+    const SHUTTER_ACTION_KEYS = new Set([
+        'shutter_close', 'shutter_close_night', 'sun_heat',
+        'shutter_reopen_shade', 'shutter_open_night', 'thermal_curtain', 'anticipate_sun'
+    ]);
+    const COST_PENALTY_KEYS = new Set(['heating_boost', 'cooling_eco_guard']);
+
+    function clampNum(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+    }
+
     function getNotificationPrefs() {
-        const def = { enabled: false, maxPerDay: 2, minIntervalHours: 4 };
+        const def = {
+            enabled: false,
+            profile: 'discret',
+            adaptiveThetaP1: 45,
+            autoAdapt: true,
+            maxPerDay: 2,
+            minIntervalHours: 2,
+            quietStartHour: 22,
+            quietEndMin: 450, // 07h30
+            briefingSlot: 'morning',
+            pauseUntilTs: null,
+            pauseMode: null,
+            disabledActions: {}
+        };
         const raw = safeJsonGet(STORAGE_NOTIF_PREFS, null);
-        return raw ? { ...def, ...raw } : def;
+        if (!raw || typeof raw !== 'object') return def;
+        const merged = { ...def, ...raw };
+        if (!Object.prototype.hasOwnProperty.call(NOTIF_PROFILE_THRESHOLDS, merged.profile)) {
+            merged.profile = 'discret';
+        }
+        if (typeof merged.adaptiveThetaP1 !== 'number' || isNaN(merged.adaptiveThetaP1)) {
+            merged.adaptiveThetaP1 = NOTIF_PROFILE_THRESHOLDS[merged.profile];
+        }
+        if (!merged.disabledActions || typeof merged.disabledActions !== 'object') {
+            merged.disabledActions = {};
+        }
+        return merged;
     }
 
     function setNotificationPrefs(prefs) {
-        const merged = { ...getNotificationPrefs(), ...(prefs || {}) };
+        const current = getNotificationPrefs();
+        const patch = (prefs && typeof prefs === 'object') ? { ...prefs } : {};
+        if (patch.profile && Object.prototype.hasOwnProperty.call(NOTIF_PROFILE_THRESHOLDS, patch.profile) && patch.adaptiveThetaP1 === undefined) {
+            patch.adaptiveThetaP1 = NOTIF_PROFILE_THRESHOLDS[patch.profile];
+        }
+        const merged = { ...current, ...patch };
+        if (patch.disabledActions && typeof patch.disabledActions === 'object') {
+            merged.disabledActions = { ...(current.disabledActions || {}), ...patch.disabledActions };
+        }
         safeJsonSet(STORAGE_NOTIF_PREFS, merged);
         return merged;
     }
 
-    function maybeTriggerSmartNotification(recs, buildingProfileOpt = null, nowMs = Date.now()) {
-        const prefs = getNotificationPrefs();
-        if (!prefs.enabled) return { sent: false, reason: 'disabled' };
-        const bp = buildingProfileOpt || getBuildingProfile(safeJsonGet('HOUSE_CONFIG', {}));
-        if (bp && typeof bp.isOccupiedNow === 'function' && !bp.isOccupiedNow()) {
-            return { sent: false, reason: 'unoccupied' };
+    function setNotificationPause(mode, nowMs = Date.now()) {
+        if (mode === '24h') {
+            return setNotificationPrefs({ pauseUntilTs: nowMs + (24 * 3600000), pauseMode: '24h' });
         }
-        const highValueKeys = new Set(['open_win_humidity', 'shutter_close', 'free_cooling', 'heating_trim', 'heating_boost']);
-        const urgent = (recs || []).filter(r => r && r.level === 1 && highValueKeys.has(r.actionKey));
-        if (urgent.length === 0) return { sent: false, reason: 'no_urgent_trigger' };
+        if (mode === '7d') {
+            return setNotificationPrefs({ pauseUntilTs: nowMs + (7 * 86400000), pauseMode: '7d' });
+        }
+        if (mode === 'intersaison') {
+            return setNotificationPrefs({ pauseUntilTs: nowMs + (45 * 86400000), pauseMode: 'intersaison' });
+        }
+        return setNotificationPrefs({ pauseUntilTs: null, pauseMode: null });
+    }
+
+    function getNotificationEngagement() {
+        const def = { events: [], ignoredStreak: 0, notRelevantByType: {}, lastAutoAdjustTs: 0, lastAutoAdjustCount: 0 };
+        const raw = safeJsonGet(STORAGE_NOTIF_ENGAGEMENT, null);
+        if (!raw || typeof raw !== 'object') return def;
+        return {
+            events: Array.isArray(raw.events) ? raw.events : [],
+            ignoredStreak: (typeof raw.ignoredStreak === 'number' && !isNaN(raw.ignoredStreak)) ? Math.max(0, raw.ignoredStreak) : 0,
+            notRelevantByType: (raw.notRelevantByType && typeof raw.notRelevantByType === 'object') ? raw.notRelevantByType : {},
+            lastAutoAdjustTs: (typeof raw.lastAutoAdjustTs === 'number') ? raw.lastAutoAdjustTs : 0,
+            lastAutoAdjustCount: (typeof raw.lastAutoAdjustCount === 'number') ? raw.lastAutoAdjustCount : 0
+        };
+    }
+
+    function recalculateAdaptiveThetaP1(engState = null, nowMs = Date.now()) {
+        const prefs = getNotificationPrefs();
+        if (prefs.autoAdapt === false) {
+            return { adjusted: false, prevTheta: prefs.adaptiveThetaP1, newTheta: prefs.adaptiveThetaP1, actionRate: null };
+        }
+        const eng = engState || getNotificationEngagement();
+        const resolved = (eng.events || []).filter(ev => ev && (ev.outcome === 'done' || ev.outcome === 'ignored' || ev.outcome === 'not_relevant'));
+        if (resolved.length < 5) {
+            return { adjusted: false, prevTheta: prefs.adaptiveThetaP1, newTheta: prefs.adaptiveThetaP1, actionRate: null };
+        }
+        const sinceLast = resolved.length - (eng.lastAutoAdjustCount || 0);
+        if (eng.lastAutoAdjustCount > 0 && sinceLast < 5) {
+            return { adjusted: false, prevTheta: prefs.adaptiveThetaP1, newTheta: prefs.adaptiveThetaP1, actionRate: null };
+        }
+
+        const recent = resolved.slice(-10);
+        const doneEvents = recent.filter(ev => ev.outcome === 'done');
+        const actionRate = doneEvents.length / Math.max(1, recent.length);
+        const fastDoneCount = doneEvents.filter(ev => typeof ev.elapsedMin === 'number' && ev.elapsedMin <= 20).length;
+        const fastDoneRate = fastDoneCount / Math.max(1, doneEvents.length);
+
+        const prevTheta = prefs.adaptiveThetaP1;
+        let newTheta = prevTheta;
+        if (actionRate > 0.70 || (actionRate >= 0.70 && fastDoneRate >= 0.60)) {
+            newTheta = Math.max(22, prevTheta - 3);
+        } else if (actionRate < 0.30) {
+            newTheta = Math.min(60, prevTheta + 5);
+        }
+
+        eng.lastAutoAdjustTs = nowMs;
+        eng.lastAutoAdjustCount = resolved.length;
+        safeJsonSet(STORAGE_NOTIF_ENGAGEMENT, eng);
+
+        if (newTheta !== prevTheta) {
+            setNotificationPrefs({ adaptiveThetaP1: newTheta });
+            return { adjusted: true, prevTheta, newTheta, actionRate: parseFloat(actionRate.toFixed(2)), fastDoneRate: parseFloat(fastDoneRate.toFixed(2)) };
+        }
+        return { adjusted: false, prevTheta, newTheta, actionRate: parseFloat(actionRate.toFixed(2)), fastDoneRate: parseFloat(fastDoneRate.toFixed(2)) };
+    }
+
+    function recordNotificationEngagement(outcome, meta = {}, nowMs = Date.now()) {
+        const validOutcomes = ['done', 'later', 'ignored', 'not_relevant', 'away'];
+        const cleanOutcome = validOutcomes.includes(outcome) ? outcome : 'ignored';
+        const eng = getNotificationEngagement();
+
+        eng.events.push({
+            ts: nowMs,
+            outcome: cleanOutcome,
+            actionKey: meta.actionKey || null,
+            zoneName: meta.zoneName || null,
+            elapsedMin: (typeof meta.elapsedMin === 'number' && !isNaN(meta.elapsedMin)) ? meta.elapsedMin : null,
+            reactivityPercent: (typeof meta.reactivityPercent === 'number' && !isNaN(meta.reactivityPercent)) ? meta.reactivityPercent : null
+        });
+        if (eng.events.length > 30) {
+            eng.events.splice(0, eng.events.length - 30);
+        }
+
+        if (cleanOutcome === 'done') {
+            eng.ignoredStreak = 0;
+        } else if (cleanOutcome === 'ignored') {
+            eng.ignoredStreak = (eng.ignoredStreak || 0) + 1;
+        } else if (cleanOutcome === 'not_relevant') {
+            eng.ignoredStreak = (eng.ignoredStreak || 0) + 1;
+            if (meta.actionKey) {
+                eng.notRelevantByType[meta.actionKey] = nowMs + (7 * 86400000);
+            }
+        } else if (cleanOutcome === 'away') {
+            setHouseMode('absence');
+        }
+
+        safeJsonSet(STORAGE_NOTIF_ENGAGEMENT, eng);
+        const adapt = recalculateAdaptiveThetaP1(eng, nowMs);
+        return { engagement: eng, adapt };
+    }
+
+    function computeAlertScoreP1(candidate, context = {}) {
+        const prefs = context.prefs || getNotificationPrefs();
+        const eng = context.engagement || getNotificationEngagement();
+        const nowMs = context.nowMs ?? Date.now();
+
+        const deltaT = Math.abs(typeof candidate?.deltaT === 'number' && !isNaN(candidate.deltaT) ? candidate.deltaT : 0);
+        const deltaAH = Math.abs(typeof candidate?.deltaAH === 'number' && !isNaN(candidate.deltaAH) ? candidate.deltaAH : 0);
+        const gTh = clampNum(deltaT / 3.0, 0, 1);
+        const gHum = clampNum(deltaAH / 3.0, 0, 1);
+        const defaultCost = COST_PENALTY_KEYS.has(candidate?.actionKey) ? 0.15 : 0;
+        const gCost = clampNum((typeof candidate?.gCost === 'number' ? candidate.gCost : defaultCost), 0, 0.25);
+        const G = clampNum(1 - ((1 - gTh) * (1 - gHum)) - gCost, 0, 1);
+
+        const marginMin = Math.max(0, typeof candidate?.marginMin === 'number' && !isNaN(candidate.marginMin) ? candidate.marginMin : 0);
+        const U = Math.exp(-marginMin / 90);
+
+        const E = clampNum((typeof candidate?.effort === 'number' && !isNaN(candidate.effort)) ? candidate.effort : (ACTION_EFFORT_MAP[candidate?.actionKey] ?? 0.40), 0, 1);
+        const lambda = 1.0;
+
+        let minsSinceLastPush = Infinity;
+        if (typeof context.minsSinceLastPush === 'number' && !isNaN(context.minsSinceLastPush)) {
+            minsSinceLastPush = Math.max(0, context.minsSinceLastPush);
+        } else if (typeof context.lastP1Ts === 'number' && context.lastP1Ts > 0) {
+            minsSinceLastPush = Math.max(0, (nowMs - context.lastP1Ts) / 60000);
+        }
+        const nP1Today = (typeof context.nP1Today === 'number' && !isNaN(context.nP1Today)) ? Math.max(0, context.nP1Today) : 0;
+        const ignoredStreak = (typeof context.ignoredStreak === 'number' && !isNaN(context.ignoredStreak)) ? Math.max(0, context.ignoredStreak) : (eng.ignoredStreak || 0);
+        const fType = (typeof context.fType === 'number' && !isNaN(context.fType))
+            ? context.fType
+            : ((candidate?.actionKey && eng.notRelevantByType?.[candidate.actionKey] > nowMs) ? 15 : 0);
+        const recencyPenalty = Number.isFinite(minsSinceLastPush) ? (25 * Math.exp(-minsSinceLastPush / 120)) : 0;
+        const F = recencyPenalty + (10 * nP1Today) + (10 * ignoredStreak) + fType;
+
+        const C = clampNum((typeof candidate?.confidence === 'number' && !isNaN(candidate.confidence)) ? candidate.confidence : 1.0, 0, 1);
+        const scoreP1 = parseFloat(((100 * C * ((G * U) / (1 + lambda * E))) - F).toFixed(1));
+        const thetaP1 = (typeof context.thetaP1 === 'number' && !isNaN(context.thetaP1)) ? context.thetaP1 : (prefs.adaptiveThetaP1 ?? 45);
+
+        return {
+            scoreP1,
+            thetaP1,
+            passesThreshold: scoreP1 >= thetaP1,
+            C: parseFloat(C.toFixed(2)),
+            G: parseFloat(G.toFixed(3)),
+            gTh: parseFloat(gTh.toFixed(3)),
+            gHum: parseFloat(gHum.toFixed(3)),
+            gCost: parseFloat(gCost.toFixed(3)),
+            U: parseFloat(U.toFixed(3)),
+            E: parseFloat(E.toFixed(2)),
+            F: parseFloat(F.toFixed(1))
+        };
+    }
+
+    function detectCriticalP0Alerts(houseConfig, scanData, envData = {}, nowMs = Date.now()) {
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {});
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const tExt = (typeof envData?.t_ext === 'number') ? envData.t_ext : (typeof scan?.__ENV__?.outdoorTemp === 'number' ? scan.__ENV__.outdoorTemp : 10);
+        const eng = getEngine();
+        const alerts = [];
+
+        Object.entries(cfg || {}).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object') return;
+            const zName = zone.name || zId;
+            if (isOutdoorOrBuffer(zName, zone, false)) return;
+            const rd = scan[zName];
+            if (!rd || typeof rd.ta !== 'number' || isNaN(rd.ta)) return;
+
+            if (rd.ta < 7.0) {
+                alerts.push({
+                    channel: 'P0',
+                    kind: 'frost_risk',
+                    zoneName: zName,
+                    title: `Risque de gel (${rd.ta.toFixed(1)} °C)`,
+                    body: `${zName} est descendue sous 7 °C. Protégez la pièce ou relancez le hors-gel.`
+                });
+            }
+            const rh = (typeof rd.rh === 'number' && !isNaN(rd.rh)) ? rd.rh : 50;
+            const tStruct = (eng.updateStructureTemperature) ? eng.updateStructureTemperature(zName, rd.ta) : rd.ta;
+            const cond = calculateCondensationRisk(zone, rd.ta, rh, tExt, tStruct);
+            if (cond.status === 'condensation' || (cond.status === 'moisissure' && cond.rhSurfacePct >= 85)) {
+                alerts.push({
+                    channel: 'P0',
+                    kind: cond.status,
+                    zoneName: zName,
+                    title: cond.status === 'condensation' ? `Condensation critique (${cond.rhSurfacePct}%)` : `Risque moisissure élevé (${cond.rhSurfacePct}%)`,
+                    body: `${zName} : paroi froide à ${cond.minSurfTemp} °C (rosée ${cond.dewPointInt} °C). Aérez ou chauffez légèrement.`
+                });
+            }
+        });
+
+        const health = evaluateSensorsHealth(cfg, scan, nowMs);
+        if (health.telemetryMode === 'auto' && health.staleRooms.length > 0) {
+            alerts.push({
+                channel: 'P0',
+                kind: 'sensor_stale',
+                zoneName: health.staleRooms.join(', '),
+                title: `Capteur muet (>4h)`,
+                body: `Plus aucune mesure reçue depuis plus de 4h pour : ${health.staleRooms.join(', ')}.`
+            });
+        }
+        return alerts;
+    }
+
+    function aggregateAlertCandidates(recs, houseConfig, scanData, envData = {}, nowMs = Date.now()) {
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {});
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const history = safeJsonGet(STORAGE_HISTORY, []);
+        const cadence = detectTelemetryCadence(history, cfg);
+        const storedEnv = safeJsonGet('SOLSTICE_ENV_DATA', {}) || {};
+        const tExt = (typeof envData?.t_ext === 'number') ? envData.t_ext : (typeof storedEnv.t_ext === 'number' ? storedEnv.t_ext : (typeof scan?.__ENV__?.outdoorTemp === 'number' ? scan.__ENV__.outdoorTemp : null));
+        const rhExt = (typeof envData?.rh_ext === 'number') ? envData.rh_ext : (typeof storedEnv.rh_ext === 'number' ? storedEnv.rh_ext : (typeof scan?.__ENV__?.outdoorHumidity === 'number' ? scan.__ENV__.outdoorHumidity : null));
+
+        const groups = new Map();
+        (recs || []).forEach(r => {
+            if (!r || r.level !== 1) return;
+            const key = r.actionKey || 'generic_action';
+            const zName = r.zoneName || 'Logement';
+            const zCfg = Object.values(cfg || {}).find(z => z && z.name === zName) || { name: zName };
+            const rd = scan[zName] || null;
+            const conf = (typeof r.confidence === 'number')
+                ? r.confidence
+                : (rd ? computeSensorConfidence(zCfg, rd, history, envData, nowMs, cadence.mode).score : 0.80);
+
+            let dT = (typeof r.deltaT === 'number' && !isNaN(r.deltaT)) ? Math.abs(r.deltaT) : null;
+            if (dT === null) {
+                if (SHUTTER_ACTION_KEYS.has(key)) {
+                    dT = Math.max(1.5, Math.abs(typeof r.deltaTempEst === 'number' ? r.deltaTempEst : 2.2));
+                } else if (rd && typeof rd.ta === 'number' && tExt !== null) {
+                    dT = Math.abs(rd.ta - tExt);
+                } else {
+                    dT = 1.5;
+                }
+            }
+
+            let dAH = (typeof r.deltaAH === 'number' && !isNaN(r.deltaAH)) ? Math.abs(r.deltaAH) : null;
+            if (dAH === null) {
+                if (rd && typeof rd.ta === 'number' && typeof rd.rh === 'number' && tExt !== null && rhExt !== null) {
+                    dAH = Math.abs(calcAH(rd.ta, rd.rh) - calcAH(tExt, rhExt));
+                } else {
+                    dAH = 0;
+                }
+            }
+
+            if (!groups.has(key)) {
+                groups.set(key, {
+                    actionKey: key,
+                    title: r.title || 'Action recommandée',
+                    rooms: [],
+                    deltaT: 0,
+                    deltaAH: 0,
+                    confSum: 0,
+                    confCount: 0,
+                    marginMin: (typeof r.marginMin === 'number' ? r.marginMin : 0),
+                    remainingMin: (typeof r.remainingMin === 'number' ? r.remainingMin : null),
+                    bypassHysteresis: Boolean(r.bypassHysteresis),
+                    gCost: (typeof r.gCost === 'number' ? r.gCost : (COST_PENALTY_KEYS.has(key) ? 0.15 : 0))
+                });
+            }
+            const g = groups.get(key);
+            if (!g.rooms.includes(zName)) g.rooms.push(zName);
+            g.deltaT = Math.max(g.deltaT, dT);
+            g.deltaAH = Math.max(g.deltaAH, dAH);
+            g.confSum += conf;
+            g.confCount += 1;
+            if (typeof r.marginMin === 'number') g.marginMin = Math.min(g.marginMin, r.marginMin);
+            if (typeof r.remainingMin === 'number') {
+                g.remainingMin = (g.remainingMin === null) ? r.remainingMin : Math.min(g.remainingMin, r.remainingMin);
+            }
+            if (r.bypassHysteresis) g.bypassHysteresis = true;
+        });
+
+        return Array.from(groups.values()).map(g => {
+            let effort = ACTION_EFFORT_MAP[g.actionKey] ?? 0.40;
+            if (SHUTTER_ACTION_KEYS.has(g.actionKey) && g.rooms.length >= 2) {
+                effort = 0.40;
+            }
+            const avgConf = g.confCount > 0 ? (g.confSum / g.confCount) : 0.80;
+            const zoneLabel = g.rooms.length > 1 ? `${g.rooms.length} pièces (${g.rooms.slice(0, 2).join(', ')}${g.rooms.length > 2 ? '…' : ''})` : g.rooms[0];
+            return {
+                actionKey: g.actionKey,
+                zoneName: zoneLabel,
+                rooms: g.rooms,
+                title: g.title,
+                deltaT: parseFloat(g.deltaT.toFixed(2)),
+                deltaAH: parseFloat(g.deltaAH.toFixed(2)),
+                confidence: parseFloat(avgConf.toFixed(2)),
+                effort,
+                marginMin: g.marginMin,
+                remainingMin: g.remainingMin,
+                bypassHysteresis: g.bypassHysteresis,
+                gCost: g.gCost
+            };
+        });
+    }
+
+    function evaluateAlertHardGates(candidate, prefs, context = {}) {
+        const nowMs = context.nowMs ?? Date.now();
+        if (!prefs || !prefs.enabled) {
+            return { passed: false, blockedBy: 'disabled', reasonFr: 'Notifications désactivées dans les réglages.' };
+        }
+        if (prefs.pauseUntilTs && nowMs < prefs.pauseUntilTs) {
+            return { passed: false, blockedBy: 'paused', reasonFr: `Notifications en pause (${prefs.pauseMode || 'temporaire'}).` };
+        }
+        if (candidate?.actionKey && prefs.disabledActions?.[candidate.actionKey] === true) {
+            return { passed: false, blockedBy: 'action_disabled', reasonFr: `Type de geste désactivé (${candidate.actionKey}).` };
+        }
+        const d = new Date(nowMs);
+        const hour = d.getHours();
+        const minsOfDay = hour * 60 + d.getMinutes();
+        const qStart = typeof prefs.quietStartHour === 'number' ? prefs.quietStartHour : 22;
+        const qEndMin = typeof prefs.quietEndMin === 'number' ? prefs.quietEndMin : 450;
+        const isQuiet = (qStart * 60 > qEndMin)
+            ? (minsOfDay >= qStart * 60 || minsOfDay < qEndMin)
+            : (minsOfDay >= qStart * 60 && minsOfDay < qEndMin);
+        if (isQuiet) {
+            return { passed: false, blockedBy: 'quiet_hours', reasonFr: 'Plage silencieuse active (nuit).' };
+        }
+        const bp = context.buildingProfile;
+        if (getHouseMode() === 'absence' || (bp && typeof bp.isOccupiedNow === 'function' && !bp.isOccupiedNow())) {
+            return { passed: false, blockedBy: 'absent_or_unoccupied', reasonFr: 'Logement absent ou hors créneau d\'occupation.' };
+        }
+        const nP1Today = context.nP1Today ?? 0;
+        if (nP1Today >= (prefs.maxPerDay || 2)) {
+            return { passed: false, blockedBy: 'daily_cap_reached', reasonFr: `Plafond quotidien atteint (${prefs.maxPerDay || 2}/j).` };
+        }
+        if ((candidate?.confidence ?? 1) < 0.50) {
+            return { passed: false, blockedBy: 'low_confidence', reasonFr: `Confiance capteur trop faible (${candidate.confidence}).` };
+        }
+        if (typeof candidate?.remainingMin === 'number' && candidate.remainingMin < 10) {
+            return { passed: false, blockedBy: 'window_too_short', reasonFr: 'Fenêtre d\'opportunité trop courte (< 10 min).' };
+        }
+        const dT = Math.abs(candidate?.deltaT ?? 0);
+        const dAH = Math.abs(candidate?.deltaAH ?? 0);
+        if (!candidate?.bypassHysteresis && dT < 1.0 && dAH < 0.8) {
+            return { passed: false, blockedBy: 'hysteresis_not_crossed', reasonFr: 'Écart insuffisant (hystérésis non franchie).' };
+        }
+        return { passed: true, blockedBy: null, reasonFr: 'Tous les garde-fous sont validés.' };
+    }
+
+    function appendNotificationDecision(decision) {
+        if (!decision) return;
+        const log = safeJsonGet(STORAGE_NOTIF_DECISIONS, []);
+        const list = Array.isArray(log) ? log : [];
+        list.push(decision);
+        if (list.length > 60) list.splice(0, list.length - 60);
+        safeJsonSet(STORAGE_NOTIF_DECISIONS, list);
+    }
+
+    function getNotificationDecisionLog(limit = 30) {
+        const log = safeJsonGet(STORAGE_NOTIF_DECISIONS, []);
+        const list = Array.isArray(log) ? log : [];
+        return list.slice(-Math.max(1, limit)).reverse();
+    }
+
+    function evaluateNotificationAlerts(recs, options = {}) {
+        const nowMs = options.nowMs ?? Date.now();
+        const prefs = options.prefs || getNotificationPrefs();
+        const houseConfig = options.houseConfig || safeJsonGet('HOUSE_CONFIG', {});
+        const scanData = options.scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {});
+        const envData = options.envData || {};
+        const bp = options.buildingProfile || getBuildingProfile(houseConfig);
+        const engagement = getNotificationEngagement();
+
+        const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+        const rawLog = safeJsonGet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: [] });
+        const dayLog = (rawLog.date === todayStr && Array.isArray(rawLog.sentTimestamps)) ? rawLog.sentTimestamps : [];
+        const nP1Today = dayLog.length;
+        const lastP1Ts = dayLog.length > 0 ? Math.max(...dayLog) : 0;
+
+        // 1. P0 Critique (hors quota P1)
+        const p0Alerts = detectCriticalP0Alerts(houseConfig, scanData, envData, nowMs);
+        if (p0Alerts.length > 0 && prefs.enabled) {
+            const top0 = p0Alerts[0];
+            const dec0 = {
+                ts: nowMs,
+                channel: 'P0',
+                shouldSend: true,
+                reason: top0.kind,
+                reasonFr: `Alerte critique prioritaire (hors quota) : ${top0.title}`,
+                actionKey: top0.kind,
+                zoneName: top0.zoneName,
+                title: `SOLSTICE • Urgence (${top0.zoneName})`,
+                body: top0.body,
+                scoreP1: null,
+                thetaP1: prefs.adaptiveThetaP1
+            };
+            appendNotificationDecision(dec0);
+            return dec0;
+        }
+
+        // 2. P1 Fort levier (agrégé + Hard Gates + score S_P1)
+        const candidates = aggregateAlertCandidates(recs, houseConfig, scanData, envData, nowMs);
+        if (candidates.length === 0) {
+            const hasLevel2 = (recs || []).some(r => r && r.level >= 2);
+            const decCalm = {
+                ts: nowMs,
+                channel: hasLevel2 ? 'P2' : 'P3',
+                shouldSend: false,
+                reason: hasLevel2 ? 'briefing_queued' : 'no_urgent_trigger',
+                reasonFr: hasLevel2 ? 'Actions d\'anticipation mises au briefing P2.' : 'Aucun geste immédiat nécessaire.',
+                actionKey: null,
+                zoneName: null,
+                scoreP1: null,
+                thetaP1: prefs.adaptiveThetaP1
+            };
+            appendNotificationDecision(decCalm);
+            return decCalm;
+        }
+
+        const evaluated = [];
+        for (const cand of candidates) {
+            const gate = evaluateAlertHardGates(cand, prefs, { nowMs, buildingProfile: bp, nP1Today });
+            const scoreObj = computeAlertScoreP1(cand, { prefs, engagement, nowMs, nP1Today, lastP1Ts });
+            evaluated.push({ cand, gate, scoreObj });
+        }
+
+        const eligible = evaluated.filter(x => x.gate.passed).sort((a, b) => b.scoreObj.scoreP1 - a.scoreObj.scoreP1);
+        if (eligible.length === 0) {
+            const firstBlocked = evaluated[0];
+            const decBlocked = {
+                ts: nowMs,
+                channel: 'P2',
+                shouldSend: false,
+                reason: firstBlocked.gate.blockedBy || 'blocked',
+                reasonFr: firstBlocked.gate.reasonFr,
+                actionKey: firstBlocked.cand.actionKey,
+                zoneName: firstBlocked.cand.zoneName,
+                scoreP1: firstBlocked.scoreObj.scoreP1,
+                thetaP1: firstBlocked.scoreObj.thetaP1
+            };
+            appendNotificationDecision(decBlocked);
+            return decBlocked;
+        }
+
+        const best = eligible[0];
+        if (best.scoreObj.passesThreshold) {
+            const decSend = {
+                ts: nowMs,
+                channel: 'P1',
+                shouldSend: true,
+                reason: 'score_above_threshold',
+                reasonFr: `Score ${best.scoreObj.scoreP1} ≥ seuil ${best.scoreObj.thetaP1} (${best.cand.zoneName}).`,
+                actionKey: best.cand.actionKey,
+                zoneName: best.cand.zoneName,
+                title: `SOLSTICE • ${best.cand.zoneName}`,
+                body: best.cand.title,
+                scoreP1: best.scoreObj.scoreP1,
+                thetaP1: best.scoreObj.thetaP1,
+                scoreDetail: best.scoreObj
+            };
+            appendNotificationDecision(decSend);
+            return decSend;
+        }
+
+        const decP2 = {
+            ts: nowMs,
+            channel: 'P2',
+            shouldSend: false,
+            reason: 'score_below_threshold',
+            reasonFr: `Score ${best.scoreObj.scoreP1} < seuil ${best.scoreObj.thetaP1} : regroupé dans le briefing P2.`,
+            actionKey: best.cand.actionKey,
+            zoneName: best.cand.zoneName,
+            scoreP1: best.scoreObj.scoreP1,
+            thetaP1: best.scoreObj.thetaP1,
+            scoreDetail: best.scoreObj
+        };
+        appendNotificationDecision(decP2);
+        return decP2;
+    }
+
+    function maybeTriggerSmartNotification(recs, buildingProfileOpt = null, nowMs = Date.now(), options = {}) {
+        const prefs = getNotificationPrefs();
+        const decision = evaluateNotificationAlerts(recs, {
+            nowMs,
+            prefs,
+            buildingProfile: buildingProfileOpt,
+            houseConfig: options.houseConfig,
+            scanData: options.scanData,
+            envData: options.envData
+        });
 
         const todayStr = new Date(nowMs).toISOString().slice(0, 10);
         const log = safeJsonGet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: [] });
         const dayLog = (log.date === todayStr && Array.isArray(log.sentTimestamps)) ? log.sentTimestamps : [];
-        if (dayLog.length >= (prefs.maxPerDay || 2)) {
-            return { sent: false, reason: 'daily_cap_reached' };
-        }
-        const lastTs = dayLog.length > 0 ? Math.max(...dayLog) : 0;
-        if (lastTs && (nowMs - lastTs) < ((prefs.minIntervalHours || 4) * 3600 * 1000)) {
-            return { sent: false, reason: 'cooldown_active' };
+
+        if (!decision.shouldSend) {
+            return {
+                sent: false,
+                channel: decision.channel,
+                reason: decision.reason,
+                reasonFr: decision.reasonFr,
+                scoreP1: decision.scoreP1,
+                thetaP1: decision.thetaP1,
+                countToday: dayLog.length,
+                decision
+            };
         }
 
-        const top = urgent[0];
-        const title = `SOLSTICE • ${top.zoneName}`;
-        const body = top.title || 'Action recommandée pour votre confort.';
+        const title = decision.title || 'SOLSTICE';
+        const body = decision.body || 'Action recommandée pour votre confort.';
         if (typeof window !== 'undefined' && typeof window.showSolsticeToast === 'function') {
-            window.showSolsticeToast(`🔔 ${title} : ${body}`, 'info', 6000);
+            window.showSolsticeToast(`🔔 ${title} : ${body}`, decision.channel === 'P0' ? 'error' : 'info', 6000);
         }
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             try { new Notification(title, { body }); } catch (e) {}
         }
-        dayLog.push(nowMs);
-        safeJsonSet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: dayLog });
-        return { sent: true, title, body, countToday: dayLog.length };
+
+        // Les alertes P0 ne consomment pas le quota P1
+        if (decision.channel === 'P1') {
+            dayLog.push(nowMs);
+            safeJsonSet(STORAGE_NOTIF_LOG, { date: todayStr, sentTimestamps: dayLog });
+        }
+        return {
+            sent: true,
+            channel: decision.channel,
+            reason: decision.reason,
+            reasonFr: decision.reasonFr,
+            scoreP1: decision.scoreP1,
+            thetaP1: decision.thetaP1,
+            title,
+            body,
+            countToday: dayLog.length,
+            decision
+        };
+    }
+
+    function simulateNotificationsPreview7d(profileOrTheta = 'discret', houseConfigOpt = null, historyOpt = null, nowMs = Date.now()) {
+        const thetaP1 = (typeof profileOrTheta === 'number' && !isNaN(profileOrTheta))
+            ? profileOrTheta
+            : (NOTIF_PROFILE_THRESHOLDS[profileOrTheta] ?? 45);
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {});
+        const history = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const cutoffMs = nowMs - (7 * 86400000);
+        const points = (history || []).filter(p => p && typeof p.ts === 'number' && p.ts >= cutoffMs && p.rooms).sort((a, b) => a.ts - b.ts);
+
+        const daySet = new Set();
+        const sentByDay = {};
+        let lastP1Ts = 0;
+        let p0Count = 0, p1Count = 0, p2Count = 0;
+        const sampleAlerts = [];
+
+        points.forEach(pt => {
+            const dObj = new Date(pt.ts);
+            const dayKey = dObj.toISOString().slice(0, 10);
+            daySet.add(dayKey);
+            const hour = dObj.getHours();
+            const minsOfDay = hour * 60 + dObj.getMinutes();
+            const isQuiet = (hour >= 22 || minsOfDay < 450);
+
+            const tExt = (typeof pt.tExt === 'number') ? pt.tExt : 12;
+            const rhExt = (typeof pt.rhExt === 'number') ? pt.rhExt : 65;
+            const ahExt = calcAH(tExt, rhExt);
+            let bestDeltaT = 0, bestDeltaAH = 0, bestRoom = null, bestKey = null;
+
+            Object.entries(pt.rooms).forEach(([rName, rr]) => {
+                if (!rr || typeof rr.ta !== 'number') return;
+                const zCfg = Object.values(cfg || {}).find(z => z && z.name === rName);
+                if (isOutdoorOrBuffer(rName, zCfg, false)) return;
+                const rh = (typeof rr.rh === 'number') ? rr.rh : 50;
+                const ah = (typeof rr.ah === 'number') ? rr.ah : calcAH(rr.ta, rh);
+                if (rr.ta < 7.0) {
+                    p0Count++;
+                } else {
+                    const cond = calculateCondensationRisk(zCfg, rr.ta, rh, tExt, rr.tStruct ?? rr.ta);
+                    if (cond.status === 'condensation') p0Count++;
+                }
+                const dT = Math.abs(rr.ta - tExt);
+                const dAH = Math.abs(ah - ahExt);
+                if ((dT + dAH) > (bestDeltaT + bestDeltaAH)) {
+                    bestDeltaT = dT;
+                    bestDeltaAH = dAH;
+                    bestRoom = rName;
+                    bestKey = (dAH >= 1.5 && rh > 60) ? 'open_win_humidity' : ((rr.ta > 23 && tExt < rr.ta - 2) ? 'free_cooling' : 'shutter_close');
+                }
+            });
+
+            if (!bestRoom || isQuiet) {
+                if (bestRoom && (bestDeltaT >= 1.0 || bestDeltaAH >= 0.8)) p2Count++;
+                return;
+            }
+            const nDay = sentByDay[dayKey] || 0;
+            if (nDay >= 2 || (bestDeltaT < 1.0 && bestDeltaAH < 0.8)) {
+                if (bestDeltaT >= 1.0 || bestDeltaAH >= 0.8) p2Count++;
+                return;
+            }
+
+            const scoreObj = computeAlertScoreP1(
+                { actionKey: bestKey, deltaT: bestDeltaT, deltaAH: bestDeltaAH, confidence: 0.90, marginMin: 15 },
+                { thetaP1, nowMs: pt.ts, nP1Today: nDay, lastP1Ts, ignoredStreak: 0, fType: 0 }
+            );
+            if (scoreObj.passesThreshold) {
+                p1Count++;
+                sentByDay[dayKey] = nDay + 1;
+                lastP1Ts = pt.ts;
+                if (sampleAlerts.length < 5) {
+                    sampleAlerts.push({
+                        ts: pt.ts,
+                        day: dayKey,
+                        room: bestRoom,
+                        actionKey: bestKey,
+                        scoreP1: scoreObj.scoreP1
+                    });
+                }
+            } else {
+                p2Count++;
+            }
+        });
+
+        const daysCovered = Math.max(1, daySet.size);
+        return {
+            thetaP1,
+            profile: typeof profileOrTheta === 'string' ? profileOrTheta : 'custom',
+            pointsAnalyzed: points.length,
+            daysCovered: daySet.size,
+            p0Count,
+            p1Count,
+            p2Count,
+            avgP1PerDay: parseFloat((p1Count / daysCovered).toFixed(2)),
+            sampleAlerts
+        };
+    }
+
+    function computeComfortRegularityScore(historyOpt = null, lifecycleOpt = null, nowMs = Date.now()) {
+        const cfg = safeJsonGet('HOUSE_CONFIG', {});
+        const history = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const lifecycle = lifecycleOpt || safeJsonGet('SOLSTICE_RECO_LIFECYCLE', { recos: {} });
+        const cutoffMs = nowMs - (7 * 86400000);
+
+        let totalSamples = 0, comfortSamples = 0;
+        (history || []).forEach(pt => {
+            if (!pt || typeof pt.ts !== 'number' || pt.ts < cutoffMs || !pt.rooms) return;
+            Object.entries(pt.rooms).forEach(([rName, rr]) => {
+                if (!rr || typeof rr.ta !== 'number') return;
+                const zCfg = Object.values(cfg || {}).find(z => z && z.name === rName);
+                if (isOutdoorOrBuffer(rName, zCfg, false)) return;
+                totalSamples++;
+                const inComfort = (typeof rr.pmv === 'number' && !isNaN(rr.pmv))
+                    ? (rr.pmv >= -0.35 && rr.pmv <= 0.35)
+                    : (rr.ta >= 19.0 && rr.ta <= 22.5);
+                if (inComfort) comfortSamples++;
+            });
+        });
+
+        const comfortTimePct = totalSamples > 0 ? Math.round((comfortSamples / totalSamples) * 100) : 0;
+
+        const completed = Object.values(lifecycle?.recos || {}).filter(it => it && it.status === 'completed');
+        let respSum = 0, respCount = 0, reactSum = 0;
+        completed.forEach(it => {
+            let react = (typeof it.reactivityPercent === 'number' && !isNaN(it.reactivityPercent)) ? it.reactivityPercent : null;
+            if (typeof it.elapsedMin === 'number' && !isNaN(it.elapsedMin)) {
+                respSum += Math.max(0, it.elapsedMin);
+                respCount++;
+                if (react === null) {
+                    react = it.elapsedMin <= 10 ? 100 : (it.elapsedMin <= 30 ? 80 : (it.elapsedMin <= 60 ? 60 : 35));
+                }
+            }
+            if (react !== null) reactSum += clampNum(react, 0, 100);
+        });
+
+        const actionsEvaluated = completed.length;
+        const reactivityScorePct = actionsEvaluated > 0 ? Math.round(reactSum / actionsEvaluated) : null;
+        const avgResponseMin = respCount > 0 ? parseFloat((respSum / respCount).toFixed(1)) : null;
+
+        const score100 = (totalSamples === 0 && actionsEvaluated === 0)
+            ? 0
+            : (actionsEvaluated > 0
+                ? Math.round((comfortTimePct * 0.70) + (reactivityScorePct * 0.30))
+                : comfortTimePct);
+
+        let label = 'Collecte en cours';
+        if (totalSamples > 0 || actionsEvaluated > 0) {
+            if (score100 >= 85) label = 'Excellent';
+            else if (score100 >= 70) label = 'Régulier';
+            else if (score100 >= 50) label = 'À affiner';
+            else label = 'Irrégulier';
+        }
+
+        return {
+            score100,
+            comfortTimePct,
+            reactivityScorePct,
+            avgResponseMin,
+            actionsEvaluated,
+            totalSamples,
+            label
+        };
     }
 
     function completeOnboardingGuide() {
@@ -2643,6 +3552,7 @@ serve(async (req) => {
                 if (sensorHealth.lowBatteryRooms.length > 0) parts.push(`🪫 Batterie faible : ${sensorHealth.lowBatteryRooms.join(', ')}`);
                 if (sensorHealth.staleRooms.length > 0) parts.push(`⚠️ Capteur silencieux (>4h) : ${sensorHealth.staleRooms.join(', ')}`);
                 if (sensorHealth.missingRooms.length > 0) parts.push(`⏳ Sans mesure récente : ${sensorHealth.missingRooms.join(', ')}`);
+                if (Array.isArray(sensorHealth.lowConfidenceRooms) && sensorHealth.lowConfidenceRooms.length > 0) parts.push(`🎯 Confiance capteur réduite : ${sensorHealth.lowConfidenceRooms.join(', ')}`);
                 const isErr = sensorHealth.overallStatus === 'error';
                 healthBanner.style.display = 'flex';
                 healthBanner.className = isErr
@@ -3045,12 +3955,27 @@ serve(async (req) => {
         getShellyBluGatewayGuide,
         getWeatherProxyEdgeFunctionGuide,
         evaluateSensorsHealth,
+        detectTelemetryCadence,
+        computeSensorConfidence,
+        NOTIF_PROFILE_THRESHOLDS,
+        ACTION_EFFORT_MAP,
         getShellyCloudCronIngestGuide,
         getOccupancyStatus,
         setOccupancyStatus,
         getNotificationPrefs,
         setNotificationPrefs,
+        setNotificationPause,
+        getNotificationEngagement,
+        recordNotificationEngagement,
+        computeAlertScoreP1,
+        detectCriticalP0Alerts,
+        aggregateAlertCandidates,
+        evaluateAlertHardGates,
+        getNotificationDecisionLog,
+        evaluateNotificationAlerts,
         maybeTriggerSmartNotification,
+        simulateNotificationsPreview7d,
+        computeComfortRegularityScore,
         openOnboardingGuide,
         completeOnboardingGuide,
         buildPrintableReportHtml,

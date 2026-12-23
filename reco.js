@@ -2519,6 +2519,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
                     window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
                 }
+                window.SolsticeInsights?.recordNotificationEngagement?.('done', {
+                    actionKey: item.actionKey,
+                    zoneName: item.zoneName,
+                    elapsedMin: item.elapsedMin ?? 0,
+                    reactivityPercent: item.reactivityPercent ?? 100
+                });
                 startWindowCloseTimerForItem(item);
             });
 
@@ -3283,6 +3289,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
                     window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
                 }
+                window.SolsticeInsights?.recordNotificationEngagement?.('done', {
+                    actionKey: item.actionKey,
+                    zoneName: item.zoneName,
+                    elapsedMin: item.elapsedMin ?? 0,
+                    reactivityPercent: item.reactivityPercent ?? 100
+                });
                 startWindowCloseTimerForItem(item);
             }
 
@@ -3294,45 +3306,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             saveRecoLifecycleState(lifecycleState);
             render();
-        };
-
-        window.solsticeValidateAllImmediate = function() {
-            const now = Date.now();
-            const allRecs = getAllRecommendations();
-            const immPending = allRecs.filter(r => {
-                const it = lifecycleState.recos[r.id];
-                return r.level === 1 && (!it || it.status !== 'completed');
-            });
-            if (immPending.length === 0) return 0;
-
-            immPending.forEach(rec => {
-                let item = lifecycleState.recos[rec.id];
-                if (!item) {
-                    item = { ...rec, appearedAt: rec.appearedAt || now, status: 'active' };
-                    lifecycleState.recos[rec.id] = item;
-                }
-                const timeInfo = getActionTimeInfo(rec, item);
-                item.status = 'completed';
-                item.completedAt = now;
-                item.earnedPoints = timeInfo.currentPoints;
-                item.reactivityPercent = timeInfo.percent;
-                item.elapsedMin = timeInfo.elapsedMin;
-                item.elapsedMs = timeInfo.elapsedMs;
-                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
-                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
-                }
-                startWindowCloseTimerForItem(item);
-            });
-
-            const completedMap = {};
-            Object.values(lifecycleState.recos || {}).forEach(i => {
-                if (i.status === 'completed') completedMap[i.id] = true;
-            });
-            localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(completedMap));
-            saveRecoLifecycleState(lifecycleState);
-            render();
-            window.showSolsticeToast?.(`✅ ${immPending.length} geste(s) validé(s) d'un coup !`, 'success');
-            return immPending.length;
         };
 
         window.solsticeToggleGroup = function(groupKey, targetState) {
@@ -3374,6 +3347,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
                         window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
                     }
+                    window.SolsticeInsights?.recordNotificationEngagement?.('done', {
+                        actionKey: item.actionKey,
+                        zoneName: item.zoneName,
+                        elapsedMin: item.elapsedMin ?? 0,
+                        reactivityPercent: item.reactivityPercent ?? 100
+                    });
                     startWindowCloseTimerForItem(item);
                 } else {
                     item.status = 'active';
@@ -3392,45 +3371,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             saveRecoLifecycleState(lifecycleState);
             render();
-        };
-
-        window.solsticeValidateAllImmediate = function() {
-            const now = Date.now();
-            const allRecs = getAllRecommendations();
-            const immPending = allRecs.filter(r => {
-                const it = lifecycleState.recos[r.id];
-                return r.level === 1 && (!it || it.status !== 'completed');
-            });
-            if (immPending.length === 0) return 0;
-
-            immPending.forEach(rec => {
-                let item = lifecycleState.recos[rec.id];
-                if (!item) {
-                    item = { ...rec, appearedAt: rec.appearedAt || now, status: 'active' };
-                    lifecycleState.recos[rec.id] = item;
-                }
-                const timeInfo = getActionTimeInfo(rec, item);
-                item.status = 'completed';
-                item.completedAt = now;
-                item.earnedPoints = timeInfo.currentPoints;
-                item.reactivityPercent = timeInfo.percent;
-                item.elapsedMin = timeInfo.elapsedMin;
-                item.elapsedMs = timeInfo.elapsedMs;
-                if (window.SolsticeInsights && typeof window.SolsticeInsights.registerActionBaseline === 'function') {
-                    window.SolsticeInsights.registerActionBaseline(item, donneesHabitat[item.zoneName], envDataGlobal);
-                }
-                startWindowCloseTimerForItem(item);
-            });
-
-            const completedMap = {};
-            Object.values(lifecycleState.recos || {}).forEach(i => {
-                if (i.status === 'completed') completedMap[i.id] = true;
-            });
-            localStorage.setItem('SOLSTICE_CHECKED_RECOS', JSON.stringify(completedMap));
-            saveRecoLifecycleState(lifecycleState);
-            render();
-            window.showSolsticeToast?.(`✅ ${immPending.length} geste(s) validé(s) d'un coup !`, 'success');
-            return immPending.length;
         };
 
         // ============================================================
