@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Aujourd'hui</title>
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=7.38">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -111,7 +111,7 @@
 
             <!-- BLOC 2 : HERO CARD UNIQUE (4 ÉTATS : P0 / P1 / P2 / VEILLE SEREINE) -->
             <section id="today-hero-card" aria-label="Priorité du moment" class="rounded-3xl bg-slate-900/75 border border-slate-800 p-5 text-sm text-slate-300">
-                Analyse du confort en cours...
+                ⏳ Chargement de vos dernières mesures...
             </section>
 
             <!-- BLOC 3 : BANDEAU DE RÉTROACTION CONDITIONNEL (MASQUÉ SI VIDE) -->
@@ -249,8 +249,8 @@
         <p style="margin: 0;">Solstice Engine v3.8 • Confort thermique &amp; jumeau numérique multi-pièces</p>
     </footer>
 
-    <script src="insights.js" defer></script>
-    <script src="engine.js" defer></script>
+    <script src="insights.js?v=7.38" defer></script>
+    <script src="engine.js?v=7.38" defer></script>
     <script>
         function voirBilan() {
             sessionStorage.setItem('currentZoneId', 'all');
@@ -262,6 +262,7 @@
         }
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof updateHeatingSeasonDisplay === 'function') updateHeatingSeasonDisplay();
+            try { window.SolsticeInsights?.refreshIndex?.(); } catch (e) {}
             window.SolsticeInsights?.openOnboardingGuide?.(false);
         });
     </script>

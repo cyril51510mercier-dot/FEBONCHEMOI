@@ -2702,6 +2702,28 @@ serve(async (req) => {
         const nP1Today = dayLog.length;
         const lastP1Ts = dayLog.length > 0 ? Math.max(...dayLog) : 0;
 
+        // 0. Aucune pièce habitable mesurée -> état explicite (jamais bloqué sur « Analyse en cours »)
+        const measuredCount = Object.entries(cfg).filter(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return false;
+            if (isOutdoorOrBuffer(zone.name, zone, false)) return false;
+            const rd = scan[zone.name];
+            return Boolean(rd && typeof rd.ta === 'number' && !isNaN(rd.ta));
+        }).length;
+        if (measuredCount === 0) {
+            const cadence = detectTelemetryCadence(null, cfg);
+            return {
+                state: 'no_data',
+                icon: '📡',
+                headline: 'En attente des mesures de vos capteurs',
+                detail: cadence.mode === 'auto'
+                    ? 'Vos capteurs transmettront bientôt leur prochain relevé automatique, ou lancez une actualisation manuelle.'
+                    : 'Aucune mesure récente en mémoire sur cet appareil : appuyez sur Super Scan pour lire vos capteurs.',
+                telemetryMode: cadence.mode,
+                actionKey: null,
+                rooms: []
+            };
+        }
+
         // 1. P0 Critique (hors quota P1)
         const p0Alerts = detectCriticalP0Alerts(houseConfig, scanData, envData, nowMs);
         if (p0Alerts.length > 0 && prefs.enabled) {
@@ -3951,6 +3973,28 @@ serve(async (req) => {
         const eng = getEngine();
         const env = envData || { t_ext: scan.__ENV__?.outdoorTemp ?? 12, rh_ext: scan.__ENV__?.outdoorHumidity ?? 65 };
 
+        // 0. Aucune pièce habitable mesurée -> état explicite (jamais bloqué sur « Analyse en cours »)
+        const measuredCount = Object.entries(cfg).filter(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return false;
+            if (isOutdoorOrBuffer(zone.name, zone, false)) return false;
+            const rd = scan[zone.name];
+            return Boolean(rd && typeof rd.ta === 'number' && !isNaN(rd.ta));
+        }).length;
+        if (measuredCount === 0) {
+            const cadence = detectTelemetryCadence(null, cfg);
+            return {
+                state: 'no_data',
+                icon: '📡',
+                headline: 'En attente des mesures de vos capteurs',
+                detail: cadence.mode === 'auto'
+                    ? 'Vos capteurs transmettront bientôt leur prochain relevé automatique, ou lancez une actualisation manuelle.'
+                    : 'Aucune mesure récente en mémoire sur cet appareil : appuyez sur Super Scan pour lire vos capteurs.',
+                telemetryMode: cadence.mode,
+                actionKey: null,
+                rooms: []
+            };
+        }
+
         // 1. P0 Critique
         const p0 = detectCriticalP0Alerts(cfg, scan, env, nowMs);
         if (p0.length > 0) {
@@ -4050,7 +4094,21 @@ serve(async (req) => {
         const hero = buildTodayHeroState(metrics, envData, houseConfig, scanData);
         const safeRooms = (hero.rooms || []).join('||').replace(/'/g, "\\'");
 
-        if (hero.state === 'P0') {
+        if (hero.state === 'no_data') {
+            el.className = 'rounded-3xl bg-slate-900/90 border border-sky-500/40 p-5 shadow-md flex flex-col gap-3';
+            el.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <span class="text-3xl leading-none">${hero.icon}</span>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-extrabold text-sky-300">Première lecture</span>
+                        <h2 class="text-base sm:text-lg font-black text-white m-0 mt-0.5">${hero.headline}</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 m-0 mt-1">${hero.detail}</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="synchroniserTouteLaMaison?.(event)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs border-0 cursor-pointer">⚡ Lancer le Super Scan</button>
+                </div>`;
+        } else if (hero.state === 'P0') {
             el.className = 'rounded-3xl bg-rose-950/55 border-2 border-rose-500/65 p-5 shadow-lg flex flex-col gap-3';
             el.innerHTML = `
                 <div class="flex items-start gap-3">
@@ -4335,6 +4393,7 @@ serve(async (req) => {
     // 5. RENDUS UI PROGRESSIFS (INDEX.HTML, PIECES.HTML, RECO.HTML)
     // ========================================================================
     function renderIndexInsights(metrics, envData, houseConfig, scanData) {
+        try {
         const currentMode = getHouseMode();
         const bProfile = getBuildingProfile(houseConfig);
         const isExp = isExpertMode();
@@ -4427,9 +4486,9 @@ serve(async (req) => {
         }
 
         // 1C. Rendu Écran 1 (Aujourd'hui : Hero Card + Rétroaction + Grille Pièces)
-        renderTodayHeroCard(metrics, envData, houseConfig, scanData);
-        renderTodayFeedbackStrip(houseConfig, scanData);
-        renderTodayRoomsGrid(metrics, envData, houseConfig, scanData);
+        try { renderTodayHeroCard(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] hero:', e); }
+        try { renderTodayFeedbackStrip(houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] feedback:', e); }
+        try { renderTodayRoomsGrid(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] rooms:', e); }
 
         // Bascule rapide Présence / Absence sur l'accueil
         const presBtn = document.getElementById('today-presence-toggle');
@@ -4602,6 +4661,9 @@ serve(async (req) => {
                     </div>
                 </div>
             `;
+        }
+        } catch (err) {
+            console.warn('[SolsticeInsights] renderIndexInsights:', err);
         }
     }
 

@@ -738,14 +738,22 @@ window.addEventListener('load', async () => {
 
     const cachedHabitat = localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || sessionStorage.getItem('SOLSTICE_DONNEES_HABITAT');
     if (cachedHabitat) {
-        DONNEES_HABITAT = JSON.parse(cachedHabitat);
-        applySharedEnvironment(DONNEES_HABITAT);
+        try {
+            DONNEES_HABITAT = JSON.parse(cachedHabitat) || {};
+            applySharedEnvironment(DONNEES_HABITAT);
+        } catch (e) {
+            DONNEES_HABITAT = {};
+        }
+    }
+    try {
         recalculerToutLeDashboard();
-        for (const nomPiece of SELECTION_PIECES) {
-            const idCapteur = capteursMaison[nomPiece];
-            if (DONNEES_HABITAT[nomPiece] && idCapteur) {
-                formatSensorStatusBadge(idCapteur, DONNEES_HABITAT[nomPiece], 'En mémoire', '#10B981');
-            }
+    } catch (e) {
+        console.warn('[Solstice Engine] Rendu initial:', e);
+    }
+    for (const nomPiece of SELECTION_PIECES) {
+        const idCapteur = capteursMaison[nomPiece];
+        if (DONNEES_HABITAT && DONNEES_HABITAT[nomPiece] && idCapteur) {
+            formatSensorStatusBadge(idCapteur, DONNEES_HABITAT[nomPiece], 'En mémoire', '#10B981');
         }
     }
 
@@ -4767,10 +4775,10 @@ function updateLiveActionNotificationBanner(metrics) {
 
 function recalculerToutLeDashboard() { 
     for (const nomPiece of SELECTION_PIECES) { 
-        mettreAJourTuile(nomPiece); 
+        try { mettreAJourTuile(nomPiece); } catch (e) { console.warn('[Solstice] tuile:', nomPiece, e); }
     } 
-    actualiserCockpitGlobal();
-    updateHeatingSeasonDisplay();
+    try { actualiserCockpitGlobal(); } catch (e) { console.warn('[Solstice] cockpit:', e); }
+    try { updateHeatingSeasonDisplay(); } catch (e) {}
 
     if (window.SolsticeInsights) {
         const effOut = getEffectiveOutdoorAir();
@@ -4783,11 +4791,13 @@ function recalculerToutLeDashboard() {
             t_ext_street: effOut.streetSensor?.ta,
             delta_t_sun: effOut.deltaSun
         };
-        window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayload, GLOBAL_HOUSE_CONFIG, supabaseClient, {
-            force: false,
-            houseId: window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal'
-        });
-        window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
+        try {
+            window.SolsticeInsights.recordHistorySnapshot(DONNEES_HABITAT, envPayload, GLOBAL_HOUSE_CONFIG, supabaseClient, {
+                force: false,
+                houseId: window.__SOLSTICE_HOUSE_ID__ || 'foyer_principal'
+            });
+            window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
+        } catch (e) {}
         const metrics = calculateGlobalHabitatMetrics();
         window.SolsticeInsights.renderIndexInsights(metrics, envPayload, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
         window.SolsticeInsights.renderPiecesInsights(GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayload);
@@ -5139,6 +5149,7 @@ function fetchOneCallWeather(lat, lon, cityName = 'Reims') {
         .catch(err => {
             console.error("Erreur One Call:", err);
             updateWeatherUI(false, true, err.message);
+            try { recalculerToutLeDashboard(); } catch (e) {}
         });
 }
 

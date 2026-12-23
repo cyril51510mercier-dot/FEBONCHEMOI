@@ -694,12 +694,14 @@ tr:last-child td {
     }
 
     .responsive-mobile-cards tr {
-        display: block;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px 10px;
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
-        border-radius: 16px;
-        padding: 14px 16px;
-        margin-bottom: 12px;
+        border-radius: 14px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
     }
 
@@ -707,39 +709,55 @@ tr:last-child td {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 6px 0 !important;
+        padding: 3px 0 !important;
         border: none !important;
         text-align: right !important;
-        font-size: 0.85rem;
+        font-size: 0.8rem;
+        gap: 4px;
     }
 
     .responsive-mobile-cards td::before {
         content: attr(data-label);
         font-weight: 600;
         color: #64748B;
-        font-size: 0.78rem;
+        font-size: 0.68rem;
         text-transform: uppercase;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.2px;
         text-align: left;
     }
 
     .responsive-mobile-cards td:first-child {
-        border-bottom: 1px solid #F1F5F9 !important;
-        padding-bottom: 10px !important;
-        margin-bottom: 8px;
-        font-size: 1.05rem !important;
+        grid-column: 1 / 2;
+        border-bottom: none !important;
+        padding: 0 0 4px 0 !important;
+        margin: 0;
+        font-size: 0.96rem !important;
         font-weight: 800 !important;
         color: #0F172A !important;
     }
 
-    .responsive-mobile-cards td:first-child::before {
+    .responsive-mobile-cards td:first-child::before,
+    .responsive-mobile-cards td[data-label="Statut"]::before {
         display: none;
     }
 
+    .responsive-mobile-cards td[data-label="Statut"] {
+        grid-column: 2 / 3;
+        justify-content: flex-end;
+        padding: 0 0 4px 0 !important;
+    }
+
+    .responsive-mobile-cards td[data-label="Bilan Net (24h)"],
+    .responsive-mobile-cards td[data-label="Séchage Linge"],
+    .responsive-mobile-cards td[data-label="Humidité Abs."] {
+        display: none !important;
+    }
+
     .responsive-mobile-cards td:last-child {
+        grid-column: 1 / -1;
         border-top: 1px solid #F1F5F9 !important;
-        padding-top: 10px !important;
-        margin-top: 8px;
+        padding: 6px 0 0 0 !important;
+        margin-top: 3px;
         justify-content: center;
     }
 
@@ -750,7 +768,8 @@ tr:last-child td {
     .responsive-mobile-cards td:last-child button,
     .responsive-mobile-cards td:last-child a {
         width: 100%;
-        padding: 8px 12px;
+        padding: 5px 10px;
+        font-size: 0.76rem;
         text-align: center;
     }
 }
@@ -766,7 +785,7 @@ tr:last-child td {
         color: #94A3B8;
     }
     .solstice-dark-page .responsive-mobile-cards td:first-child {
-        border-bottom: 1px solid #1E293B !important;
+        border-bottom: none !important;
         color: #F8FAFC !important;
     }
     .solstice-dark-page .responsive-mobile-cards td:last-child {
