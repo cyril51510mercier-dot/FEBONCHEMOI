@@ -809,7 +809,7 @@ function initialiserDashboard() {
             const safeName = nomPiece.replace(/'/g, "\\'");
 
             tr.innerHTML = `
-                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;">${nomPiece}</td>
+                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;"><button type="button" onclick="window.SolsticeInsights?.openRoomDetail?.('${safeName}')" style="background:none; border:none; padding:0; color:#F8FAFC; font-weight:800; font-size:0.9rem; cursor:pointer; text-align:left;" title="Ouvrir la fiche détaillée">${nomPiece} <span style="color:#38BDF8; font-weight:700;">→</span></button></td>
                 <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #1E293B; color: #94A3B8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; font-weight: 600;">En attente</span></td>
                 <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #F8FAFC;" id="temp-${idCapteur}">-- °C</td>
                 <td data-label="Humidité Rel." style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
@@ -4791,6 +4791,9 @@ function recalculerToutLeDashboard() {
         const metrics = calculateGlobalHabitatMetrics();
         window.SolsticeInsights.renderIndexInsights(metrics, envPayload, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
         window.SolsticeInsights.renderPiecesInsights(GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayload);
+        if (window.__SOLSTICE_ACTIVE_ROOM_DETAIL__ && typeof window.SolsticeInsights.openRoomDetail === 'function') {
+            window.SolsticeInsights.openRoomDetail(window.__SOLSTICE_ACTIVE_ROOM_DETAIL__);
+        }
     }
 }
 

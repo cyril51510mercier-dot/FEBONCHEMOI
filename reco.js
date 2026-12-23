@@ -3523,10 +3523,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 const finalPmvInit = totalVol > 0 ? (weightedPmvInit / totalVol) : 0;
                 const finalPmvSim = totalVol > 0 ? (weightedPmvSim / totalVol) : 0;
 
-                if (dispInitEl) dispInitEl.textContent = (finalPmvInit > 0 ? "+" : "") + finalPmvInit.toFixed(2);
+                const pmvToHuman = (v) => v < -0.75 ? 'Froid' : (v < -0.25 ? 'Frais' : (v > 0.75 ? 'Chaud' : (v > 0.30 ? 'Doux' : 'Confort')));
+                if (dispInitEl) {
+                    dispInitEl.textContent = pmvToHuman(finalPmvInit);
+                    dispInitEl.title = `PMV estimé : ${(finalPmvInit > 0 ? '+' : '') + finalPmvInit.toFixed(2)}`;
+                }
                 if (simEl) {
-                    simEl.textContent = (finalPmvSim > 0 ? "+" : "") + finalPmvSim.toFixed(2);
-                    simEl.style.color = Math.abs(finalPmvSim) <= 0.5 ? '#4ade80' : (finalPmvSim > 0.5 ? '#f87171' : '#38bdf8');
+                    simEl.textContent = pmvToHuman(finalPmvSim);
+                    simEl.title = `PMV simulé : ${(finalPmvSim > 0 ? '+' : '') + finalPmvSim.toFixed(2)}`;
+                    simEl.style.color = Math.abs(finalPmvSim) <= 0.35 ? '#4ade80' : (finalPmvSim > 0.35 ? '#f87171' : '#38bdf8');
                 }
             } else {
                 const roomName = zonesMap[selectedZone] || selectedZone;
@@ -3553,15 +3558,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 const pmvInit = engine.calculatePMV ? engine.calculatePMV(baseTa, baseTr, baseVel, roomData.rh, met, totalClo) : 0;
                 const simulation = engine.evaluateSimulatedPMV ? engine.evaluateSimulatedPMV(baseState, checkedActionKeys, envDataGlobal) : { pmv: pmvInit };
 
-                if (dispInitEl) dispInitEl.textContent = (pmvInit > 0 ? "+" : "") + pmvInit.toFixed(2);
+                const pmvToHumanOne = (v) => v < -0.75 ? 'Froid' : (v < -0.25 ? 'Frais' : (v > 0.75 ? 'Chaud' : (v > 0.30 ? 'Doux' : 'Confort')));
+                if (dispInitEl) {
+                    dispInitEl.textContent = pmvToHumanOne(pmvInit);
+                    dispInitEl.title = `PMV estimé : ${(pmvInit > 0 ? '+' : '') + pmvInit.toFixed(2)}`;
+                }
                 if (simEl) {
                     const pmvSimulated = simulation.pmv;
-                    simEl.textContent = (pmvSimulated > 0 ? "+" : "") + pmvSimulated.toFixed(2);
-                    simEl.style.color = Math.abs(pmvSimulated) <= 0.5 ? 'var(--eco, #2ecc71)' : (pmvSimulated > 0.5 ? 'var(--hot, #e74c3c)' : 'var(--cold, #3498db)');
+                    simEl.textContent = pmvToHumanOne(pmvSimulated);
+                    simEl.title = `PMV simulé : ${(pmvSimulated > 0 ? '+' : '') + pmvSimulated.toFixed(2)}`;
+                    simEl.style.color = Math.abs(pmvSimulated) <= 0.35 ? 'var(--eco, #2ecc71)' : (pmvSimulated > 0.35 ? 'var(--hot, #e74c3c)' : 'var(--cold, #3498db)');
                 }
             }
 
-            // Mise à jour dynamique du Score de Maîtrise du Confort (sur 100)
+            // Mise à jour dynamique du Score de Régularité du Confort (70% temps confort + 30% réactivité)
+            const regScore = window.SolsticeInsights?.computeComfortRegularityScore?.(null, lifecycleState);
             const completedRatio = totalPossiblePointsToday > 0 ? (earnedPointsToday / totalPossiblePointsToday) : 0.0;
             const habitatMetrics = (engine.calculateGlobalHabitatMetrics ? engine.calculateGlobalHabitatMetrics() : null) || {
                 avgPMV: 0,
@@ -3576,16 +3587,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 color: "#10B981"
             };
 
+            const regEl = document.getElementById('disp-regularity-score');
+            const regSubEl = document.getElementById('disp-regularity-sub');
             const accordageScoreEl = document.getElementById('disp-accordage-score');
             const accordageBadgeEl = document.getElementById('disp-accordage-badge');
             const accordageBarEl = document.getElementById('accordageBar');
 
-            if (accordageScoreEl) accordageScoreEl.innerHTML = `${harmony.score} <span class="unit" style="font-size: 1rem; color: #94A3B8;">/ 100</span>`;
-            if (accordageBadgeEl) {
-                accordageBadgeEl.textContent = harmony.badge;
-                accordageBadgeEl.style.color = harmony.color;
+            const displayScore = (regScore && (regScore.totalSamples > 0 || regScore.actionsEvaluated > 0)) ? regScore.score100 : harmony.score;
+            const displayLabel = (regScore && (regScore.totalSamples > 0 || regScore.actionsEvaluated > 0)) ? regScore.label : harmony.badge;
+
+            if (regEl) regEl.innerHTML = `${displayScore} <span class="hud-unit">/ 100</span>`;
+            if (regSubEl && regScore) {
+                const reactPart = regScore.avgResponseMin !== null ? ` · réactivité moy. ${regScore.avgResponseMin} min` : ' · agissez vite pour booster le score';
+                regSubEl.textContent = `${regScore.comfortTimePct} % en zone confort${reactPart}`;
             }
-            if (accordageBarEl) accordageBarEl.style.width = `${harmony.score}%`;
+            if (accordageScoreEl) accordageScoreEl.innerHTML = `${displayScore} <span class="unit" style="font-size: 1rem; color: #94A3B8;">/ 100</span>`;
+            if (accordageBadgeEl) {
+                accordageBadgeEl.textContent = displayLabel;
+                accordageBadgeEl.style.color = displayScore >= 75 ? '#6EE7B7' : (displayScore >= 50 ? '#FCD34D' : '#FCA5A5');
+            }
+            if (accordageBarEl) accordageBarEl.style.width = `${displayScore}%`;
         }
 
         window.resetCagnotte = function() {

@@ -62,19 +62,26 @@
 
                 <div class="solstice-app-controls">
                     <nav class="solstice-app-nav" aria-label="Navigation Solstice">
-                        <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                        <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Aujourd'hui</span></a>
                         <span class="solstice-app-tab is-active" aria-current="page"><span>🏡</span><span>Pièces</span></span>
-                        <button type="button" onclick="voirToutesLesRecommandations()" class="solstice-app-tab"><span>📋</span><span>Plan d'Action</span></button>
+                        <button type="button" onclick="voirToutesLesRecommandations()" class="solstice-app-tab"><span>📊</span><span>Bilan</span></button>
                         <span class="solstice-app-nav-sep" aria-hidden="true"></span>
-                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Mode Expert, Saison &amp; Configuration des pièces"><span>⚙️</span><span>Paramètres</span></button>
+                        <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
                     </nav>
 
                     <div class="solstice-app-scan-group">
+                        <span id="telemetry-live-badge" style="display:none;" class="px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">🟢 En direct</span>
                         <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="solstice-app-scan-btn">⚡ Super Scan</button>
                         <span id="global-calc-timestamp" class="solstice-app-scan-time">--:--</span>
                     </div>
                 </div>
             </header>
+
+            <!-- VUE FICHE PIÈCE 3 STRATES (AFFICHÉE VIA ?room=...) -->
+            <div id="room-detail-view" style="display:none;"></div>
+
+            <!-- VUE LISTE DES PIÈCES -->
+            <div id="pieces-list-view" class="flex flex-col gap-4">
 
             <!-- 2. BANDEAU STATUT (REPÈRES) & TENUE -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -144,7 +151,7 @@
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Température">Température</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité Rel.">Humidité Rel.</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité Abs." class="expert-only">Humidité Abs.</th>
-                            <th style="padding: 12px 10px; text-align: center;" data-base-text="PMV (Confort)">PMV (Confort)</th>
+                            <th style="padding: 12px 10px; text-align: center;" data-base-text="Ressenti">Ressenti</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Bilan Net (24h)">Bilan Net (24h)</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="T° Parois">T° Parois</th>
                             <th style="padding: 12px 10px; text-align: center;" data-base-text="Séchage Linge">Séchage Linge</th>
@@ -159,27 +166,29 @@
 
             <div id="dashboard-grid" style="display: none;"></div>
 
-            <!-- 5. SANTÉ DU BÂTI (DÉPLIÉ PAR DÉFAUT) -->
-            <details open class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
+            <!-- 5. SANTÉ DU BÂTI (REPLIÉ PAR DÉFAUT POUR CLARTÉ) -->
+            <details class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
                 <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
-                    <span>🧱 Santé du bâti : Risque humidité & qualité d'isolation</span>
-                    <span class="text-xs font-semibold text-slate-400">Replier / Déplier ▾</span>
+                    <span>🧱 Santé du bâti : Risque humidité &amp; qualité d'isolation</span>
+                    <span class="text-xs font-semibold text-slate-400">Déplier / Replier ▾</span>
                 </summary>
                 <div id="building-health-container" class="pt-3 text-sm text-slate-200">
                     Analyse de la santé des parois en cours...
                 </div>
             </details>
 
-            <!-- 6. SIMULATEUR DE TRAVAUX (DÉPLIÉ PAR DÉFAUT, CALCUL INSTANTANÉ) -->
-            <details open class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
+            <!-- 6. SIMULATEUR DE TRAVAUX (REPLIÉ PAR DÉFAUT, CALCUL INSTANTANÉ) -->
+            <details class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
                 <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
-                    <span>🛠️ Simulateur de travaux « Et si... ? »</span>
-                    <span class="text-xs font-semibold text-slate-400">Replier / Déplier ▾</span>
+                    <span>🛠️ Simulateur d'améliorations « Et si... ? »</span>
+                    <span class="text-xs font-semibold text-slate-400">Déplier / Replier ▾</span>
                 </summary>
                 <div id="renovation-simulator-container" class="pt-3 text-sm text-slate-200">
                     Initialisation du simulateur...
                 </div>
             </details>
+
+            </div> <!-- /#pieces-list-view -->
 
         </div>
 
@@ -209,18 +218,7 @@
             </div>
 
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Modes &amp; Réglages du bâtiment</div>
-
-                <label class="solstice-settings-row">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³), inertie τ et indices ISO</div>
-                    </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
-                </label>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Vie du logement</div>
 
                 <label class="solstice-settings-row">
                     <div>
@@ -268,31 +266,36 @@
 
                 <label class="solstice-settings-row">
                     <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Démarre en mode Discret, s'adapte à votre rythme</div>
                     </div>
                     <span class="solstice-switch">
                         <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
+
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🔔 Régler les alertes &amp; prévisualiser 7 jours</span>
+                    <span>→</span>
+                </button>
             </div>
 
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Expert &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
-                        <div>Configuration Expert des pièces &amp; capteurs</div>
-                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
+                        <div>Configuration des pièces &amp; capteurs (Expert)</div>
+                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Implantation, parois, vitrages et capteurs Shelly BLU</div>
                     </div>
                     <span style="color:#FBBF24; font-weight:800;">→</span>
                 </a>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
                     <span>→</span>
                 </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
@@ -327,7 +330,21 @@
             container.classList.toggle('responsive-mobile-cards', window.innerWidth <= 768);
         }
 
-        document.addEventListener('DOMContentLoaded', applyResponsiveLayout);
+        function openRoomFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const roomParam = params.get('room');
+            if (roomParam) {
+                window.SolsticeInsights?.openRoomDetail?.(roomParam);
+            } else {
+                window.SolsticeInsights?.closeRoomDetail?.();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            applyResponsiveLayout();
+            setTimeout(openRoomFromUrl, 120);
+        });
+        window.addEventListener('popstate', openRoomFromUrl);
         window.addEventListener('resize', applyResponsiveLayout);
     </script>
 </body>

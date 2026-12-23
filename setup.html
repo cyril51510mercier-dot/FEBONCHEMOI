@@ -49,9 +49,9 @@
                 <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment client" style="background:#070D19; border:1px solid rgba(245,158,11,0.5); color:#FDE68A; border-radius:10px; padding:7px 10px; font-size:0.78rem; font-weight:800; cursor:pointer;"></select>
             </div>
             <nav class="solstice-app-nav" aria-label="Navigation Solstice">
-                <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Aujourd'hui</span></a>
                 <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Plan d'Action</span></a>
+                <a href="reco.html" class="solstice-app-tab"><span>📊</span><span>Bilan</span></a>
                 <button type="button" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
                 <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                 <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab is-active" aria-current="page" title="Paramètres &amp; Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
@@ -621,6 +621,36 @@
             refreshExistingZonesDropdown();
             loadUserProfile();
             initEventListeners();
+
+            // Deep-link depuis l'alerte capteur de l'accueil (?zone=<id> ou ?room=<nom>)
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const targetZoneId = params.get('zone');
+                const targetRoomName = params.get('room');
+                if (targetZoneId || targetRoomName) {
+                    const allZones = SolsticeStore.getAllZones ? SolsticeStore.getAllZones() : {};
+                    let matchedId = null;
+                    if (targetZoneId && allZones[targetZoneId] && targetZoneId !== 'global') {
+                        matchedId = targetZoneId;
+                    } else if (targetRoomName) {
+                        const lowTarget = targetRoomName.trim().toLowerCase();
+                        matchedId = Object.keys(allZones).find(k => k !== 'global' && allZones[k]?.name?.trim().toLowerCase() === lowTarget) || null;
+                    }
+                    if (matchedId && existingZonesSelect) {
+                        existingZonesSelect.value = matchedId;
+                        existingZonesSelect.dispatchEvent(new Event('change'));
+                        const sensorField = document.getElementById('sensorId');
+                        const testOut = document.getElementById('sensorTestResult');
+                        if (testOut) {
+                            testOut.style.color = '#7DD3FC';
+                            testOut.textContent = '📡 Capteur ciblé pour vérification : cliquez sur « Tester ce capteur » pour actualiser sa mesure.';
+                        }
+                        if (sensorField && typeof sensorField.scrollIntoView === 'function') {
+                            setTimeout(() => sensorField.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+                        }
+                    }
+                }
+            } catch (e) {}
         });
 
         function loadUserProfile() {
@@ -839,7 +869,26 @@
                         }
                         if (found) {
                             const batInfo = (typeof found.battery === 'number') ? ` · 🔋 ${found.battery}%` : '';
-                            if (out) { out.style.color = '#34D399'; out.textContent = `✅ Réception OK${found.source ? ' (' + found.source + ')' : ''} : ${found.temperature}°C · ${found.humidity}% HR${batInfo}`; }
+                            if (!found.source && rName) {
+                                let localScan = {};
+                                try { localScan = JSON.parse(localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || '{}') || {}; } catch (e) {}
+                                const prev = localScan[rName] || {};
+                                localScan[rName] = {
+                                    ...prev,
+                                    ta: found.temperature,
+                                    rh: found.humidity,
+                                    battery: (typeof found.battery === 'number') ? found.battery : (prev.battery ?? null),
+                                    rssi: (typeof found.rssi === 'number') ? found.rssi : (prev.rssi ?? null),
+                                    lastSeenTs: Date.now()
+                                };
+                                const serialized = JSON.stringify(localScan);
+                                localStorage.setItem('SOLSTICE_DONNEES_HABITAT', serialized);
+                                try { sessionStorage.setItem('SOLSTICE_DONNEES_HABITAT', serialized); } catch (e) {}
+                                window.SolsticeStore?.syncAllToCloud?.();
+                                if (out) { out.style.color = '#34D399'; out.textContent = `✅ Mesure actualisée et enregistrée : ${found.temperature}°C · ${found.humidity}% HR${batInfo} — l'alerte d'accueil est levée.`; }
+                            } else {
+                                if (out) { out.style.color = '#34D399'; out.textContent = `✅ Réception OK${found.source ? ' (' + found.source + ')' : ''} : ${found.temperature}°C · ${found.humidity}% HR${batInfo}`; }
+                            }
                         } else {
                             if (out) { out.style.color = '#FBBF24'; out.textContent = '⚠️ Capteur non détecté pour le moment (vérifiez la MAC et la portée BLE vers la prise passerelle).'; }
                         }
@@ -1484,8 +1533,12 @@
                     <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
                     <span>→</span>
                 </button>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🔔 Réglages Notifications &amp; Prévisualisation 7j</span>
+                    <span>→</span>
+                </button>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
                     <span>→</span>
                 </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">

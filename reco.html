@@ -3,21 +3,15 @@
 <head>
     <!-- 1. Charger d'abord le SDK Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-    <!-- 2. Exécuter la vérification dans une balise <script> -->
+    <!-- 2. Auth Guard -->
     <script>
         (async function verifierAuthentification() {
             if (localStorage.getItem('SOLSTICE_DEMO_MODE') === '1') return;
             const SUPABASE_URL = 'https://hgmvwaehgedudklftltb.supabase.co';
             const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhnbXZ3YWVoZ2VkdWRrbGZ0bHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAyNTczMDEsImV4cCI6MjEwNTgzMzMwMX0.-w01Tc3baMZ0gCc4DMIH3VKI7P32m1wSifiWsruDKps';
-            
-            // Client local à la fonction pour le contrôle d'accès
             const authClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
             const { data: { session } } = await authClient.auth.getSession();
-            
-            if (!session) {
-                window.location.href = 'login.html';
-            }
+            if (!session) window.location.href = 'login.html';
         })();
     </script>
     <meta charset="UTF-8">
@@ -26,8 +20,10 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <title>SOLSTICE • Plan d'Action & Pilotage</title>
+    <title>SOLSTICE • Bilan, Économies &amp; Plan d'Action</title>
     <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { corePlugins: { preflight: false } };</script>
     <style>
         body.solstice-dark-page {
             background-color: #070B14;
@@ -48,158 +44,74 @@
             flex-direction: column;
             gap: 16px;
         }
-        .status-settings-row {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            font-size: 0.78rem;
-        }
-        .pole-box {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-            border-radius: 12px;
-            padding: 6px 12px;
-        }
+        .status-settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.78rem; }
+        .pole-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 12px; }
         .pole-status { background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(30, 41, 59, 0.9); color: #CBD5E1; }
         .pole-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 800; color: #64748B; }
-        .mode-badge-pill {
-            padding: 2px 9px;
-            border-radius: 999px;
-            background: rgba(30, 41, 59, 0.95);
-            border: 1px solid #334155;
-            color: #FDE68A;
-            font-weight: 700;
-            font-size: 0.74rem;
-        }
-
-        .section-title { font-size: 1.05rem; font-weight: 800; color: #F8FAFC; margin: 1.1rem 0 0.7rem 0; display: flex; align-items: center; gap: 0.5rem; }
-        .reco-group { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
-
-        .completed-section { margin-top: 1.25rem; }
+        .mode-badge-pill { padding: 2px 9px; border-radius: 999px; background: rgba(30, 41, 59, 0.95); border: 1px solid #334155; color: #FDE68A; font-weight: 700; font-size: 0.74rem; }
+        .section-title { font-size: 1.02rem; font-weight: 800; color: #F8FAFC; margin: 0.9rem 0 0.6rem 0; display: flex; align-items: center; gap: 0.5rem; }
+        .reco-group { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.85rem; }
+        .completed-section { margin-top: 0.75rem; }
         .completed-drawer { background: rgba(15, 23, 42, 0.75); border: 1px solid #1E293B; border-radius: 14px; padding: 0.75rem 1rem; }
-
-        .reco-card, .reco-card-single {
-            display: flex;
-            align-items: stretch;
-            gap: 14px;
-            background: #0F172A;
-            padding: 1.15rem 1.25rem;
-            border-radius: 14px;
-            border: 1px solid #1E293B;
-            transition: all 0.2s ease;
-            cursor: pointer;
-            margin-bottom: 10px;
-            color: #E2E8F0;
-        }
+        .reco-card, .reco-card-single { display: flex; align-items: stretch; gap: 14px; background: #0F172A; padding: 1.1rem 1.2rem; border-radius: 14px; border: 1px solid #1E293B; transition: all 0.2s ease; cursor: pointer; margin-bottom: 10px; color: #E2E8F0; }
         .reco-card:hover, .reco-card-single:hover { border-color: #D96B43; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
         .reco-card.checked, .reco-card-single.checked { background: rgba(15, 23, 42, 0.6); border-color: rgba(16, 185, 129, 0.45); opacity: 0.88; }
-
         .room-badge-bold { font-size: 0.76rem; background: #1E293B; color: #F8FAFC; border: 1px solid #334155; padding: 0.22rem 0.65rem; border-radius: 6px; font-weight: 700; text-transform: uppercase; }
         .level-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; font-weight: 800; }
         .level-1 { background: rgba(14, 165, 233, 0.16); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.35); }
         .level-2 { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.35); }
         .level-3 { background: rgba(168, 85, 247, 0.18); color: #D8B4FE; border: 1px solid rgba(192, 132, 252, 0.35); }
-
         .tag-weight { font-size: 0.78rem; background: rgba(16, 185, 129, 0.15); color: #6EE7B7; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
         .reco-title { font-weight: 800; font-size: 1rem; color: #FFFFFF; margin-bottom: 0.2rem; }
         .reco-card.checked .reco-title, .reco-card-single.checked .reco-title { text-decoration: line-through; color: #94A3B8; }
         .reco-text { font-size: 0.88rem; color: #CBD5E1; line-height: 1.48; }
-
         .reco-card.type-alert, .reco-card-single.type-alert { border-left: 4px solid #F59E0B; background: rgba(120, 53, 15, 0.14); }
         .reco-card.type-air, .reco-card-single.type-air { border-left: 4px solid #38BDF8; }
         .reco-card.type-sun, .reco-card-single.type-sun { border-left: 4px solid #FBBF24; }
         .reco-card.type-cool, .reco-card-single.type-cool { border-left: 4px solid #60A5FA; }
         .reco-card.type-heat, .reco-card-single.type-heat { border-left: 4px solid #F87171; }
         .reco-card.type-eco, .reco-card-single.type-eco { border-left: 4px solid #10B981; }
-
-        /* Cockpit HUD Strip sobre & homogène (3 cartes uniformes) */
-        .hud-cockpit-strip {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
-            background: #070D19;
-            border: 1px solid #1E293B;
-            border-radius: 16px;
-            padding: 0.9rem 1.1rem;
-        }
+        .hud-cockpit-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #070D19; border: 1px solid #1E293B; border-radius: 16px; padding: 0.95rem 1.1rem; }
         @media (max-width: 760px) { .hud-cockpit-strip { grid-template-columns: 1fr; } }
         .hud-col { display: flex; flex-direction: column; padding: 0 0.65rem; border-right: 1px solid #1E293B; }
         .hud-col:last-of-type { border-right: none; }
-        @media (max-width: 760px) {
-            .hud-col { border-right: none; border-bottom: 1px solid #1E293B; padding: 0 0 0.75rem 0; }
-            .hud-col:last-of-type { border-bottom: none; padding-bottom: 0; }
-        }
+        @media (max-width: 760px) { .hud-col { border-right: none; border-bottom: 1px solid #1E293B; padding: 0 0 0.75rem 0; } .hud-col:last-of-type { border-bottom: none; padding-bottom: 0; } }
         .hud-col-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
         .hud-col-icon { font-size: 1rem; }
         .hud-col-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #94A3B8; flex: 1; }
         .hud-badge-pill { font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 9999px; background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); white-space: nowrap; }
         .hud-col-main { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
         .hud-unit { font-size: 0.82rem; color: #94A3B8; font-weight: 600; }
-        .hud-val-highlight { font-size: 1.35rem; font-weight: 800; color: #F8FAFC; line-height: 1; }
+        .hud-val-highlight { font-size: 1.45rem; font-weight: 900; color: #F8FAFC; line-height: 1.05; }
         .hud-progress-wrap { width: 100%; height: 6px; background: #1E293B; border-radius: 4px; overflow: hidden; margin: 4px 0 6px 0; }
         .hud-progress-fill { height: 100%; background: linear-gradient(90deg, #10B981, #38BDF8); border-radius: 4px; transition: width 0.3s ease; }
-        .hud-col-sub { font-size: 0.74rem; color: #94A3B8; display: flex; justify-content: space-between; align-items: center; }
+        .hud-col-sub { font-size: 0.74rem; color: #94A3B8; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
         .hud-pmv-flow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-        .hud-pmv-chip { background: #070D19; border: 1px solid #334155; border-radius: 8px; padding: 3px 9px; display: flex; flex-direction: column; align-items: center; }
+        .hud-pmv-chip { background: #070D19; border: 1px solid #334155; border-radius: 8px; padding: 4px 10px; display: flex; flex-direction: column; align-items: center; }
         .hud-pmv-chip-active { background: rgba(6, 78, 59, 0.35); border-color: rgba(16, 185, 129, 0.45); }
         .hud-pmv-chip-label { font-size: 0.62rem; color: #94A3B8; font-weight: 700; text-transform: uppercase; }
-        .hud-pmv-chip-val { font-size: 0.95rem; font-weight: 800; color: #F8FAFC; }
+        .hud-pmv-chip-val { font-size: 0.9rem; font-weight: 800; color: #F8FAFC; }
         .hud-pmv-arrow { color: #64748B; font-weight: 800; font-size: 0.85rem; }
-
         .badge-delay { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
         .delay-fast { background: rgba(16, 185, 129, 0.16); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); }
         .delay-medium { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.35); }
         .delay-slow { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.35); }
         .badge-occurrence { font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(56, 189, 248, 0.15); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.35); }
         .completed-meta { font-size: 0.78rem; color: #6EE7B7; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-        /* Centre de Notification Direct & Cartes Visuelles */
         .notif-hub-banner { border-radius: 14px; padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }
         .notif-hub-active { background: linear-gradient(135deg, rgba(120, 53, 15, 0.35) 0%, rgba(15, 23, 42, 0.95) 100%); border: 2px solid rgba(245, 158, 11, 0.65); }
         .notif-hub-calm { background: linear-gradient(135deg, rgba(6, 78, 59, 0.3) 0%, rgba(15, 23, 42, 0.9) 100%); border: 1px solid rgba(16, 185, 129, 0.4); }
-
-        .actionable-visual-box {
-            width: 84px;
-            min-width: 84px;
-            border-radius: 12px;
-            padding: 10px 6px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            gap: 5px;
-            font-weight: 800;
-        }
+        .actionable-visual-box { width: 84px; min-width: 84px; border-radius: 12px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 5px; font-weight: 800; }
         .actionable-icon-big { font-size: 1.75rem; line-height: 1; }
         .actionable-name-tag { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.03em; line-height: 1.15; font-weight: 900; }
-
         .impact-pills-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
         .impact-pill-pmv { font-size: 0.76rem; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: rgba(56, 189, 248, 0.14); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.32); display: inline-flex; align-items: center; gap: 5px; }
         .impact-pill-eur-pos { font-size: 0.76rem; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: rgba(16, 185, 129, 0.15); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); display: inline-flex; align-items: center; gap: 5px; }
         .impact-pill-eur-neg { font-size: 0.76rem; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: rgba(249, 115, 22, 0.16); color: #FDBA74; border: 1px solid rgba(249, 115, 22, 0.35); display: inline-flex; align-items: center; gap: 5px; }
-
         .btn-validate-direct { background: #10B981; color: #052E16; border: none; border-radius: 10px; padding: 8px 14px; font-weight: 800; font-size: 0.8rem; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 10px rgba(16, 185, 129, 0.25); transition: all 0.15s ease; }
         .btn-validate-direct:hover { background: #34D399; transform: translateY(-1px); }
-
         .room-chips-container { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
-        .room-chip {
-            background: #070D19;
-            border: 1px solid #334155;
-            color: #E2E8F0;
-            border-radius: 10px;
-            padding: 5px 10px;
-            font-size: 0.76rem;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            cursor: pointer;
-        }
+        .room-chip { background: #070D19; border: 1px solid #334155; color: #E2E8F0; border-radius: 10px; padding: 5px 10px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
         .room-chip:hover { border-color: #D96B43; background: #1E293B; }
         .chip-pts { color: #6EE7B7; font-size: 0.72rem; }
     </style>
@@ -208,137 +120,143 @@
 
     <main class="reco-master-card">
 
-        <!-- 1. EN-TÊTE UNIFIÉ CLOISONNÉ : IDENTITÉ & MENU -->
+        <!-- 1. EN-TÊTE UNIFIÉ : 3 ONGLETS + PARAMÈTRES + SCAN ADAPTATIF -->
         <header class="solstice-app-header" style="margin-bottom: 0;">
             <div class="solstice-app-brand">
-                <span class="solstice-app-brand-icon">📋</span>
+                <span class="solstice-app-brand-icon">📊</span>
                 <div>
                     <div class="solstice-app-title-row">
                         <h1 class="solstice-app-title">SOLSTICE</h1>
-                        <span class="solstice-app-page-badge">Plan d'Action</span>
+                        <span class="solstice-app-page-badge">Bilan</span>
                     </div>
-                    <p class="solstice-app-sub">Gestes concrets sur vos fenêtres, volets et VMC pour optimiser confort et économies</p>
+                    <p class="solstice-app-sub">Économies en €, régularité du confort, plan d'action &amp; jumeau thermique 2D</p>
                 </div>
             </div>
 
             <div class="solstice-app-controls">
                 <nav class="solstice-app-nav" aria-label="Navigation Solstice">
-                    <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Synthèse</span></a>
+                    <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Aujourd'hui</span></a>
                     <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                    <span class="solstice-app-tab is-active" aria-current="page"><span>📋</span><span>Plan d'Action</span></span>
+                    <span class="solstice-app-tab is-active" aria-current="page"><span>📊</span><span>Bilan</span></span>
                     <span class="solstice-app-nav-sep" aria-hidden="true"></span>
-                    <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Mode Expert, Saison &amp; Configuration des pièces"><span>⚙️</span><span>Paramètres</span></button>
+                    <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
                 </nav>
+                <div class="solstice-app-scan-group">
+                    <span id="telemetry-live-badge" style="display:none;" class="px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">🟢 En direct</span>
+                    <button id="btn-sync-all" onclick="synchroniserTouteLaMaison(event)" class="solstice-app-scan-btn">⚡ Super Scan</button>
+                    <span id="global-calc-timestamp" class="solstice-app-scan-time">--:--</span>
+                </div>
             </div>
         </header>
 
-        <!-- 2. BANDEAU STATUT ÉPURÉ -->
+        <!-- 2. BANDEAU STATUT & PDF -->
         <div class="status-settings-row">
-            <div class="pole-box pole-status" style="width: 100%; justify-content: space-between;">
+            <div class="pole-box pole-status" style="flex:1; justify-content: space-between;">
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
                     <span class="pole-tag">État</span>
-                    <span id="profileIndicator">⚖️ Conseils ciblés en temps réel (Immédiat &amp; 24–48h)</span>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold inline-flex items-center gap-1">📍 <span id="summary-city-name" class="text-amber-300 font-bold">Reims</span></span>
+                    <span id="heating-season-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-900/80 text-slate-200">⏳ Analyse...</span>
+                    <span id="profileIndicator" class="hidden sm:inline text-slate-400">⚖️ Gestes passifs prioritaires</span>
                 </div>
-                <span id="reco-mode-badge" class="mode-badge-pill">🏠 Normal</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span id="reco-mode-badge" class="mode-badge-pill">🏠 Normal</span>
+                    <button type="button" onclick="window.SolsticeInsights?.openPrintableReport?.()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">📄 Rapport PDF</button>
+                </div>
             </div>
         </div>
 
-        <!-- CENTRE DE NOTIFICATION DIRECT & ALERTE ÉQUIPEMENTS -->
-        <div id="live-reco-notification-hub"></div>
-
-        <!-- BANDEAU COCKPIT UNIFIÉ (3 CARTES SOBRES & HOMOGÈNES) -->
+        <!-- 3. BANDEAU BILAN 3 CARTES SOBRES : RÉGULARITÉ (AVEC RÉACTIVITÉ) | € | RESSENTI -->
         <div class="hud-cockpit-strip">
-            <!-- Cellule 1 : Ressenti & Confort -->
+            <!-- Carte 1 : Score de régularité du confort intégrant la réactivité -->
             <div class="hud-col">
                 <div class="hud-col-header">
-                    <span class="hud-col-icon">🌡️</span>
-                    <span class="hud-col-title">Confort thermique</span>
-                    <span id="disp-accordage-badge" class="hud-badge-pill">Optimisé</span>
+                    <span class="hud-col-icon">🎯</span>
+                    <span class="hud-col-title">Régularité du confort</span>
+                    <span id="disp-accordage-badge" class="hud-badge-pill">Collecte</span>
                 </div>
-                <div class="hud-col-main hud-pmv-flow">
-                    <div class="hud-pmv-chip">
-                        <span class="hud-pmv-chip-label">Actuel</span>
-                        <span id="disp-pmv-init" class="hud-pmv-chip-val">0.00</span>
-                    </div>
-                    <div class="hud-pmv-arrow">➔</div>
-                    <div class="hud-pmv-chip hud-pmv-chip-active">
-                        <span class="hud-pmv-chip-label">Après gestes</span>
-                        <span id="disp-pmv-sim" class="hud-pmv-chip-val">0.00</span>
-                    </div>
+                <div class="hud-col-main">
+                    <strong id="disp-regularity-score" class="hud-val-highlight">-- <span class="hud-unit">/ 100</span></strong>
                 </div>
-                <div class="hud-col-sub" style="margin-top: auto;">
-                    <span>Indice global</span>
-                    <span id="disp-accordage-score" style="color:#E2E8F0; font-weight:700;">-- <span class="hud-unit">/ 100</span></span>
+                <div class="hud-progress-wrap">
+                    <div id="accordageBar" class="hud-progress-fill" style="width: 50%;"></div>
+                    <div id="scoreBar" style="display: none;"></div>
+                </div>
+                <div class="hud-col-sub">
+                    <span id="disp-regularity-sub">Temps en confort (70 %) &amp; réactivité (30 %)</span>
                 </div>
             </div>
 
-            <!-- Cellule 2 : Économies estimées -->
+            <!-- Carte 2 : Économies estimées en € -->
             <div class="hud-col">
                 <div class="hud-col-header">
-                    <span class="hud-col-icon">🌱</span>
+                    <span class="hud-col-icon">💶</span>
                     <span class="hud-col-title">Économies estimées</span>
                 </div>
                 <div class="hud-col-main">
                     <div id="disp-daily-savings-eur" class="hud-val-highlight">0,00 €</div>
                 </div>
-                <div class="hud-col-sub" style="margin-top: 2px;">
+                <div class="hud-col-sub">
                     <span id="disp-daily-savings-kwh">0.00 kWh/j évités</span>
                 </div>
                 <div class="hud-col-sub" style="margin-top: 4px;">
-                    <span>Cumul cagnotte : <strong id="disp-cagnotte-total" style="color: #34D399;">0,00 €</strong></span>
+                    <span>Cumul estimé : <strong id="disp-cagnotte-total" style="color: #34D399;">0,00 €</strong></span>
                 </div>
             </div>
 
-            <!-- Cellule 3 : Avancement du jour -->
+            <!-- Carte 3 : Ressenti global Avant -> Après gestes -->
             <div class="hud-col" style="border-right: none;">
                 <div class="hud-col-header">
-                    <span class="hud-col-icon">✅</span>
-                    <span class="hud-col-title">Avancement du jour</span>
+                    <span class="hud-col-icon">🌡️</span>
+                    <span class="hud-col-title">Ressenti global</span>
                 </div>
-                <div class="hud-col-main">
-                    <strong id="disp-today-score" class="hud-val-highlight">+0 / +0 pts</strong>
+                <div class="hud-col-main hud-pmv-flow">
+                    <div class="hud-pmv-chip">
+                        <span class="hud-pmv-chip-label">Actuel</span>
+                        <span id="disp-pmv-init" class="hud-pmv-chip-val">Confort</span>
+                    </div>
+                    <div class="hud-pmv-arrow">➔</div>
+                    <div class="hud-pmv-chip hud-pmv-chip-active">
+                        <span class="hud-pmv-chip-label">Après gestes</span>
+                        <span id="disp-pmv-sim" class="hud-pmv-chip-val">Confort</span>
+                    </div>
                 </div>
-                <div class="hud-progress-wrap">
-                    <div id="accordageBar" class="hud-progress-fill" style="width: 80%;"></div>
-                    <div id="scoreBar" style="display: none;"></div>
-                </div>
-                <div class="hud-col-sub">
-                    <span id="roomScoreTitle">Gestes validés aujourd'hui</span>
+                <div class="hud-col-sub" style="margin-top: auto;">
+                    <span id="roomScoreTitle">Confort moyen pondéré</span>
+                    <span id="disp-accordage-score" style="display:none;">-- / 100</span>
                 </div>
             </div>
 
-            <!-- Cellule 4 : Éléments XP conservés masqués pour compatibilité reco.js -->
+            <!-- Éléments hérités masqués pour rétrocompatibilité reco.js -->
             <div style="display: none;" aria-hidden="true">
+                <span id="disp-today-score">+0 / +0 pts</span>
                 <div id="disp-total-xp">0</div>
             </div>
         </div>
 
-        <!-- BANDEAU MINUTEURS ACTIFS D'OUVERTURE DE FENÊTRE (Notification de fermeture) -->
-        <div id="active-window-timers-banner" style="display: none; margin-bottom: 1.25rem;"></div>
-
-        <!-- CARTE D'ARBITRAGE COURT TERME VS LONG TERME -->
+        <!-- 4. PLAN D'ACTION COMPLET -->
+        <div id="live-reco-notification-hub"></div>
+        <div id="active-window-timers-banner" style="display: none; margin-bottom: 0.75rem;"></div>
         <div id="arbitrage-card-container"></div>
 
-        <!-- Groupes par Niveau -->
         <section>
-            <h2 class="section-title">⚡ Actions Immédiates (Niveau 1 — Court terme)</h2>
+            <h2 class="section-title">⚡ Actions Immédiates (Court terme)</h2>
             <div id="container-immediate" class="reco-group"></div>
         </section>
 
         <section>
-            <h2 class="section-title">⏳ Actions Anticipées (Niveau 2 — Inertie 24h)</h2>
+            <h2 class="section-title">⏳ Actions Anticipées (24h)</h2>
             <div id="container-anticipated" class="reco-group"></div>
         </section>
 
         <section>
-            <h2 class="section-title">🌐 Stratégie Météo (Niveau 3 — Masse 48-72h)</h2>
+            <h2 class="section-title">🌐 Stratégie Météo (48–72h)</h2>
             <div id="container-strategic" class="reco-group"></div>
         </section>
 
         <section class="completed-section">
             <details class="completed-drawer">
-                <summary style="cursor: pointer; font-weight: 800; font-size: 0.95rem; color: #E2E8F0; list-style: none; display: flex; align-items: center; justify-content: space-between;">
-                    <span>✅ Actions Effectuées & Preuves Avant/Après</span>
+                <summary style="cursor: pointer; font-weight: 800; font-size: 0.92rem; color: #E2E8F0; list-style: none; display: flex; align-items: center; justify-content: space-between;">
+                    <span>✅ Actions Effectuées &amp; Preuves Avant/Après</span>
                     <span style="font-size: 0.78rem; font-weight: 600; color: #94A3B8;">Cliquer pour déplier ▾</span>
                 </summary>
                 <div style="margin-top: 0.85rem;">
@@ -348,13 +266,142 @@
             </details>
         </section>
 
-        <footer style="margin-top: 16px; text-align: center; font-size: 0.78rem; color: #64748B;">
-            <a href="index.html" class="btn-secondary" style="padding: 8px 16px; border-radius: 10px; display: inline-flex; text-decoration: none;">← Retour à la Synthèse du bâtiment</a>
-        </footer>
+        <!-- 5. COURBES D'ÉVOLUTION SYNCHRONISÉES (TEMPÉRATURES & HUMIDITÉ ABSOLUE) -->
+        <details open class="rounded-2xl bg-slate-950/60 border border-slate-800/90 p-4">
+            <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-sky-300 hover:text-white select-none flex items-center justify-between">
+                <span>📈 Courbes d'évolution (Températures &amp; Humidité absolue)</span>
+                <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
+            </summary>
+            <div id="history-chart-container" class="pt-3 text-xs text-slate-300">
+                Chargement des courbes d'historique...
+            </div>
+        </details>
 
+        <!-- 6. JUMEAU THERMIQUE 2D (COUPE ARCHITECTURALE CAD SVG HD DÉPLACÉE DEPUIS L'ACCUEIL) -->
+        <details open class="rounded-2xl bg-slate-950/60 border border-slate-800/90 p-4 flex flex-col gap-3">
+            <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-amber-300 hover:text-white select-none flex items-center justify-between">
+                <span>🏠 Jumeau thermique 2D &amp; Diagnostic du bâtiment</span>
+                <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
+            </summary>
+
+            <div class="pt-3 flex flex-col gap-4">
+                <div class="relative w-full max-w-[980px] mx-auto bg-gradient-to-b from-[#070D19] via-[#0B1426] to-[#080E1A] border border-slate-800/90 rounded-3xl p-2 sm:p-4 overflow-hidden select-none shadow-inner">
+                    <div class="w-full">
+                        <svg viewBox="0 0 1000 560" class="w-full h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="skyAtmosphereGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#070C17"/><stop offset="65%" stop-color="#0D172A"/><stop offset="100%" stop-color="#0F1B30"/></linearGradient>
+                                <pattern id="archBlueprintGrid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-opacity="0.06"/><path d="M 200 0 L 0 0 0 200" fill="none" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.1"/></pattern>
+                                <radialGradient id="sunHaloGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F59E0B" stop-opacity="0.75"/><stop offset="45%" stop-color="#FBBF24" stop-opacity="0.25"/><stop offset="100%" stop-color="#0D172A" stop-opacity="0"/></radialGradient>
+                                <linearGradient id="solarLightCone" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F59E0B" stop-opacity="0.20"/><stop offset="60%" stop-color="#FBBF24" stop-opacity="0.06"/><stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/></linearGradient>
+                                <pattern id="insulationHatch" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#132038"/><path d="M 0 10 L 10 0 M -2 2 L 2 -2 M 8 12 L 12 8" stroke="#38BDF8" stroke-width="1" stroke-opacity="0.38"/></pattern>
+                                <linearGradient id="glassReflection" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/><stop offset="50%" stop-color="#E0F2FE" stop-opacity="0.15"/><stop offset="100%" stop-color="#0284C7" stop-opacity="0.40"/></linearGradient>
+                                <radialGradient id="interiorAmbientWarm" cx="50%" cy="65%" r="65%"><stop offset="0%" stop-color="#F59E0B" stop-opacity="0.13"/><stop offset="60%" stop-color="#38BDF8" stop-opacity="0.04"/><stop offset="100%" stop-color="#0F172A" stop-opacity="0"/></radialGradient>
+                                <radialGradient id="radiatorHeatGlow" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="#F97316" stop-opacity="0.32"/><stop offset="100%" stop-color="#F97316" stop-opacity="0"/></radialGradient>
+                                <marker id="mk-laser-orange" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#F59E0B"/></marker>
+                                <marker id="mk-laser-blue" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#38BDF8"/></marker>
+                            </defs>
+                            <rect x="0" y="0" width="1000" height="560" fill="url(#skyAtmosphereGrad)"/>
+                            <rect x="0" y="0" width="1000" height="505" fill="url(#archBlueprintGrid)"/>
+                            <g id="svg-weather-stars" style="display:none;" fill="#E0F2FE"><circle cx="70" cy="48" r="1.5" class="anim-star-twinkle"/><circle cx="230" cy="36" r="1.8" class="anim-star-twinkle"/><circle cx="420" cy="42" r="1.6" class="anim-star-twinkle"/><circle cx="780" cy="44" r="1.7" class="anim-star-twinkle"/></g>
+                            <g id="svg-weather-clouds" style="display:none;" class="anim-cloud-drift" opacity="0.45"><path d="M 195 110 Q 210 92 232 98 Q 248 82 272 92 Q 290 95 292 112 Z" fill="#334155" stroke="#64748B" stroke-width="1"/><path d="M 745 86 Q 760 70 780 76 Q 798 62 820 72 Q 835 76 838 90 Z" fill="#1E293B" stroke="#475569" stroke-width="1"/></g>
+                            <g id="svg-weather-rain" style="display:none;" stroke="#38BDF8" stroke-width="1.3" stroke-linecap="round" opacity="0.55"><line x1="75" y1="150" x2="67" y2="265" class="anim-rain-fall"/><line x1="125" y1="145" x2="117" y2="250" class="anim-rain-fall"/><line x1="185" y1="135" x2="177" y2="245" class="anim-rain-fall"/><line x1="815" y1="115" x2="807" y2="205" class="anim-rain-fall"/></g>
+                            <rect x="0" y="505" width="1000" height="55" fill="#09101E"/>
+                            <line x1="0" y1="505" x2="1000" y2="505" stroke="#334155" stroke-width="2"/>
+                            <line x1="0" y1="505" x2="310" y2="505" stroke="#10B981" stroke-width="2" stroke-opacity="0.45"/>
+                            <g id="garden-vegetation" opacity="0.65"><polygon points="105,275 142,365 125,365 148,430 62,430 85,365 68,365" fill="#0F292A" stroke="#10B981" stroke-width="1.2" stroke-opacity="0.55"/><line x1="105" y1="335" x2="105" y2="505" stroke="#475569" stroke-width="2.5"/></g>
+                            <polygon id="volumetric-cone" points="135,98 470,140 520,505 310,505" fill="url(#solarLightCone)"/>
+                            <g class="sun-glow-anim"><g id="svg-sun-rays-anim" class="anim-sun-rays" stroke="#FBBF24" stroke-width="1.5" opacity="0.5" style="display:none;"><line x1="135" y1="62" x2="135" y2="70"/><line x1="135" y1="126" x2="135" y2="134"/><line x1="99" y1="98" x2="107" y2="98"/><line x1="163" y1="98" x2="171" y2="98"/></g><circle cx="135" cy="98" r="64" fill="url(#sunHaloGrad)" id="svg-sky-corona"/><circle cx="135" cy="98" r="22" fill="#F59E0B" stroke="#FDE68A" stroke-width="1.8" id="svg-sky-core"/></g>
+                            <polygon points="334,225 635,88 635,318 334,318" fill="#0E1729" stroke="#1E293B" stroke-width="1"/>
+                            <polygon points="635,88 906,218 906,318 635,318" fill="#0C1424" stroke="#1E293B" stroke-width="1"/>
+                            <rect x="334" y="336" width="301" height="169" fill="#0E1729" stroke="#1E293B" stroke-width="1"/>
+                            <rect x="635" y="336" width="271" height="169" fill="#0C1424" stroke="#1E293B" stroke-width="1"/>
+                            <polygon points="334,225 635,88 906,218 906,505 334,505" fill="url(#interiorAmbientWarm)"/>
+                            <rect x="334" y="318" width="572" height="18" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+                            <rect x="631" y="88" width="8" height="417" fill="#1E293B" stroke="#475569" stroke-width="1.2"/>
+                            <rect x="310" y="505" width="620" height="22" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <rect x="906" y="202" width="24" height="303" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <polygon points="635,54 930,202 906,216 635,82" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <polygon points="635,54 310,202 334,216 635,82" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <rect x="310" y="202" width="24" height="26" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <rect x="310" y="318" width="24" height="18" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.5" stroke-opacity="0.8"/>
+                            <rect x="310" y="482" width="24" height="23" fill="url(#insulationHatch)" stroke="#38BDF8" stroke-width="1.8" stroke-opacity="0.8"/>
+                            <rect x="317" y="228" width="10" height="90" fill="url(#glassReflection)" stroke="#38BDF8" stroke-width="1.5"/>
+                            <rect x="317" y="336" width="10" height="146" fill="url(#glassReflection)" stroke="#38BDF8" stroke-width="1.5"/>
+                            <g id="radiator-heating-group" class="anim-radiator-heating"><circle cx="875" cy="472" r="42" fill="url(#radiatorHeatGlow)"/><rect x="858" y="448" width="34" height="48" fill="#1E293B" stroke="#F59E0B" stroke-width="1.6" rx="3"/></g>
+                            <g id="flux-laser-ext-group"><path id="flux-laser-ext-halo" d="M 310 270 L 190 270" stroke="#38BDF8" stroke-width="9" stroke-opacity="0.22" fill="none" stroke-linecap="round"/><path id="flux-laser-ext-line" d="M 310 270 L 190 270" stroke="#38BDF8" stroke-width="3.5" fill="none" class="flow-laser laser-blue" marker-end="url(#mk-laser-blue)"/></g>
+                            <g id="flux-laser-opaque-ext-group"><path id="flux-laser-opaque-ext-halo" d="M 820 150 L 945 150" stroke="#38BDF8" stroke-width="9" stroke-opacity="0.22" fill="none" stroke-linecap="round"/><path id="flux-laser-opaque-ext-line" d="M 820 150 L 945 150" stroke="#38BDF8" stroke-width="3.5" fill="none" class="flow-laser laser-blue" marker-end="url(#mk-laser-blue)"/></g>
+                            <g id="flux-laser-wall-group"><path id="flux-laser-wall-halo" d="M 902 270 L 785 270" stroke="#F59E0B" stroke-width="9" stroke-opacity="0.22" fill="none" stroke-linecap="round"/><path id="flux-laser-wall-line" d="M 902 270 L 785 270" stroke="#F59E0B" stroke-width="3.5" fill="none" class="flow-laser laser-orange" marker-end="url(#mk-laser-orange)"/></g>
+                        </svg>
+                    </div>
+                    <!-- HUD sur le dessin CAD -->
+                    <div class="absolute inset-0 pointer-events-none select-none">
+                        <div onclick="window.openCadZoneInfo?.('ext')" class="cad-clickable-zone absolute top-[52%] left-[3%] pointer-events-auto flex flex-col gap-1 text-xs">
+                            <span class="bg-slate-950/85 border border-sky-400/40 px-2 py-0.5 rounded-md text-[10px] font-black uppercase text-sky-400">🌍 Ext. <span id="txt-ext-emoji">☀️</span></span>
+                            <strong class="text-base sm:text-xl font-black text-white" id="txt-ext-temp">-- °C</strong>
+                            <span class="hidden sm:inline text-[10px] text-slate-200 bg-slate-950/75 px-1.5 py-0.5 rounded">💧 <span id="txt-ext-rh">-- %</span> · <span id="txt-ext-label">--</span></span>
+                        </div>
+                        <div class="absolute top-[25%] left-[12%] -translate-y-1/2 pointer-events-auto flex items-center gap-1 bg-slate-950/85 border border-amber-400/45 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px]"><span class="font-bold text-amber-300">☀️ Solaire</span><strong class="font-black text-amber-400" id="txt-flux-solar-val">+0.00 °C/h</strong></div>
+                        <div class="absolute top-[42%] left-[14%] -translate-y-1/2 pointer-events-auto flex items-center gap-1 bg-slate-950/85 border border-sky-400/45 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px]"><span class="font-bold text-slate-300" id="txt-flux-ext-tag">❄️ Vitres &amp; VMC</span><strong class="font-black text-sky-300" id="txt-flux-ext-val">-- °C/h</strong></div>
+                        <div onclick="window.openCadZoneInfo?.('walls')" class="cad-clickable-zone absolute top-[7%] left-[64%] pointer-events-auto"><span class="bg-slate-950/85 border border-amber-500/45 px-2 py-0.5 rounded-md text-[10px] font-black uppercase text-amber-400">🧱 Parois : <strong class="text-amber-300" id="txt-wall-temp">-- °C</strong></span></div>
+                        <div class="absolute top-[23%] right-[6%] -translate-y-1/2 pointer-events-auto flex items-center gap-1 bg-slate-950/85 border border-sky-400/45 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px]"><span class="font-bold text-slate-300" id="txt-flux-opaque-ext-tag">❄️ Parois → Ext.</span><strong class="font-black text-sky-300" id="txt-flux-opaque-ext-val">-- °C/h</strong></div>
+                        <div class="absolute top-[42%] right-[11%] -translate-y-1/2 pointer-events-auto flex items-center gap-1 bg-slate-950/85 border border-amber-400/45 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px]"><span class="font-bold text-slate-300" id="txt-flux-wall-tag">🔥 Parois → Air</span><strong class="font-black text-amber-300" id="txt-flux-wall-val">-- °C/h</strong></div>
+                        <div onclick="window.openCadZoneInfo?.('air')" class="cad-clickable-zone absolute top-[28%] left-[44%] pointer-events-auto flex flex-col gap-1 text-xs">
+                            <span class="bg-slate-950/85 border border-emerald-500/45 px-2 py-0.5 rounded-md text-[10px] font-black uppercase text-emerald-400">🌬️ Air Int. <span id="txt-pmv-badge" class="ml-1 text-emerald-200">Confort</span></span>
+                            <strong class="text-base sm:text-xl font-black text-white" id="txt-in-temp">-- °C</strong>
+                            <span class="hidden sm:inline text-[10px] text-slate-200 bg-slate-950/75 px-1.5 py-0.5 rounded">💧 <span id="txt-in-rh">-- %</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="cad-zone-popover" class="hidden rounded-2xl bg-slate-950/95 border border-sky-500/45 p-3.5 text-xs text-slate-200 shadow-xl"></div>
+
+                <div class="rounded-xl bg-slate-900/75 border border-slate-800 border-l-4 border-l-amber-400/80 px-3.5 py-2.5">
+                    <p class="text-slate-200 leading-relaxed text-xs sm:text-sm m-0" id="txt-summary">Chargement du diagnostic...</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div id="balance-verdict-box" class="rounded-xl bg-sky-950/30 border border-sky-500/35 p-3.5">
+                        <div class="flex items-center justify-between gap-2"><span id="txt-balance-verdict-title" class="text-xs font-extrabold text-sky-200">🔵 Tendance</span><strong id="txt-kw-flux" class="text-base font-black text-sky-400">-- °C/h</strong></div>
+                        <p id="txt-balance-verdict-desc" class="text-[11px] text-slate-300 m-0 mt-2">Analyse en cours...</p>
+                    </div>
+                    <div id="box-heating-effort" class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3.5">
+                        <div class="flex items-center justify-between gap-2"><span id="txt-heating-effort-title" class="text-xs font-extrabold text-amber-200">🔥 Bilan 24h</span><span id="txt-heating-effort-val" class="text-base font-black text-amber-400">-- kWh</span></div>
+                        <p id="txt-heating-effort-desc" class="text-[11px] text-slate-300 m-0 mt-2">Calcul du besoin thermique...</p>
+                    </div>
+                    <div id="box-wakeup-forecast" class="rounded-xl bg-purple-950/30 border border-purple-500/35 p-3.5">
+                        <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-purple-200">🌅 Réveil demain 07h</span><span id="txt-wakeup-summary-val" class="text-xl font-black text-purple-200">--.- °C</span></div>
+                        <div id="txt-autonomy-inline" class="text-[11px] text-slate-300 pt-1.5 mt-1.5 border-t border-purple-500/20">⏳ Calcul autonomie...</div>
+                    </div>
+                </div>
+
+                <div id="compact-autonomy-strip" class="text-xs text-slate-300"></div>
+                <div id="timeline-48h-container" class="text-xs text-slate-300"></div>
+
+                <!-- Éléments hérités masqués -->
+                <span id="weather-regime-badge" style="display:none;"></span>
+                <span id="building-profile-badge" style="display:none;"></span>
+                <span id="weatherSummary" style="display:none;"></span>
+                <span id="summary-weather-inline" style="display:none;"></span>
+                <span id="badge-best-room" style="display:none;"></span>
+                <span id="badge-worst-room" style="display:none;"></span>
+            </div>
+        </details>
+
+        <!-- 7. CALIBRATION IA (REPLIÉ PAR DÉFAUT) -->
+        <details id="ai-calibration-drawer" class="rounded-xl bg-slate-950/55 border border-slate-800/90 px-3.5 py-2.5">
+            <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-emerald-300 hover:text-white select-none flex items-center justify-between">
+                <span>🧠 Bilans périodiques &amp; Calibration du bâtiment (Avancé)</span>
+                <span class="text-slate-500 text-[11px]">Déplier / Replier ▾</span>
+            </summary>
+            <div id="ai-reports-container" class="pt-3 text-xs text-slate-300">Collecte d'historique en cours...</div>
+        </details>
+
+        <footer style="margin-top: 8px; text-align: center; font-size: 0.78rem; color: #64748B;">
+            <a href="index.html" class="btn-secondary" style="padding: 8px 16px; border-radius: 10px; display: inline-flex; text-decoration: none;">← Retour à Aujourd'hui</a>
+        </footer>
     </main>
 
-    <!-- MODALE MODERNE PARAMÈTRES UNIFIÉS -->
+    <!-- MODALE PARAMÈTRES UNIFIÉS -->
     <div id="settings-modal" class="solstice-settings-overlay hidden" aria-hidden="true" onclick="if(event.target===this) openSolsticeSettingsModal(false)">
         <div class="solstice-settings-card">
             <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #1E293B;">
@@ -362,101 +409,75 @@
                     <span style="font-size:1.5rem;">⚙️</span>
                     <div>
                         <h2 style="margin:0; font-size:1.08rem; font-weight:800; color:#FFFFFF;">Paramètres SOLSTICE</h2>
-                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Modes d'affichage, saison &amp; configuration du bâtiment</p>
+                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Alertes, présence &amp; configuration du bâtiment</p>
                     </div>
                 </div>
                 <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
             </div>
-
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Modes &amp; Réglages du bâtiment</div>
-
-                <label class="solstice-settings-row">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³) et preuves 2R2C</div>
-                    </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
-                </label>
-
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Vie du logement</div>
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧳 Mode Absence / Vacances</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Suspend les gestes de confort et ne garde que les alertes critiques</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Suspend les gestes de confort et conserve uniquement les urgences</div>
                     </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
+                    <span class="solstice-switch"><input type="checkbox" id="absence-mode-checkbox" onchange="window.SolsticeInsights?.toggleAbsenceMode(this.checked)"><span class="solstice-switch-track"></span></span>
                 </label>
-
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧱 Inclure les pièces tampons</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Intègre cave, garage ou cellier dans les moyennes du bâtiment</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Intègre cave, garage ou cellier dans les moyennes</div>
                     </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
+                    <span class="solstice-switch"><input type="checkbox" id="include-buffer-checkbox" onchange="toggleIncludeBuffer(this.checked)"><span class="solstice-switch-track"></span></span>
                 </label>
-
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔥 Forcer la saison de chauffe</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même par douceur extérieure</div>
                     </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
+                    <span class="solstice-switch"><input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)"><span class="solstice-switch-track"></span></span>
                 </label>
-
                 <div class="solstice-settings-row" style="cursor:default;">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur aux travaux ou solutions sans perçage</div>
                     </div>
                     <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
                         <option value="owner">Propriétaire</option>
                         <option value="tenant">Locataire</option>
                     </select>
                 </div>
-
                 <label class="solstice-settings-row">
                     <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Démarre en mode Discret, s'adapte à votre rythme</div>
                     </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
-                        <span class="solstice-switch-track"></span>
-                    </span>
+                    <span class="solstice-switch"><input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })"><span class="solstice-switch-track"></span></span>
                 </label>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🔔 Régler les alertes &amp; prévisualiser 7 jours</span>
+                    <span>→</span>
+                </button>
             </div>
-
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Expert &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
-                        <div>Configuration Expert des pièces &amp; capteurs</div>
-                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Surfaces, parois, vitrages, masques solaires et capteurs Shelly BLU</div>
+                        <div>Configuration des pièces &amp; capteurs (Expert)</div>
+                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:500;">Implantation, parois, vitrages et capteurs Shelly BLU</div>
                     </div>
                     <span style="color:#FBBF24; font-weight:800;">→</span>
                 </a>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (3 étapes)</span>
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
                     <span>→</span>
                 </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
                     <span>→</span>
                 </a>
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
