@@ -2525,6 +2525,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     elapsedMin: item.elapsedMin ?? 0,
                     reactivityPercent: item.reactivityPercent ?? 100
                 });
+                window.SolsticeInsights?.labelManualGestureForCalibration?.(item.actionKey, item.zoneName, { source: 'manual_batch' });
                 startWindowCloseTimerForItem(item);
             });
 
@@ -3223,6 +3224,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     elapsedMin: item.elapsedMin ?? 0,
                     reactivityPercent: item.reactivityPercent ?? 100
                 });
+                window.SolsticeInsights?.labelManualGestureForCalibration?.(item.actionKey, item.zoneName, { source: 'manual_batch' });
                 startWindowCloseTimerForItem(item);
             }
 
@@ -3281,6 +3283,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         elapsedMin: item.elapsedMin ?? 0,
                         reactivityPercent: item.reactivityPercent ?? 100
                     });
+                    window.SolsticeInsights?.labelManualGestureForCalibration?.(item.actionKey, item.zoneName, { source: 'manual_group' });
                     startWindowCloseTimerForItem(item);
                 } else {
                     item.status = 'active';

@@ -26,6 +26,8 @@
     const STORAGE_ROOM_PREFS = 'SOLSTICE_ROOM_PREFS';
     const STORAGE_HERO_SNOOZE = 'SOLSTICE_HERO_SNOOZE';
     const STORAGE_ONBOARDING_DONE = 'SOLSTICE_ONBOARDING_DONE';
+    const STORAGE_GESTURE_EVENTS = 'SOLSTICE_GESTURE_EVENTS';
+    const STORAGE_GESTURE_LABELS = 'SOLSTICE_GESTURE_LABELS';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
     const DEMO_BACKUP_KEYS = [
         'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
@@ -36,6 +38,7 @@
         'SOLSTICE_OCCUPANCY_STATUS', 'SOLSTICE_NOTIF_PREFS', 'SOLSTICE_NOTIF_LOG',
         'SOLSTICE_NOTIF_DECISIONS', 'SOLSTICE_NOTIF_ENGAGEMENT', 'SOLSTICE_SENSOR_ACK',
         'SOLSTICE_ROOM_PREFS', 'SOLSTICE_HERO_SNOOZE', 'SOLSTICE_ONBOARDING_DONE',
+        'SOLSTICE_GESTURE_EVENTS', 'SOLSTICE_GESTURE_LABELS',
         'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'outdoorWindDeg', 'sunshineStatus', 'location',
         'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
         'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
@@ -1262,6 +1265,9 @@
 
         // Relancer apprentissage IA hybride à chaque nouveau point
         learnRoomThermalParameters(houseCfg);
+
+        // Lot 3 : Détection automatique de gestes (HA + OLS fenêtres / CUSUM volets)
+        try { evaluateRoomGestures(houseCfg, scanData, envData, history, now); } catch (e) {}
 
         // Synchronisation non bloquante vers Supabase (désactivée en mode démo)
         if (!isDemoMode() && supabaseClientOpt && typeof supabaseClientOpt.from === 'function') {
@@ -3071,6 +3077,556 @@ serve(async (req) => {
     }
 
     // ========================================================================
+    // 4A-quater. LOT 3 — DÉTECTION AUTOMATIQUE DE GESTES (HA + OLS + CUSUM)
+    // ========================================================================
+    const WINDOW_GESTURE_KEYS = new Set([
+        'open_win_humidity', 'open_win_humidify', 'free_cooling',
+        'free_heating', 'wall_precool', 'wall_preheat'
+    ]);
+    const SHUTTER_GESTURE_KEYS = new Set([
+        'shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun'
+    ]);
+
+    function computeAbsoluteHumidityMT(ta, rh) {
+        const t = Number(ta);
+        const h = clampNum(Number(rh), 0, 100);
+        if (isNaN(t) || isNaN(h)) return 0;
+        const pSat = 6.1078 * Math.exp((17.27 * t) / (t + 237.3));
+        return parseFloat(((216.7 * ((h / 100) * pSat)) / (t + 273.15)).toFixed(3));
+    }
+
+    function olsLinearFit(xs, ys) {
+        const n = Math.min(xs.length, ys.length);
+        if (n < 2) return { slope: 0, intercept: ys[0] ?? 0, r2: 0 };
+        let sumX = 0, sumY = 0;
+        for (let i = 0; i < n; i++) { sumX += xs[i]; sumY += ys[i]; }
+        const meanX = sumX / n;
+        const meanY = sumY / n;
+        let num = 0, denX = 0, denY = 0;
+        for (let i = 0; i < n; i++) {
+            const dx = xs[i] - meanX;
+            const dy = ys[i] - meanY;
+            num += dx * dy;
+            denX += dx * dx;
+            denY += dy * dy;
+        }
+        const slope = denX > 1e-9 ? (num / denX) : 0;
+        const intercept = meanY - slope * meanX;
+        const r2 = (denX > 1e-9 && denY > 1e-9) ? clampNum((num * num) / (denX * denY), 0, 1) : 0;
+        return { slope, intercept, r2 };
+    }
+
+    function computeRollingOLS(samples, windowMin = 15, nowMs = null) {
+        const arr = (Array.isArray(samples) ? samples : [])
+            .filter(s => s && typeof s.ts === 'number' && !isNaN(s.ts) && typeof s.ta === 'number' && !isNaN(s.ta))
+            .sort((a, b) => a.ts - b.ts);
+        if (arr.length === 0) {
+            return { n: 0, spanMin: 0, maxGapMin: Infinity, medianGapMin: Infinity, observableCadence: false, slopeT: 0, slopeAH: 0, r2T: 0, r2AH: 0, tStart: null, tEnd: null, ahStart: null, ahEnd: null };
+        }
+        const refTs = (typeof nowMs === 'number' && !isNaN(nowMs)) ? nowMs : arr[arr.length - 1].ts;
+        const minTs = refTs - (Math.max(2, windowMin) * 60000);
+        const win = arr.filter(s => s.ts >= minTs && s.ts <= refTs + 60000);
+        if (win.length < 2) {
+            const s0 = win[0] || arr[arr.length - 1];
+            const ah0 = (typeof s0.ah === 'number' && !isNaN(s0.ah)) ? s0.ah : computeAbsoluteHumidityMT(s0.ta, s0.rh ?? 50);
+            return { n: win.length, spanMin: 0, maxGapMin: Infinity, medianGapMin: Infinity, observableCadence: false, slopeT: 0, slopeAH: 0, r2T: 0, r2AH: 0, tStart: s0.ta, tEnd: s0.ta, ahStart: ah0, ahEnd: ah0 };
+        }
+        const t0 = win[0].ts;
+        const xs = [];
+        const ysT = [];
+        const ysAH = [];
+        const gaps = [];
+        for (let i = 0; i < win.length; i++) {
+            const s = win[i];
+            xs.push((s.ts - t0) / 60000);
+            ysT.push(s.ta);
+            ysAH.push((typeof s.ah === 'number' && !isNaN(s.ah)) ? s.ah : computeAbsoluteHumidityMT(s.ta, s.rh ?? 50));
+            if (i > 0) gaps.push((s.ts - win[i - 1].ts) / 60000);
+        }
+        const spanMin = xs[xs.length - 1];
+        const sortedGaps = gaps.slice().sort((a, b) => a - b);
+        const maxGapMin = sortedGaps.length ? sortedGaps[sortedGaps.length - 1] : Infinity;
+        const medianGapMin = sortedGaps.length ? sortedGaps[Math.floor(sortedGaps.length / 2)] : Infinity;
+        const fitT = olsLinearFit(xs, ysT);
+        const fitAH = olsLinearFit(xs, ysAH);
+        // Garde-fou Arbitrage 5 : si l'intervalle dépasse 20 min (mode manuel / long silence), geste inobservable
+        const observableCadence = (win.length >= 2 && maxGapMin <= 20 && spanMin >= 2);
+        return {
+            n: win.length,
+            spanMin: parseFloat(spanMin.toFixed(2)),
+            maxGapMin: parseFloat(maxGapMin.toFixed(2)),
+            medianGapMin: parseFloat(medianGapMin.toFixed(2)),
+            observableCadence,
+            slopeT: parseFloat(fitT.slope.toFixed(5)),
+            slopeAH: parseFloat(fitAH.slope.toFixed(5)),
+            r2T: parseFloat(fitT.r2.toFixed(3)),
+            r2AH: parseFloat(fitAH.r2.toFixed(3)),
+            tStart: ysT[0],
+            tEnd: ysT[ysT.length - 1],
+            ahStart: ysAH[0],
+            ahEnd: ysAH[ysAH.length - 1],
+            startTs: win[0].ts,
+            endTs: win[win.length - 1].ts
+        };
+    }
+
+    function classifyGestureDetection(probability, observable = true) {
+        if (!observable || typeof probability !== 'number' || isNaN(probability) || probability < 0.45) {
+            return 'INOBSERVABLE';
+        }
+        if (probability >= 0.75) return 'DETECTED';
+        return 'ASK_CONFIRM';
+    }
+
+    function rangeScore(val, idealMin, idealMax, lowMin, highMax) {
+        if (val === null || val === undefined || isNaN(val)) return null;
+        if (val >= idealMin && val <= idealMax) return 1.0;
+        if (val >= lowMin && val < idealMin) return clampNum((val - lowMin) / Math.max(1e-6, idealMin - lowMin), 0, 1);
+        if (val > idealMax && val <= highMax) return clampNum((highMax - val) / Math.max(1e-6, highMax - idealMax), 0, 1);
+        return 0;
+    }
+
+    function detectWindowOpeningOLS(roomName, samples, envData = {}, options = {}) {
+        const windowMin = options.windowMin || 15;
+        const ols = computeRollingOLS(samples, windowMin, options.nowMs ?? null);
+        if (!ols.observableCadence) {
+            return {
+                gesture: 'window_open',
+                roomName,
+                status: 'INOBSERVABLE',
+                probability: 0,
+                reason: 'cadence_too_slow',
+                reasonFr: 'Cadence capteur > 20 min (mode manuel ou mesures trop espacées)',
+                maxGapMin: ols.maxGapMin
+            };
+        }
+
+        const tExt = (typeof envData.t_ext === 'number') ? envData.t_ext : 12;
+        const rhExt = (typeof envData.rh_ext === 'number') ? envData.rh_ext : 65;
+        const ahExt = (typeof envData.ah_ext === 'number') ? envData.ah_ext : computeAbsoluteHumidityMT(tExt, rhExt);
+        const deltaT = parseFloat((tExt - ols.tStart).toFixed(2));
+        const deltaAH = parseFloat((ahExt - ols.ahStart).toFixed(2));
+        const tObs = Math.abs(deltaT) >= 1.5;
+        const ahObs = Math.abs(deltaAH) >= 1.0;
+
+        if (!tObs && !ahObs) {
+            return {
+                gesture: 'window_open',
+                roomName,
+                status: 'INOBSERVABLE',
+                probability: 0,
+                deltaT,
+                deltaAH,
+                reason: 'insufficient_gradient',
+                reasonFr: 'Écart intérieur/extérieur trop faible (|ΔT| < 1,5 °C et |ΔAH| < 1,0 g/m³)'
+            };
+        }
+
+        const kT = tObs ? parseFloat((ols.slopeT / deltaT).toFixed(4)) : null;
+        const kAH = ahObs ? parseFloat((ols.slopeAH / deltaAH).toFixed(4)) : null;
+
+        // Rejet des 3 faux positifs classiques
+        if ((kAH !== null && kAH < -0.015) || (ahExt <= ols.ahStart && ols.slopeAH > 0.08)) {
+            return {
+                gesture: 'window_open', roomName, status: 'INOBSERVABLE', probability: 0,
+                kT, kAH, slopeT: ols.slopeT, slopeAH: ols.slopeAH, deltaT, deltaAH,
+                falsePositive: 'shower_or_cooking',
+                reason: 'false_positive_shower_or_cooking',
+                reasonFr: 'Hausse d\'humidité interne (douche / cuisson probable)'
+            };
+        }
+        if (tExt < ols.tStart && ols.slopeT > 0.03 && Math.abs(ols.slopeAH) < 0.015) {
+            return {
+                gesture: 'window_open', roomName, status: 'INOBSERVABLE', probability: 0,
+                kT, kAH, slopeT: ols.slopeT, slopeAH: ols.slopeAH, deltaT, deltaAH,
+                falsePositive: 'heating_ramp',
+                reason: 'false_positive_heating_ramp',
+                reasonFr: 'Montée en température avec humidité stable (relance chauffage probable)'
+            };
+        }
+        if (ols.slopeT > 0.05 && kT !== null && kT < 0 && Math.abs(ols.slopeAH) < 0.015) {
+            return {
+                gesture: 'window_open', roomName, status: 'INOBSERVABLE', probability: 0,
+                kT, kAH, slopeT: ols.slopeT, slopeAH: ols.slopeAH, deltaT, deltaAH,
+                falsePositive: 'solar_spike',
+                reason: 'false_positive_solar_spike',
+                reasonFr: 'Pic thermique sans variation d\'humidité (soleil direct sur capteur probable)'
+            };
+        }
+
+        const sAH = ahObs ? rangeScore(kAH, 0.015, 0.08, 0.008, 0.14) : null;
+        const sT = tObs ? rangeScore(kT, 0.008, 0.04, 0.004, 0.08) : null;
+        let baseP = 0;
+        if (ahObs && tObs) baseP = (0.60 * sAH) + (0.40 * sT);
+        else if (ahObs) baseP = 0.78 * sAH;
+        else baseP = 0.72 * sT;
+
+        if (kT !== null && kAH !== null && kT > 0.006 && kAH > 0.012) baseP += 0.10;
+        const recentP1BoostApplied = Boolean(options.recentP1Match);
+        if (recentP1BoostApplied && baseP > 0.15) baseP += 0.15;
+
+        const probability = parseFloat(clampNum(baseP, 0, 0.98).toFixed(2));
+        const status = classifyGestureDetection(probability, true);
+
+        // Détection du rebond post-fermeture sur l'historique étendu (jusqu'à 45 min) pour dater la durée d'ouverture
+        const sortedAll = (Array.isArray(samples) ? samples : [])
+            .filter(s => s && typeof s.ts === 'number' && typeof s.ta === 'number')
+            .sort((a, b) => a.ts - b.ts);
+        let estimatedDurationMin = Math.round(ols.spanMin);
+        let reboundDetected = false;
+        if (sortedAll.length >= 4) {
+            const convSignT = Math.sign(deltaT);
+            const convSignAH = Math.sign(deltaAH);
+            let openStartTs = null;
+            let closeTs = null;
+            for (let i = 1; i < sortedAll.length; i++) {
+                const dt = (sortedAll[i].ts - sortedAll[i - 1].ts) / 60000;
+                if (dt <= 0.1 || dt > 20) continue;
+                const dTstep = (sortedAll[i].ta - sortedAll[i - 1].ta) / dt;
+                const ahPrev = (typeof sortedAll[i - 1].ah === 'number') ? sortedAll[i - 1].ah : computeAbsoluteHumidityMT(sortedAll[i - 1].ta, sortedAll[i - 1].rh ?? 50);
+                const ahCur = (typeof sortedAll[i].ah === 'number') ? sortedAll[i].ah : computeAbsoluteHumidityMT(sortedAll[i].ta, sortedAll[i].rh ?? 50);
+                const dAHstep = (ahCur - ahPrev) / dt;
+                const isConverging = (tObs && dTstep * convSignT > 0.015) || (ahObs && dAHstep * convSignAH > 0.015);
+                const isRebounding = (tObs && dTstep * convSignT < -0.005) || (ahObs && dAHstep * convSignAH < -0.005);
+                if (openStartTs === null && isConverging) {
+                    openStartTs = sortedAll[i - 1].ts;
+                } else if (openStartTs !== null && isRebounding) {
+                    closeTs = sortedAll[i - 1].ts;
+                    reboundDetected = true;
+                    break;
+                }
+            }
+            if (openStartTs !== null) {
+                const endTs = closeTs ?? sortedAll[sortedAll.length - 1].ts;
+                estimatedDurationMin = Math.max(2, Math.round((endTs - openStartTs) / 60000));
+            }
+        }
+
+        return {
+            gesture: 'window_open',
+            roomName,
+            status,
+            probability,
+            kT,
+            kAH,
+            slopeT: ols.slopeT,
+            slopeAH: ols.slopeAH,
+            deltaT,
+            deltaAH,
+            estimatedDurationMin,
+            reboundDetected,
+            recentP1BoostApplied,
+            ts: ols.endTs,
+            reason: status === 'DETECTED' ? 'ols_convergence_confirmed' : (status === 'ASK_CONFIRM' ? 'ols_convergence_partial' : 'ols_below_threshold')
+        };
+    }
+
+    function detectShutterClosureCUSUM(roomName, zoneConfig, samples, envData = {}, options = {}) {
+        const delta = 0.006; // °C/min
+        const thresholdH = 0.25; // °C
+        const zCfg = zoneConfig || { name: roomName, windows: [] };
+        if (!Array.isArray(zCfg.windows) || zCfg.windows.length === 0) {
+            return { gesture: 'shutter_close', roomName, status: 'INOBSERVABLE', probability: 0, reason: 'no_windows' };
+        }
+        const arr = (Array.isArray(samples) ? samples : [])
+            .filter(s => s && typeof s.ts === 'number' && !isNaN(s.ts) && typeof s.ta === 'number' && !isNaN(s.ta))
+            .sort((a, b) => a.ts - b.ts);
+        if (arr.length < 3) {
+            return { gesture: 'shutter_close', roomName, status: 'INOBSERVABLE', probability: 0, reason: 'cadence_too_slow' };
+        }
+        const refTs = (typeof options.nowMs === 'number') ? options.nowMs : arr[arr.length - 1].ts;
+        const win = arr.filter(s => s.ts >= refTs - (60 * 60000) && s.ts <= refTs + 60000);
+        if (win.length < 3) {
+            return { gesture: 'shutter_close', roomName, status: 'INOBSERVABLE', probability: 0, reason: 'cadence_too_slow' };
+        }
+        let maxGap = 0;
+        for (let i = 1; i < win.length; i++) {
+            maxGap = Math.max(maxGap, (win[i].ts - win[i - 1].ts) / 60000);
+        }
+        if (maxGap > 20) {
+            return { gesture: 'shutter_close', roomName, status: 'INOBSERVABLE', probability: 0, maxGapMin: parseFloat(maxGap.toFixed(2)), reason: 'cadence_too_slow' };
+        }
+
+        const tExt = (typeof envData.t_ext === 'number') ? envData.t_ext : 12;
+        const eng = getEngine();
+        const refDate = new Date(refTs);
+        const nowHFloat = refDate.getHours() + (refDate.getMinutes() / 60);
+        const sunriseH = window.solsticeEphemeris?.sunriseHour ?? 7.5;
+        const sunsetH = window.solsticeEphemeris?.sunsetHour ?? 17.5;
+        const isDay = (typeof options.isDay === 'boolean') ? options.isDay : (nowHFloat >= sunriseH && nowHFloat < sunsetH);
+
+        let expectedOpenSlope = (typeof options.expectedOpenSlopeCPerMin === 'number') ? options.expectedOpenSlopeCPerMin : null;
+        if (expectedOpenSlope === null) {
+            const area = parseFloat(zCfg.area) || 16;
+            const height = parseFloat(zCfg.height) || 2.5;
+            const cEffWhPerK = Math.max(250, area * height * 19);
+            const solStatus = String(envData.sun_status || '').toLowerCase();
+            const isSunny = isDay && (solStatus.includes('clear') || solStatus.includes('sun') || (envData.delta_t_sun || 0) >= 3);
+            if (isSunny && eng.calculateWindowSolarGainW) {
+                const solW = eng.calculateWindowSolarGainW(zCfg, true, 0.85).totalW || 0;
+                expectedOpenSlope = (solW / cEffWhPerK) / 60;
+            } else {
+                expectedOpenSlope = 0;
+            }
+        }
+        if (typeof options.shadedRefSlopeCPerMin === 'number') {
+            expectedOpenSlope += options.shadedRefSlopeCPerMin;
+        }
+
+        const hasSolarSignal = expectedOpenSlope >= 0.008;
+        const hasNightGradient = !isDay && (win[0].ta - tExt) >= 8.0 && typeof options.expectedOpenSlopeCPerMin === 'number';
+        if (!hasSolarSignal && !hasNightGradient) {
+            return { gesture: 'shutter_close', roomName, status: 'INOBSERVABLE', probability: 0, expectedOpenSlope: parseFloat(expectedOpenSlope.toFixed(4)), reason: 'insufficient_solar_signal' };
+        }
+
+        // CUSUM / Page-Hinkley sur le résidu thermique r(t) = pente_mes - pente_prévue_ouvert
+        let S = 0;
+        let cusumMax = 0;
+        let triggerTs = win[win.length - 1].ts;
+        for (let i = 1; i < win.length; i++) {
+            const dt = (win[i].ts - win[i - 1].ts) / 60000;
+            if (dt <= 0.1) continue;
+            const slopeMes = (win[i].ta - win[i - 1].ta) / dt;
+            const r = slopeMes - expectedOpenSlope;
+            S = Math.max(0, S + (-r - delta) * dt);
+            if (S > cusumMax) {
+                cusumMax = S;
+                triggerTs = win[i].ts;
+            }
+        }
+
+        const ratio = cusumMax / thresholdH;
+        let baseP = clampNum(ratio * 0.65, 0, 0.82);
+        const recentP1BoostApplied = Boolean(options.recentP1Match);
+        if (recentP1BoostApplied && ratio >= 0.65) baseP += 0.15;
+
+        const probability = parseFloat(clampNum(baseP, 0, 0.95).toFixed(2));
+        const status = classifyGestureDetection(probability, true);
+        return {
+            gesture: 'shutter_close',
+            roomName,
+            status,
+            probability,
+            cusumMax: parseFloat(cusumMax.toFixed(3)),
+            delta,
+            thresholdH,
+            expectedOpenSlope: parseFloat(expectedOpenSlope.toFixed(4)),
+            recentP1BoostApplied,
+            ts: triggerTs,
+            reason: status === 'DETECTED' ? 'cusum_closure_confirmed' : (status === 'ASK_CONFIRM' ? 'cusum_closure_partial' : 'cusum_below_threshold')
+        };
+    }
+
+    function getGestureEvents(statusFilter = null) {
+        const list = safeJsonGet(STORAGE_GESTURE_EVENTS, []);
+        const arr = Array.isArray(list) ? list : [];
+        if (!statusFilter) return arr;
+        return arr.filter(e => e && e.status === statusFilter);
+    }
+
+    function labelManualGestureForCalibration(actionKey, roomName, contextOpt = {}) {
+        if (!actionKey || !roomName) return null;
+        const isWin = WINDOW_GESTURE_KEYS.has(actionKey) || actionKey === 'window_open';
+        const isShut = SHUTTER_GESTURE_KEYS.has(actionKey) || actionKey === 'shutter_close';
+        if (!isWin && !isShut) return null;
+
+        const now = contextOpt.nowMs || Date.now();
+        const labels = safeJsonGet(STORAGE_GESTURE_LABELS, []);
+        const arr = Array.isArray(labels) ? labels : [];
+        const entry = {
+            ts: now,
+            roomName,
+            actionKey,
+            gesture: isWin ? 'window_open' : 'shutter_close',
+            source: contextOpt.source || 'manual'
+        };
+        arr.push(entry);
+        if (arr.length > 80) arr.splice(0, arr.length - 80);
+        safeJsonSet(STORAGE_GESTURE_LABELS, arr);
+
+        // Mise à jour progressive des facteurs d'étalonnage air / solaire de la pièce
+        const model = safeJsonGet(STORAGE_AI_MODEL, { rooms: {} });
+        model.rooms = model.rooms || {};
+        const r = model.rooms[roomName] || { samples: 0, learnedTauFactor: 1.0, confidencePct: 0, actionFactors: {} };
+        if (isWin) {
+            r.airExchangeLabels = (r.airExchangeLabels || 0) + 1;
+            const prevAir = (typeof r.learnedAirFactor === 'number') ? r.learnedAirFactor : 1.0;
+            const obsFactor = (typeof contextOpt.obsFactor === 'number' && !isNaN(contextOpt.obsFactor)) ? clampNum(contextOpt.obsFactor, 0.6, 1.5) : 1.0;
+            r.learnedAirFactor = parseFloat(((prevAir * 0.8) + (obsFactor * 0.2)).toFixed(3));
+        } else {
+            r.solarShutterLabels = (r.solarShutterLabels || 0) + 1;
+            const prevSol = (typeof r.learnedSolarFactor === 'number') ? r.learnedSolarFactor : 1.0;
+            const obsSol = (typeof contextOpt.obsFactor === 'number' && !isNaN(contextOpt.obsFactor)) ? clampNum(contextOpt.obsFactor, 0.6, 1.5) : 1.0;
+            r.learnedSolarFactor = parseFloat(((prevSol * 0.8) + (obsSol * 0.2)).toFixed(3));
+        }
+        model.rooms[roomName] = r;
+        safeJsonSet(STORAGE_AI_MODEL, model);
+        return entry;
+    }
+
+    function autoCompleteMatchingLifecycleAction(roomName, gestureType, nowMs, extraMeta = {}) {
+        const keySet = gestureType === 'window_open' ? WINDOW_GESTURE_KEYS : SHUTTER_GESTURE_KEYS;
+        const lifecycle = safeJsonGet('SOLSTICE_RECO_LIFECYCLE', { lastDate: new Date(nowMs).toISOString().slice(0, 10), recos: {} });
+        const checked = safeJsonGet('SOLSTICE_CHECKED_RECOS', {}) || {};
+        const scan = safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        let matchedItem = null;
+        Object.values(lifecycle.recos || {}).forEach(it => {
+            if (matchedItem || !it || it.status === 'completed') return;
+            if (it.zoneName === roomName && keySet.has(it.actionKey)) matchedItem = it;
+        });
+        if (!matchedItem) return null;
+        matchedItem.status = 'completed';
+        matchedItem.completedAt = nowMs;
+        matchedItem.autoDetected = true;
+        matchedItem.elapsedMin = matchedItem.appearedAt ? Math.max(0, Math.round((nowMs - matchedItem.appearedAt) / 60000)) : 0;
+        matchedItem.reactivityPercent = matchedItem.elapsedMin <= 15 ? 100 : (matchedItem.elapsedMin <= 30 ? 80 : 60);
+        if (extraMeta.estimatedDurationMin) matchedItem.detectedDurationMin = extraMeta.estimatedDurationMin;
+        checked[matchedItem.id] = true;
+        safeJsonSet('SOLSTICE_RECO_LIFECYCLE', lifecycle);
+        safeJsonSet('SOLSTICE_CHECKED_RECOS', checked);
+        try { registerActionBaseline(matchedItem, scan[roomName] || {}, scan.__ENV__ || {}); } catch (e) {}
+        recordNotificationEngagement('done', { actionKey: matchedItem.actionKey, zoneName: roomName, elapsedMin: matchedItem.elapsedMin, reactivityPercent: matchedItem.reactivityPercent, autoDetected: true }, nowMs);
+        return matchedItem;
+    }
+
+    function evaluateRoomGestures(houseConfig, scanData, envData = {}, historyOpt = null, nowMs = Date.now()) {
+        const cfg = houseConfig || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanData || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const hist = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const cutoffMs = nowMs - (60 * 60000);
+        const events = getGestureEvents();
+        const engState = safeJsonGet('SOLSTICE_RECO_LIFECYCLE', { recos: {} });
+        const notifLog = safeJsonGet(STORAGE_NOTIF_LOG, []);
+        const results = [];
+
+        Object.entries(cfg).forEach(([zId, zone]) => {
+            if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return;
+            if (isOutdoorOrBuffer(zone.name, zone, false)) return;
+            const rName = zone.name;
+
+            const samples = [];
+            (hist || []).forEach(pt => {
+                if (!pt || typeof pt.ts !== 'number' || pt.ts < cutoffMs || pt.ts > nowMs) return;
+                const rr = pt.rooms?.[rName];
+                if (rr && typeof rr.ta === 'number') {
+                    samples.push({ ts: pt.ts, ta: rr.ta, rh: rr.rh ?? 50, ah: rr.ah });
+                }
+            });
+            const cur = scan[rName];
+            if (cur && typeof cur.ta === 'number') {
+                const curTs = (typeof cur.lastSeenTs === 'number' && cur.lastSeenTs <= nowMs + 60000) ? cur.lastSeenTs : nowMs;
+                if (!samples.length || Math.abs(curTs - samples[samples.length - 1].ts) > 30000) {
+                    samples.push({ ts: curTs, ta: cur.ta, rh: cur.rh ?? 50 });
+                }
+            }
+
+            const hasRecentP1 = (keySet) => {
+                const hasPending = Object.values(engState?.recos || {}).some(it => it && it.status !== 'completed' && it.level === 1 && it.zoneName === rName && keySet.has(it.actionKey));
+                const hasRecentNotif = (Array.isArray(notifLog) ? notifLog : []).some(n => n && (nowMs - (n.ts || 0)) < 3600000 && keySet.has(n.actionKey));
+                return hasPending || hasRecentNotif;
+            };
+
+            const winRes = detectWindowOpeningOLS(rName, samples, envData, { nowMs, recentP1Match: hasRecentP1(WINDOW_GESTURE_KEYS) });
+            const shutRes = detectShutterClosureCUSUM(rName, zone, samples, envData, { nowMs, recentP1Match: hasRecentP1(SHUTTER_GESTURE_KEYS) });
+
+            [winRes, shutRes].forEach(res => {
+                results.push(res);
+                if (res.status === 'INOBSERVABLE') return;
+                // Déduplication 45 min par pièce + geste
+                const dup = events.some(ev => ev && ev.roomName === rName && ev.gesture === res.gesture && (nowMs - (ev.ts || 0)) < 45 * 60000);
+                if (dup) return;
+
+                const evObj = {
+                    id: `gst_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+                    ts: res.ts || nowMs,
+                    roomName: rName,
+                    gesture: res.gesture,
+                    probability: res.probability,
+                    status: res.status === 'DETECTED' ? 'auto_detected' : 'ask_confirm',
+                    estimatedDurationMin: res.estimatedDurationMin || null,
+                    reboundDetected: Boolean(res.reboundDetected),
+                    autoValidatedActionId: null
+                };
+                if (res.status === 'DETECTED') {
+                    const matched = autoCompleteMatchingLifecycleAction(rName, res.gesture, nowMs, { estimatedDurationMin: res.estimatedDurationMin });
+                    if (matched) evObj.autoValidatedActionId = matched.id;
+                    labelManualGestureForCalibration(res.gesture, rName, { source: 'auto_detected', nowMs });
+                }
+                events.push(evObj);
+            });
+        });
+
+        if (events.length > 60) events.splice(0, events.length - 60);
+        safeJsonSet(STORAGE_GESTURE_EVENTS, events);
+        return results;
+    }
+
+    function resolveGestureConfirmation(eventId, decision = 'dismiss', nowMs = Date.now()) {
+        const events = getGestureEvents();
+        const ev = events.find(e => e && e.id === eventId);
+        if (!ev) return null;
+        if (decision === 'yes') {
+            ev.status = 'confirmed';
+            ev.resolvedAt = nowMs;
+            const matched = autoCompleteMatchingLifecycleAction(ev.roomName, ev.gesture, nowMs, { estimatedDurationMin: ev.estimatedDurationMin });
+            if (matched) ev.autoValidatedActionId = matched.id;
+            labelManualGestureForCalibration(ev.gesture, ev.roomName, { source: 'user_confirmed', nowMs });
+            if (typeof window !== 'undefined' && typeof window.showSolsticeToast === 'function') {
+                window.showSolsticeToast(`✅ Merci ! Geste confirmé dans ${ev.roomName}.`, 'success', 3000);
+            }
+        } else if (decision === 'no') {
+            ev.status = 'rejected';
+            ev.resolvedAt = nowMs;
+        } else {
+            ev.status = 'dismissed';
+            ev.resolvedAt = nowMs;
+        }
+        safeJsonSet(STORAGE_GESTURE_EVENTS, events);
+        if (typeof document !== 'undefined') {
+            renderTodayGestureConfirmations(nowMs);
+            try { updateGlobalActionBadge(); } catch (e) {}
+        }
+        return ev;
+    }
+
+    function renderTodayGestureConfirmations(nowMs = Date.now()) {
+        const el = document.getElementById('today-gesture-confirm-section');
+        if (!el) return [];
+        const cutoff = nowMs - (2 * 3600000);
+        const recent = getGestureEvents().filter(e => e && (e.ts || 0) >= cutoff && (e.status === 'ask_confirm' || e.status === 'auto_detected')).slice(-3).reverse();
+        if (recent.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return [];
+        }
+        el.style.display = 'flex';
+        el.className = 'flex flex-col gap-2';
+        el.innerHTML = recent.map(e => {
+            const eid = String(e.id).replace(/'/g, "\\'");
+            const isWin = e.gesture === 'window_open';
+            const gIco = isWin ? '🪟' : '🛡️';
+            const gTxt = isWin ? `Fenêtre ouverte${e.estimatedDurationMin ? ` (~${e.estimatedDurationMin} min)` : ''}` : 'Fermeture de volets';
+            if (e.status === 'auto_detected') {
+                return `<div class="rounded-2xl bg-emerald-950/35 border border-emerald-500/40 px-4 py-2.5 text-xs text-emerald-100 flex items-center justify-between gap-2">
+                    <span>✨ <strong>Geste détecté automatiquement :</strong> ${gIco} <strong>${e.roomName}</strong> — ${gTxt} · Validé &amp; preuve en cours</span>
+                </div>`;
+            }
+            return `<div class="rounded-2xl bg-sky-950/45 border border-sky-400/45 px-4 py-3 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-xl shrink-0">${gIco}</span>
+                    <span><strong>${e.roomName}</strong> : avez-vous fait <strong>${gTxt.toLowerCase()}</strong> ? <span class="text-sky-300/80">(${Math.round((e.probability || 0) * 100)}%)</span></span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="window.SolsticeInsights?.resolveGestureConfirmation('${eid}','yes')" class="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] border-0 cursor-pointer">✅ Oui</button>
+                    <button type="button" onclick="window.SolsticeInsights?.resolveGestureConfirmation('${eid}','no')" class="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-600 cursor-pointer">✕ Non</button>
+                    <button type="button" onclick="window.SolsticeInsights?.resolveGestureConfirmation('${eid}','dismiss')" class="px-2 py-1 rounded-full bg-transparent text-slate-400 hover:text-white font-bold text-xs border-0 cursor-pointer" aria-label="Ignorer">×</button>
+                </div>
+            </div>`;
+        }).join('');
+        return recent;
+    }
+
+    // ========================================================================
     // 4A-ter. ONBOARDING 4 ÉTAPES (AVEC CAPTEURS PHYSIQUES) & RÉGLAGES NOTIFS
     // ========================================================================
     let onboardingStep = 1;
@@ -3686,6 +4242,18 @@ serve(async (req) => {
             if (activeFilter !== 'all' && pr.zoneName !== activeFilter) return;
             events.push({ ts: pr.startedAt, label: `${pr.zoneName} · ${pr.actionKey}`, type: 'action', room: pr.zoneName });
         });
+        getGestureEvents().forEach(ge => {
+            if (!ge || typeof ge.ts !== 'number' || ge.ts < cutoffMs) return;
+            if (ge.status !== 'auto_detected' && ge.status !== 'confirmed') return;
+            if (activeFilter !== 'all' && ge.roomName !== activeFilter) return;
+            const gLabel = ge.gesture === 'window_open' ? 'Fenêtre ouverte' : 'Volets fermés';
+            events.push({
+                ts: ge.ts,
+                label: `${ge.roomName} · ${gLabel} (${ge.status === 'auto_detected' ? 'détecté' : 'confirmé'})`,
+                type: ge.gesture === 'window_open' ? 'gesture_window' : 'gesture_shutter',
+                room: ge.roomName
+            });
+        });
 
         const n = points.length;
         return {
@@ -3810,13 +4378,14 @@ serve(async (req) => {
             if (p.ahExt !== null) ahExtPts.push(`${x},${toY2(p.ahExt).toFixed(1)}`);
         });
 
-        // Repères verticaux événements synchronisés
+        // Repères verticaux événements synchronisés (preuves + gestes Lot 3)
         const evLines1 = [], evLines2 = [];
         (data.events || []).slice(-8).forEach(ev => {
             const x = toX(ev.ts, 0).toFixed(1);
-            const col = ev.type === 'action' ? '#10B981' : '#F59E0B';
-            evLines1.push(`<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH1}" stroke="${col}" stroke-width="1" stroke-dasharray="2 3" opacity="0.65"><title>${ev.label}</title></line>`);
-            evLines2.push(`<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH2}" stroke="${col}" stroke-width="1" stroke-dasharray="2 3" opacity="0.65"><title>${ev.label}</title></line>`);
+            const col = ev.type === 'action' ? '#10B981' : (ev.type === 'gesture_window' ? '#38BDF8' : (ev.type === 'gesture_shutter' ? '#A78BFA' : '#F59E0B'));
+            const iconTxt = ev.type === 'gesture_window' ? '🪟' : (ev.type === 'gesture_shutter' ? '🛡️' : '');
+            evLines1.push(`<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH1}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 3" opacity="0.72"><title>${ev.label}</title></line>${iconTxt ? `<text x="${x}" y="${padT + 9}" text-anchor="middle" font-size="9"><title>${ev.label}</title>${iconTxt}</text>` : ''}`);
+            evLines2.push(`<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH2}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 3" opacity="0.72"><title>${ev.label}</title></line>`);
         });
 
         // Axe X partagé
@@ -3986,6 +4555,7 @@ serve(async (req) => {
             checked[id] = true;
             registerActionBaseline(item, scan[rName] || {}, scan.__ENV__ || {});
             recordNotificationEngagement('done', { actionKey, zoneName: rName, elapsedMin: item.elapsedMin, reactivityPercent: 100 }, now);
+            labelManualGestureForCalibration(actionKey, rName, { source: 'manual_hero', nowMs: now });
         });
 
         safeJsonSet('SOLSTICE_RECO_LIFECYCLE', lifecycle);
@@ -4990,6 +5560,7 @@ serve(async (req) => {
         try { renderTodayHealthAlerts(houseConfig, scanData, envData); } catch (e) { console.warn('[SolsticeInsights] health:', e); }
         try { renderTodayBedtimeSleep(houseConfig, scanData, envData); } catch (e) { console.warn('[SolsticeInsights] sleep:', e); }
         try { renderTodayAIAnomalies(); } catch (e) { console.warn('[SolsticeInsights] ai-anomalies:', e); }
+        try { renderTodayGestureConfirmations(); } catch (e) { console.warn('[SolsticeInsights] gestures:', e); }
         try { renderTodayFeedbackStrip(houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] feedback:', e); }
         try { renderTodayHighlights(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] highlights:', e); }
         try { renderTodayRoomsGrid(metrics, envData, houseConfig, scanData); } catch (e) { console.warn('[SolsticeInsights] rooms:', e); }
@@ -5471,6 +6042,16 @@ serve(async (req) => {
         renderTodayHeroCard,
         renderTodayFeedbackStrip,
         renderTodayAIAnomalies,
+        computeAbsoluteHumidityMT,
+        computeRollingOLS,
+        classifyGestureDetection,
+        detectWindowOpeningOLS,
+        detectShutterClosureCUSUM,
+        evaluateRoomGestures,
+        getGestureEvents,
+        resolveGestureConfirmation,
+        labelManualGestureForCalibration,
+        renderTodayGestureConfirmations,
         estimateHeroActionImpact,
         updateGlobalActionBadge,
         renderTodayOnboardingCard,

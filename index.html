@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Accueil</title>
 
-    <link rel="stylesheet" href="style.css?v=7.40">
+    <link rel="stylesheet" href="style.css?v=7.41">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -131,6 +131,9 @@
 
             <!-- VÉRIFICATION D'ANOMALIE IA DÉDIÉE (UNIQUEMENT SUR L'ACCUEIL) -->
             <section id="today-ai-anomaly-section" style="display:none;" aria-label="Vérification du modèle thermique"></section>
+
+            <!-- DÉTECTION AUTOMATIQUE DE GESTES (LOT 3 : INLINE NON MODAL) -->
+            <section id="today-gesture-confirm-section" style="display:none;" aria-label="Détection automatique de gestes"></section>
 
             <!-- BLOC 3 : RÉTROACTION (MASQUÉ SI VIDE) -->
             <section id="today-feedback-strip" style="display:none;" class="flex-col gap-2" aria-label="Suivi de vos derniers gestes"></section>
@@ -267,8 +270,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Confort thermique &amp; jumeau numérique multi-pièces</p>
     </footer>
 
-    <script src="insights.js?v=7.40" defer></script>
-    <script src="engine.js?v=7.40" defer></script>
+    <script src="insights.js?v=7.41" defer></script>
+    <script src="engine.js?v=7.41" defer></script>
     <script>
         function voirBilan() {
             sessionStorage.setItem('currentZoneId', 'all');
