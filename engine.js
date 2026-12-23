@@ -482,36 +482,61 @@ function getZoneConfigByName(roomName) {
     return Object.values(GLOBAL_HOUSE_CONFIG).find(z => z.name === roomName); 
 }
 
+function hasIndoorRoomKeyword(lowName) {
+    if (!lowName) return false;
+    return /\b(chambre|salon|s[ée]jour|cuisine|bureau|salle|sdb|bain|couloir|entr[ée]e|wc|toilette|grenier|combles|cave|garage|cellier|buanderie|v[ée]randa|loggia|dressing|palier)\b/i.test(lowName);
+}
+
 function isOutdoorZone(nomPiece, zoneConfig) {
+    const usages = (zoneConfig && Array.isArray(zoneConfig.usages)) ? zoneConfig.usages : [];
+    if (usages.includes('outdoor')) {
+        return true;
+    }
+    const hasIndoorUsage = usages.some(u => ['living', 'bedroom', 'kitchen', 'bathroom', 'office', 'buffer', 'veranda', 'loggia', 'dining', 'corridor'].includes(u));
+    if (hasIndoorUsage) {
+        return false;
+    }
     if (nomPiece) {
         const low = nomPiece.toLowerCase();
+        if (hasIndoorRoomKeyword(low)) {
+            return false;
+        }
         if (low.includes('extér') || low.includes('exter') || low.includes('jardin') || low.includes('rue') || low.includes('goutti') || low.includes('appui')) {
             return true;
         }
-    }
-    if (zoneConfig && Array.isArray(zoneConfig.usages) && zoneConfig.usages.includes('outdoor')) {
-        return true;
     }
     return false;
 }
 
 // ------------------------------------------------------------
-// CAPTEURS EXTÉRIEURS IN SITU : JARDIN (OMBREGÉ/AIR) & RUE (ENSOLEILLÉ)
+// CAPTEURS EXTÉRIEURS IN SITU : JARDIN (OMBRAGÉ/AIR) & RUE (ENSOLEILLÉ)
 // ------------------------------------------------------------
+function findZoneCfgForOutdoorName(nom) {
+    const cfg = GLOBAL_HOUSE_CONFIG.zones || GLOBAL_HOUSE_CONFIG || {};
+    for (const [k, z] of Object.entries(cfg)) {
+        if (k === 'global' || !z || typeof z !== 'object') continue;
+        if ((z.name || z.nom || k) === nom) return z;
+    }
+    return null;
+}
+
 function getOutdoorGardenSensor() {
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
         if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
+        const zCfg = findZoneCfgForOutdoorName(nom);
+        if (!isOutdoorZone(nom, zCfg) || hasIndoorRoomKeyword(low)) continue;
         if ((low.includes('jardin') || low.includes('gouttiere') || low.includes('gouttière')) && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
         }
     }
     const cfg = GLOBAL_HOUSE_CONFIG.zones || GLOBAL_HOUSE_CONFIG || {};
     for (const [k, z] of Object.entries(cfg)) {
-        if (!z) continue;
+        if (k === 'global' || !z || typeof z !== 'object') continue;
+        const roomName = z.name || z.nom || k;
         const low = ((z.name || '') + ' ' + (z.id || '') + ' ' + (z.sensorName || '')).toLowerCase();
+        if (!isOutdoorZone(roomName, z) || hasIndoorRoomKeyword(low)) continue;
         if (low.includes('jardin') || low.includes('gouttiere') || low.includes('gouttière')) {
-            const roomName = z.name || z.nom || k;
             const data = DONNEES_HABITAT[roomName];
             if (data && typeof data.ta === 'number' && !isNaN(data.ta)) {
                 return { name: roomName, ta: data.ta, rh: data.rh, data };
@@ -521,6 +546,8 @@ function getOutdoorGardenSensor() {
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
         if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
+        const zCfg = findZoneCfgForOutdoorName(nom);
+        if (!isOutdoorZone(nom, zCfg) || hasIndoorRoomKeyword(low)) continue;
         if ((low.includes('extér') || low.includes('exter')) && !low.includes('rue') && !low.includes('appui') && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
         }
@@ -532,16 +559,19 @@ function getOutdoorStreetSensor() {
     for (const [nom, data] of Object.entries(DONNEES_HABITAT || {})) {
         if (nom.startsWith('__')) continue;
         const low = nom.toLowerCase();
+        const zCfg = findZoneCfgForOutdoorName(nom);
+        if (!isOutdoorZone(nom, zCfg) || hasIndoorRoomKeyword(low)) continue;
         if ((low.includes('rue') || low.includes('appui') || low.includes('fenetre rue') || low.includes('fenêtre rue')) && data && typeof data.ta === 'number' && !isNaN(data.ta)) {
             return { name: nom, ta: data.ta, rh: data.rh, data };
         }
     }
     const cfg = GLOBAL_HOUSE_CONFIG.zones || GLOBAL_HOUSE_CONFIG || {};
     for (const [k, z] of Object.entries(cfg)) {
-        if (!z) continue;
+        if (k === 'global' || !z || typeof z !== 'object') continue;
+        const roomName = z.name || z.nom || k;
         const low = ((z.name || '') + ' ' + (z.id || '') + ' ' + (z.sensorName || '')).toLowerCase();
+        if (!isOutdoorZone(roomName, z) || hasIndoorRoomKeyword(low)) continue;
         if (low.includes('rue') || low.includes('appui') || low.includes('fenetre rue') || low.includes('fenêtre rue')) {
-            const roomName = z.name || z.nom || k;
             const data = DONNEES_HABITAT[roomName];
             if (data && typeof data.ta === 'number' && !isNaN(data.ta)) {
                 return { name: roomName, ta: data.ta, rh: data.rh, data };
@@ -551,7 +581,7 @@ function getOutdoorStreetSensor() {
     return null;
 }
 
-function getEffectiveOutdoorAir() {
+function getEffectiveOutdoorAir(nowMsOpt) {
     const garden = getOutdoorGardenSensor();
     const street = getOutdoorStreetSensor();
 
@@ -559,30 +589,36 @@ function getEffectiveOutdoorAir() {
     const rhAir = (garden && typeof garden.rh === 'number') ? garden.rh : outdoorHumidity;
     const ahAir = calculateAbsoluteHumidity(tAir, rhAir);
 
-    const deltaSun = (street && garden) ? parseFloat((street.ta - garden.ta).toFixed(1)) : 0;
-    
-    // Qualification physique de l'éclairage selon l'écart Rue - Jardin :
-    // - Faible (< 2.0 °C) : Ciel couvert / nuages denses / nuit
-    // - Modéré (2.0 à 3.9 °C) : Éclairage diffus / ciel voilé / soleil rasant
-    // - Fort (>= 4.0 °C) : Soleil direct franc non ambigu
-    let sunNature = 'couvert';
-    let sunFactor = 0.15;
-    if (deltaSun >= 4.0) {
-        sunNature = 'direct';
-        sunFactor = 1.0;
-    } else if (deltaSun >= 2.0) {
-        sunNature = 'diffus';
-        sunFactor = 0.45;
-    } else {
-        const isSunnyApi = (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
-        if (isSunnyApi) {
+    const refDate = (typeof nowMsOpt === 'number') ? new Date(nowMsOpt) : new Date();
+    const nowH = refDate.getHours() + (refDate.getMinutes() / 60);
+    const sunriseH = window.solsticeEphemeris?.sunriseHour ?? 7.5;
+    const sunsetH = window.solsticeEphemeris?.sunsetHour ?? 17.5;
+    const isDayNow = (nowH >= sunriseH && nowH < sunsetH);
+
+    // La nuit, il n'y a jamais de rayonnement solaire direct sur la façade (écart résiduel éventuel ignoré).
+    const rawDelta = (street && garden) ? parseFloat((street.ta - garden.ta).toFixed(1)) : 0;
+    const deltaSun = isDayNow ? Math.max(0, rawDelta) : 0;
+
+    let sunNature = isDayNow ? 'couvert' : 'nuit';
+    let sunFactor = isDayNow ? 0.15 : 0;
+    if (isDayNow) {
+        if (deltaSun >= 4.0) {
+            sunNature = 'direct';
+            sunFactor = 1.0;
+        } else if (deltaSun >= 2.0) {
             sunNature = 'diffus';
-            sunFactor = 0.40;
+            sunFactor = 0.45;
+        } else {
+            const isSunnyApi = (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
+            if (isSunnyApi) {
+                sunNature = 'diffus';
+                sunFactor = 0.40;
+            }
         }
     }
 
-    const hasDirectSun = sunNature === 'direct';
-    const hasDiffuseSun = sunNature === 'diffus' || sunNature === 'direct';
+    const hasDirectSun = isDayNow && (sunNature === 'direct');
+    const hasDiffuseSun = isDayNow && (sunNature === 'diffus' || sunNature === 'direct');
 
     return {
         tAir,
@@ -590,6 +626,7 @@ function getEffectiveOutdoorAir() {
         ahAir,
         gardenSensor: garden,
         streetSensor: street,
+        isDay: isDayNow,
         deltaSun,
         sunNature,
         sunFactor,
@@ -4709,13 +4746,17 @@ function updateLiveActionNotificationBanner(metrics) {
 
     const totalActionsCount = Array.from(actionGroups.values()).reduce((acc, g) => acc + g.rooms.length, 0);
 
-    const navBadge = document.getElementById('nav-action-badge');
-    if (navBadge) {
-        if (totalActionsCount > 0) {
-            navBadge.textContent = `🔔 ${totalActionsCount}`;
-            navBadge.classList.remove('hidden');
-        } else {
-            navBadge.classList.add('hidden');
+    if (window.SolsticeInsights && typeof window.SolsticeInsights.updateGlobalActionBadge === 'function') {
+        window.SolsticeInsights.updateGlobalActionBadge(totalActionsCount);
+    } else {
+        const navBadge = document.getElementById('nav-action-badge');
+        if (navBadge) {
+            if (totalActionsCount > 0) {
+                navBadge.textContent = `🔔 ${totalActionsCount}`;
+                navBadge.classList.remove('hidden');
+            } else {
+                navBadge.classList.add('hidden');
+            }
         }
     }
 

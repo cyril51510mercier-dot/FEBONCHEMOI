@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Analyse &amp; Jumeau thermique</title>
 
-    <link rel="stylesheet" href="style.css?v=7.39">
+    <link rel="stylesheet" href="style.css?v=7.40">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -52,7 +52,10 @@
                     <nav class="solstice-app-nav" aria-label="Navigation Solstice">
                         <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Accueil</span></a>
                         <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                        <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Actions</span></a>
+                        <a href="reco.html" class="solstice-app-tab">
+                            <span>📋</span><span>Actions</span>
+                            <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
+                        </a>
                         <span class="solstice-app-tab is-active" aria-current="page"><span>📈</span><span>Analyse</span></span>
                         <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                         <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
@@ -80,18 +83,7 @@
                 <button type="button" onclick="window.SolsticeInsights?.openPrintableReport?.()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">📄 Rapport PDF</button>
             </div>
 
-            <!-- 3. COURBES D'ÉVOLUTION SYNCHRONISÉES (TEMPÉRATURES & HUMIDITÉ ABSOLUE) -->
-            <details open class="rounded-2xl bg-slate-950/60 border border-slate-800/90 p-4">
-                <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-sky-300 hover:text-white select-none flex items-center justify-between">
-                    <span>📈 Courbes d'évolution (Températures &amp; Humidité absolue)</span>
-                    <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
-                </summary>
-                <div id="history-chart-container" class="pt-3 text-xs text-slate-300">
-                    Chargement des courbes d'historique...
-                </div>
-            </details>
-
-            <!-- 4. JUMEAU THERMIQUE 2D (COUPE ARCHITECTURALE CAD SVG HD) & DIAGNOSTIC -->
+            <!-- 3. JUMEAU THERMIQUE 2D (COUPE ARCHITECTURALE CAD SVG HD) & DIAGNOSTIC (EN PREMIER) -->
             <details open class="rounded-2xl bg-slate-950/60 border border-slate-800/90 p-4 flex flex-col gap-3">
                 <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-amber-300 hover:text-white select-none flex items-center justify-between">
                     <span>🏠 Jumeau thermique 2D &amp; Diagnostic du bâtiment</span>
@@ -173,7 +165,7 @@
                         <p class="text-slate-200 leading-relaxed text-xs sm:text-sm m-0" id="txt-summary">Chargement du diagnostic...</p>
                     </div>
 
-                    <!-- 5. 3 CARTES DIAGNOSTIC : TENDANCE | EFFORT 24H | RÉVEIL 07H -->
+                    <!-- 4. 3 CARTES DIAGNOSTIC : TENDANCE | EFFORT 24H | RÉVEIL 07H -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div id="balance-verdict-box" class="rounded-xl bg-sky-950/30 border border-sky-500/35 p-3.5">
                             <div class="flex items-center justify-between gap-2"><span id="txt-balance-verdict-title" class="text-xs font-extrabold text-sky-200">🔵 Tendance</span><strong id="txt-kw-flux" class="text-base font-black text-sky-400">-- °C/h</strong></div>
@@ -188,9 +180,17 @@
                             <div id="txt-autonomy-inline" class="text-[11px] text-slate-300 pt-1.5 mt-1.5 border-t border-purple-500/20">⏳ Calcul autonomie...</div>
                         </div>
                     </div>
+                </div>
+            </details>
 
-                    <div id="compact-autonomy-strip" class="text-xs text-slate-300"></div>
-                    <div id="timeline-48h-container" class="text-xs text-slate-300"></div>
+            <!-- 5. COURBES D'ÉVOLUTION SYNCHRONISÉES (TEMPÉRATURES & HUMIDITÉ ABSOLUE) -->
+            <details open class="rounded-2xl bg-slate-950/60 border border-slate-800/90 p-4">
+                <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-sky-300 hover:text-white select-none flex items-center justify-between">
+                    <span>📈 Courbes d'évolution (Températures &amp; Humidité absolue)</span>
+                    <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
+                </summary>
+                <div id="history-chart-container" class="pt-3 text-xs text-slate-300">
+                    Chargement des courbes d'historique...
                 </div>
             </details>
 
@@ -308,10 +308,11 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
-    <script src="insights.js?v=7.39" defer></script>
-    <script src="engine.js?v=7.39" defer></script>
+    <script src="insights.js?v=7.40" defer></script>
+    <script src="engine.js?v=7.40" defer></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}
             try { if (typeof recalculerToutLeDashboard === 'function') recalculerToutLeDashboard(); } catch (e) {}
             try { window.SolsticeInsights?.refreshIndex?.(); } catch (e) {}
         });

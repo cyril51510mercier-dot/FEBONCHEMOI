@@ -27,8 +27,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <link rel="stylesheet" href="style.css?v=7.39">
-    <script src="insights.js?v=7.39"></script>
+    <link rel="stylesheet" href="style.css?v=7.40">
+    <script src="insights.js?v=7.40"></script>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
@@ -50,7 +50,10 @@
             <nav class="solstice-app-nav" aria-label="Navigation Solstice">
                 <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Accueil</span></a>
                 <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                <a href="reco.html" class="solstice-app-tab"><span>📋</span><span>Actions</span></a>
+                <a href="reco.html" class="solstice-app-tab">
+                    <span>📋</span><span>Actions</span>
+                    <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
+                </a>
                 <a href="analyse.html" class="solstice-app-tab"><span>📈</span><span>Analyse</span></a>
                 <button type="button" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
                 <span class="solstice-app-nav-sep" aria-hidden="true"></span>
@@ -570,7 +573,7 @@
     </center>
     </main>
 
-    <script src="engine.js?v=7.39"></script>
+    <script src="engine.js?v=7.40"></script>
     <script>
         if (typeof SolsticeStore === 'undefined') {
             window.SolsticeStore = {
@@ -1552,5 +1555,10 @@
             </div>
         </div>
     </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}
+        });
+    </script>
 </body>
 </html>

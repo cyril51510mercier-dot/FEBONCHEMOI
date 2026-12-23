@@ -21,7 +21,7 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
     <title>SOLSTICE • Actions &amp; Économies</title>
-    <link rel="stylesheet" href="style.css?v=7.39">
+    <link rel="stylesheet" href="style.css?v=7.40">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config = { corePlugins: { preflight: false } };</script>
     <style>
@@ -125,7 +125,10 @@
                 <nav class="solstice-app-nav" aria-label="Navigation Solstice">
                     <a href="index.html" class="solstice-app-tab"><span>🏠</span><span>Accueil</span></a>
                     <a href="pieces.html" class="solstice-app-tab"><span>🏡</span><span>Pièces</span></a>
-                    <span class="solstice-app-tab is-active" aria-current="page"><span>📋</span><span>Actions</span></span>
+                    <span class="solstice-app-tab is-active" aria-current="page">
+                        <span>📋</span><span>Actions</span>
+                        <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
+                    </span>
                     <a href="analyse.html" class="solstice-app-tab"><span>📈</span><span>Analyse</span></a>
                     <span class="solstice-app-nav-sep" aria-hidden="true"></span>
                     <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
@@ -320,8 +323,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
-    <script src="insights.js?v=7.39"></script>
-    <script src="engine.js?v=7.39"></script>
-    <script src="reco.js?v=7.39"></script>
+    <script src="insights.js?v=7.40"></script>
+    <script src="engine.js?v=7.40"></script>
+    <script src="reco.js?v=7.40"></script>
 </body>
 </html>

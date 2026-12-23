@@ -2319,6 +2319,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const immediateList = (pendingRecs || []).filter(r => r.level === 1);
             const scheduledList = (pendingRecs || []).filter(r => r.level >= 2);
+            window.SolsticeInsights?.updateGlobalActionBadge?.(immediateList.length);
 
             if (immediateList.length === 0) {
                 hubEl.innerHTML = `

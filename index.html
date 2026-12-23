@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Accueil</title>
 
-    <link rel="stylesheet" href="style.css?v=7.39">
+    <link rel="stylesheet" href="style.css?v=7.40">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -129,8 +129,11 @@
             <!-- SYNTHÈSE SOMMEIL DES CHAMBRES (DÈS 19H) -->
             <section id="today-bedtime-sleep" style="display:none;" aria-label="Confort de sommeil ce soir"></section>
 
-            <!-- BLOC 3 : RÉTROACTION & VÉRIFICATION D'ANOMALIE IA (MASQUÉ SI VIDE) -->
-            <section id="today-feedback-strip" style="display:none;" class="flex-col gap-2" aria-label="Suivi de vos derniers gestes et vérification du modèle"></section>
+            <!-- VÉRIFICATION D'ANOMALIE IA DÉDIÉE (UNIQUEMENT SUR L'ACCUEIL) -->
+            <section id="today-ai-anomaly-section" style="display:none;" aria-label="Vérification du modèle thermique"></section>
+
+            <!-- BLOC 3 : RÉTROACTION (MASQUÉ SI VIDE) -->
+            <section id="today-feedback-strip" style="display:none;" class="flex-col gap-2" aria-label="Suivi de vos derniers gestes"></section>
 
             <!-- BLOC 4 : TOP CONFORT & VIGILANCE (REMPLACE LA GRILLE COMPLÈTE) -->
             <section aria-label="Repères pièces" class="flex flex-col gap-2.5">
@@ -264,8 +267,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Confort thermique &amp; jumeau numérique multi-pièces</p>
     </footer>
 
-    <script src="insights.js?v=7.39" defer></script>
-    <script src="engine.js?v=7.39" defer></script>
+    <script src="insights.js?v=7.40" defer></script>
+    <script src="engine.js?v=7.40" defer></script>
     <script>
         function voirBilan() {
             sessionStorage.setItem('currentZoneId', 'all');
@@ -277,6 +280,7 @@
         }
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof updateHeatingSeasonDisplay === 'function') updateHeatingSeasonDisplay();
+            try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}
             try { window.SolsticeInsights?.refreshIndex?.(); } catch (e) {}
         });
     </script>
