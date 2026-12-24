@@ -21,7 +21,7 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
     <title>SOLSTICE • Actions &amp; Économies</title>
-    <link rel="stylesheet" href="style.css?v=7.43">
+    <link rel="stylesheet" href="style.css?v=7.44">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config = { corePlugins: { preflight: false } };</script>
     <style>
@@ -141,21 +141,8 @@
             </div>
         </header>
 
-        <!-- 2. BANDEAU STATUT COMPACT -->
-        <div class="status-settings-row">
-            <div class="pole-box pole-status" style="flex:1; justify-content: space-between;">
-                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                    <span class="pole-tag">État</span>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold inline-flex items-center gap-1">📍 <span id="summary-city-name" class="text-amber-300 font-bold">Reims</span></span>
-                    <span id="heating-season-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-900/80 text-slate-200">⏳ Analyse...</span>
-                    <span id="profileIndicator" class="hidden sm:inline text-slate-400">⚖️ Gestes passifs prioritaires</span>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <span id="reco-mode-badge" class="mode-badge-pill">🏠 Normal</span>
-                    <a href="analyse.html" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-bold no-underline">📈 Courbes &amp; 2D →</a>
-                </div>
-            </div>
-        </div>
+        <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE -->
+        <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin-top:-6px;"></div>
 
         <!-- 3. BANDEAU KPI ÉPURÉ : 2 CARTES SOBRES (RÉGULARITÉ | ÉCONOMIES €) -->
         <div class="hud-cockpit-strip">
@@ -172,6 +159,7 @@
                     <div id="accordageBar" class="hud-progress-fill" style="width: 50%;"></div>
                     <div id="scoreBar" style="display: none;"></div>
                 </div>
+                <p id="disp-regularity-explain" style="margin:6px 0 0 0; font-size:0.74rem; color:#94A3B8; line-height:1.4;">Mesure la stabilité de vos pièces en zone de confort et votre rapidité d'action.</p>
             </div>
 
             <div class="hud-col">
@@ -179,9 +167,11 @@
                     <span class="hud-col-icon">💶</span>
                     <span class="hud-col-title">Économies estimées</span>
                 </div>
-                <div class="hud-col-main">
+                <div class="hud-col-main" style="align-items:baseline; gap:10px; flex-wrap:wrap;">
                     <div id="disp-daily-savings-eur" class="hud-val-highlight">0,00 €</div>
+                    <span style="font-size:0.76rem; color:#94A3B8; font-weight:600;">aujourd'hui</span>
                 </div>
+                <div id="disp-monthly-savings-eur" style="font-size:0.84rem; color:#94A3B8; margin-top:4px;">Cumul du mois : <strong style="color:#6EE7B7;">0,00 €</strong></div>
             </div>
 
             <!-- Éléments techniques masqués pour rétrocompatibilité interne reco.js -->
@@ -246,6 +236,14 @@
                 <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
             </div>
             <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">📍 Localisation &amp; Météo</div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <input type="text" id="location" placeholder="Saisir une ville (ex : Reims)..." aria-label="Ville" style="flex:1; min-width:150px; background:#020617; border:1px solid #334155; border-radius:11px; padding:8px 12px; font-size:0.8rem; color:#FFFFFF; outline:none;" onkeydown="if(event.key==='Enter') rechercherMeteo?.()">
+                    <button id="getWeatherButton" type="button" onclick="rechercherMeteo?.()" style="background:#F59E0B; color:#020617; font-weight:800; border-radius:11px; padding:8px 12px; font-size:0.8rem; border:none; cursor:pointer;">Valider</button>
+                    <button id="geoLocateButton" type="button" onclick="geolocaliserMeteo?.()" style="background:#1E293B; color:#7DD3FC; border:1px solid #475569; border-radius:11px; padding:8px 12px; font-size:0.8rem; font-weight:700; cursor:pointer;">🎯 GPS</button>
+                </div>
+            </div>
+            <div class="solstice-settings-block">
                 <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Vie du logement</div>
                 <label class="solstice-settings-row">
                     <div>
@@ -268,16 +266,6 @@
                     </div>
                     <span class="solstice-switch"><input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)"><span class="solstice-switch-track"></span></span>
                 </label>
-                <div class="solstice-settings-row" style="cursor:default;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur aux travaux ou solutions sans perçage</div>
-                    </div>
-                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
-                        <option value="owner">Propriétaire</option>
-                        <option value="tenant">Locataire</option>
-                    </select>
-                </div>
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
@@ -286,12 +274,23 @@
                     <span class="solstice-switch"><input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })"><span class="solstice-switch-track"></span></span>
                 </label>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Régler les alertes, le son &amp; prévisualiser 7 jours</span>
+                    <span>🔔 Régler les alertes, le son &amp; estimation par semaine</span>
                     <span>→</span>
                 </button>
             </div>
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#A7F3D0;">📚 Découverte &amp; Aide</div>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
+                    <span>→</span>
+                </button>
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+            </div>
+            <div class="solstice-settings-block" data-expert-only="1">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">🛠️ Espace Installateur (Expert)</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
                         <div>Configuration des pièces &amp; capteurs (Expert)</div>
@@ -303,14 +302,8 @@
                     <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
-                    <span>→</span>
-                </button>
-                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
-                    <span>→</span>
-                </a>
+            </div>
+            <div class="solstice-settings-block">
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
@@ -323,8 +316,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
-    <script src="insights.js?v=7.43"></script>
-    <script src="engine.js?v=7.43"></script>
-    <script src="reco.js?v=7.43"></script>
+    <script src="insights.js?v=7.44"></script>
+    <script src="engine.js?v=7.44"></script>
+    <script src="reco.js?v=7.44"></script>
 </body>
 </html>

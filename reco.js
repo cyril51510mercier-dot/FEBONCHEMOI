@@ -686,11 +686,23 @@ document.addEventListener('DOMContentLoaded', function() {
             const needsHeat = roomPmv < -0.4;
             const needsCooling = roomPmv > 0.4;
 
-            // La nuit, il n'y a jamais d'ensoleillement direct
+            // La nuit, jamais d'ensoleillement direct. Si les 2 sondes extérieures (Jardin + Rue) sont fraîches, elles priment sur l'API météo.
+            const effOutNow = (engine.getEffectiveOutdoorAir ? engine.getEffectiveOutdoorAir() : null);
+            const hasOutdoorDuoNow = Boolean(
+                (effOutNow && effOutNow.hasOutdoorDuo) ||
+                (!effOutNow && typeof envDataGlobal.t_ext_garden === 'number' && typeof envDataGlobal.t_ext_street === 'number')
+            );
+            const duoDeltaNow = (effOutNow && typeof effOutNow.deltaSun === 'number')
+                ? effOutNow.deltaSun
+                : (envDataGlobal.delta_t_sun || 0);
             const isSunny = !isNight && (
-                (envDataGlobal.sun_status || '').toLowerCase().includes('clear') ||
-                (envDataGlobal.sun_status || '').toLowerCase().includes('sun') ||
-                (envDataGlobal.delta_t_sun || 0) >= 3.0
+                hasOutdoorDuoNow
+                    ? (duoDeltaNow >= 2.0)
+                    : (
+                        (envDataGlobal.sun_status || '').toLowerCase().includes('clear') ||
+                        (envDataGlobal.sun_status || '').toLowerCase().includes('sun') ||
+                        duoDeltaNow >= 2.0
+                    )
             );
             const solarExp = getZoneSolarExposure(zone, currentHour, false);
             const solarExpDay = getZoneSolarExposure(zone, currentHour, true);
@@ -904,7 +916,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // Calcul physique 2R2C & Fanger 100% spécifique à la pièce (zéro constante arbitraire)
-            function computeUnitImpactForAction(actionKey) {
+            function computeUnitImpactForAction(actionKey, isAnticipatedOpt = false) {
                 const baseState = { ta, tr, vel, rh, met, clo: totalClo, reactivityFactor: 1.0, zoneConfig: zone };
                 const simRes = engine.evaluateSimulatedPMV
                     ? engine.evaluateSimulatedPMV(baseState, [actionKey], envDataGlobal, zone)
@@ -928,11 +940,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     kwh100 = (solInt.totalSolarWh / 1000) / etaGen;
                     physicsProof = `Vitrages ${realWindowAreaM2.toFixed(1)} m² (${solInt.avgPowerW} W solaires moyens × ${solInt.remSunHours}h jusqu'à ${sunsetHour}h, η=${etaGen.toFixed(1)})`;
                 } else if (actionKey === 'shutter_close_night' || actionKey === 'thermal_curtain') {
-                    const nightInt = integrateNightDegreeHours(true);
+                    const nightInt = integrateNightDegreeHours(!isAnticipatedOpt);
                     const effDeltaH = Math.max(0.4, deltaHShuttersWPerK);
                     kwh100 = ((effDeltaH * nightInt.degreeHours) / 1000) / etaGen;
                     const dTmrGain = Math.max(0.08, simRes.simTr - tr);
-                    physicsProof = `ΔH_volets = ${effDeltaH.toFixed(2)} W/K sur ${realWindowAreaM2.toFixed(1)} m² vitrés × ${nightInt.nightHours}h de nuit (ΔT_moy ${nightInt.avgDeltaT.toFixed(1)}°C, +${dTmrGain.toFixed(2)}°C Tmr)`;
+                    const fromTxt = isAnticipatedOpt ? `valable à partir de ${sunsetDisplayStr} (sans priver du soleil de la journée), ` : '';
+                    physicsProof = `${fromTxt}ΔH_volets = ${effDeltaH.toFixed(2)} W/K sur ${realWindowAreaM2.toFixed(1)} m² vitrés × ${nightInt.nightHours}h de nuit (ΔT_moy ${nightInt.avgDeltaT.toFixed(1)}°C, +${dTmrGain.toFixed(2)}°C Tmr)`;
                 } else if (actionKey === 'shutter_close' || actionKey === 'anticipate_sun') {
                     const solInt = integrateRemainingSolarWh();
                     const sFactor = Math.max(0.30, shutterCaps.solarReductionFactor || 0.80);
@@ -1069,7 +1082,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     displayTitle += ` (🔁 ${occurrence}ᵉ intervention)`;
                 }
 
-                const unitImpact = computeUnitImpactForAction(recData.actionKey);
+                const isAntic = (recData.timing === 'anticipated' || recData.level === 2);
+                const unitImpact = computeUnitImpactForAction(recData.actionKey, isAntic);
                 const visualMeta = getActionableVisualMeta(recData.actionKey);
 
                 const rawDurMin = recData.timerDurationMin || recData.ventDurationMin || 0;
@@ -1077,6 +1091,19 @@ document.addEventListener('DOMContentLoaded', function() {
                     ? window.SolsticeInsights.getLearnedDurationFactor(zoneName, recData.actionKey)
                     : 1.0;
                 const scaledDurMin = rawDurMin > 0 ? Math.max(3, Math.round(rawDurMin * durFactor)) : 0;
+
+                // Horizon de maintien vendu pour le calcul des gains (garde-fou anti-annulation)
+                let expectedDurationMin = scaledDurMin;
+                if (recData.actionKey === 'sun_heat') {
+                    const solIntH = integrateRemainingSolarWh().remSunHours || 2;
+                    expectedDurationMin = Math.max(60, Math.round(solIntH * 60));
+                } else if (recData.actionKey === 'shutter_close_night' || recData.actionKey === 'thermal_curtain') {
+                    const nightH = integrateNightDegreeHours(!isAntic).nightHours || 10;
+                    expectedDurationMin = Math.max(180, Math.round(nightH * 60));
+                } else if (recData.actionKey === 'shutter_close' || recData.actionKey === 'anticipate_sun') {
+                    const solIntH = integrateRemainingSolarWh().remSunHours || 2;
+                    expectedDurationMin = Math.max(60, Math.round(solIntH * 60));
+                }
 
                 let appearedAt = Date.now();
                 if (lifecycleState.recos[finalId]) {
@@ -1087,6 +1114,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     lifecycleState.recos[finalId].text = recData.text;
                     lifecycleState.recos[finalId].ventDurationMin = scaledDurMin || lifecycleState.recos[finalId].ventDurationMin || 0;
                     lifecycleState.recos[finalId].timerDurationMin = scaledDurMin || lifecycleState.recos[finalId].timerDurationMin || 0;
+                    lifecycleState.recos[finalId].expectedDurationMin = expectedDurationMin;
                 } else {
                     lifecycleState.recos[finalId] = {
                         id: finalId,
@@ -1107,6 +1135,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         nbVerres: recData.nbVerres || 0,
                         ventDurationMin: scaledDurMin,
                         timerDurationMin: scaledDurMin,
+                        expectedDurationMin: expectedDurationMin,
                         unitImpact: unitImpact,
                         visualMeta: visualMeta
                     };
@@ -1172,6 +1201,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const actKeyNight = 'shutter_close_night';
                 if (isAnticipated) {
                     if (shutterPlannedEmitted) return;
+                    // Garde-fou : ne proposer la fermeture anticipée du soir que dans les 3h avant le coucher du soleil,
+                    // et jamais tant que la façade reçoit encore du soleil direct (évite 10h24 le matin).
+                    if (nowFloat < (sunsetFloat - 3.0) || solarExp.isExposedNow) return;
                     shutterPlannedEmitted = true;
                     pushRec({
                         id: `${zoneId}_anticipate_night_shutters`,
@@ -1182,7 +1214,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         timing: 'anticipated',
                         type: 'type-heat',
                         title: `À ${sunsetDisplayStr} : Fermer ${nightProtName} dès le crépuscule`,
-                        text: `Rendez-vous thermique à ${sunsetDisplayStr} (coucher du soleil) : verrouillez ${nightProtName} pour piéger la chaleur de vos parois (${tStruct.toFixed(1)} °C) avant la nuit fraîche (${forecast48h.tExtMinTonight.toFixed(1)} °C min).`,
+                        text: `Rendez-vous thermique à ${sunsetDisplayStr} (coucher du soleil, sans vous priver de la lumière du jour) : verrouillez ${nightProtName} pour piéger la chaleur de vos parois (${tStruct.toFixed(1)} °C) avant la nuit fraîche (${forecast48h.tExtMinTonight.toFixed(1)} °C min).`,
                         impactWeight: 15
                     });
                 } else {
@@ -2319,6 +2351,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const immediateList = (pendingRecs || []).filter(r => r.level === 1);
             const scheduledList = (pendingRecs || []).filter(r => r.level >= 2);
+            try {
+                const todayKey = new Date().toISOString().slice(0, 10);
+                const roomSig = Object.entries(donneesHabitat || {}).filter(([k]) => !k.startsWith('__')).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => `${k}:${Math.round((v?.ta || 0) * 10)}:${Math.round(v?.rh || 0)}`).join('|');
+                localStorage.setItem('SOLSTICE_LIVE_ACTIONS_SCAN_SIG', `${todayKey}::${roomSig}`);
+            } catch (e) {}
             window.SolsticeInsights?.updateGlobalActionBadge?.(immediateList.length);
 
             if (immediateList.length === 0) {
@@ -2383,8 +2420,9 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <div style="font-weight: 900; color: #FDE68A; font-size: 1rem;">
                                     ${routineLabel} · ${immediateList.length} geste${immediateList.length > 1 ? 's' : ''} utile${immediateList.length > 1 ? 's' : ''} maintenant
                                 </div>
-                                <div style="font-size: 0.82rem; color: #FCD34D; margin-top: 2px;">
-                                    +${avgImmediatePmv.toFixed(2)} PMV${totalImmediateEur > 0.01 ? ` · +${totalImmediateEur.toFixed(2).replace('.', ',')} €` : ''}
+                                <div style="font-size: 0.82rem; color: #FCD34D; margin-top: 4px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                                    <span style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.4); color:#7DD3FC; padding:2px 8px; border-radius:999px; font-weight:800;">🎯 Confort : +${avgImmediatePmv.toFixed(2).replace('.', ',')} PMV</span>
+                                    ${totalImmediateEur > 0.01 ? `<span style="background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#6EE7B7; padding:2px 8px; border-radius:999px; font-weight:800;">💶 Économie : ${totalImmediateEur.toFixed(2).replace('.', ',')} €</span>` : ''}
                                 </div>
                             </div>
                         </div>
@@ -2622,7 +2660,7 @@ document.addEventListener('DOMContentLoaded', function() {
             `;
         }
 
-        // Formatage épuré des gains : uniquement PMV et € (zéro kWh, zéro points XP)
+        // Formatage clair des gains : libellés explicites (aucune ambiguïté +/- entre économie et coût)
         function formatGainBadgeHtml(unitImpact, factor) {
             if (!unitImpact) return '';
             const f = (typeof factor === 'number' && !isNaN(factor)) ? factor : 1.0;
@@ -2632,12 +2670,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const pills = [];
             if (effPmvNum > 0.01) {
-                pills.push(`<span class="impact-pill-pmv" title="${proofTip}">🌡️ +${effPmvNum.toFixed(2)} PMV</span>`);
+                pills.push(`<span class="impact-pill-pmv" title="${proofTip}">🎯 Confort : +${effPmvNum.toFixed(2).replace('.', ',')} PMV</span>`);
             }
             if (effEurNum > 0.005) {
-                pills.push(`<span class="impact-pill-eur-pos" title="${proofTip}">💶 +${effEurNum.toFixed(2).replace('.', ',')} €</span>`);
+                pills.push(`<span class="impact-pill-eur-pos" title="${proofTip}">💶 Économie : ${effEurNum.toFixed(2).replace('.', ',')} €</span>`);
             } else if (effEurNum < -0.005) {
-                pills.push(`<span class="impact-pill-eur-neg" title="${proofTip}">⚡ -${Math.abs(effEurNum).toFixed(2).replace('.', ',')} €</span>`);
+                pills.push(`<span class="impact-pill-eur-neg" title="${proofTip}">⚡ Coût appoint : ${Math.abs(effEurNum).toFixed(2).replace('.', ',')} €</span>`);
             }
             return pills.join('');
         }
@@ -3337,6 +3375,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const cur = list[i];
                     if (prev.pol === cur.pol) continue;
                     const dtMin = Math.max(0, (cur.ts - prev.ts) / 60000);
+                    const soldHorizonMin = Math.max(60, Number(prev.it.expectedDurationMin) || 60);
                     // Action anticipée (level 2) inversée avant même son créneau -> aucun gain
                     if ((prev.it.level === 2 || prev.it.timing === 'anticipated') && dtMin < 180) {
                         factors[prev.it.id] = 0;
@@ -3344,8 +3383,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else if (dtMin < 15) {
                         factors[prev.it.id] = 0;
                         factors[cur.it.id] = 0;
-                    } else if (dtMin < 60) {
-                        const pr = Math.max(0, Math.min(1, dtMin / 60));
+                    } else if (dtMin < soldHorizonMin) {
+                        const pr = Math.max(0, Math.min(1, dtMin / soldHorizonMin));
                         factors[prev.it.id] = Math.min(factors[prev.it.id], pr);
                     }
                 }
@@ -3419,10 +3458,28 @@ document.addEventListener('DOMContentLoaded', function() {
             const totalEurEl = document.getElementById('disp-cagnotte-total');
 
             if (eurDayEl) {
-                const signEur = savedEurDay > 0 ? '+' : '';
-                eurDayEl.textContent = `${signEur}${savedEurDay.toFixed(2).replace('.', ',')} €`;
+                eurDayEl.textContent = savedEurDay < -0.005
+                    ? `Coût ${Math.abs(savedEurDay).toFixed(2).replace('.', ',')} €`
+                    : `${savedEurDay.toFixed(2).replace('.', ',')} €`;
                 eurDayEl.style.color = savedEurDay < -0.005 ? '#FB923C' : (savedEurDay > 0.005 ? '#34D399' : '#F8FAFC');
             }
+            // Cumul du mois calendaire (YYYY-MM)
+            try {
+                const nowDt = new Date();
+                const monthKey = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}`;
+                const dayKey = `${monthKey}-${String(nowDt.getDate()).padStart(2, '0')}`;
+                const rawM = localStorage.getItem('SOLSTICE_MONTHLY_SAVINGS');
+                const monthlyMap = rawM ? JSON.parse(rawM) : {};
+                if (!monthlyMap[monthKey] || typeof monthlyMap[monthKey] !== 'object') monthlyMap[monthKey] = {};
+                monthlyMap[monthKey][dayKey] = parseFloat(savedEurDay.toFixed(4));
+                localStorage.setItem('SOLSTICE_MONTHLY_SAVINGS', JSON.stringify(monthlyMap));
+                const monthTotal = Object.values(monthlyMap[monthKey]).reduce((s, v) => s + (Number(v) || 0), 0);
+                const monthEl = document.getElementById('disp-monthly-savings-eur');
+                if (monthEl) {
+                    const monthLabel = nowDt.toLocaleDateString('fr-FR', { month: 'long' });
+                    monthEl.innerHTML = `Cumul ${monthLabel} : <strong style="color:${monthTotal < -0.005 ? '#FB923C' : '#6EE7B7'};">${monthTotal.toFixed(2).replace('.', ',')} €</strong>`;
+                }
+            } catch (e) {}
             if (kwhDayEl) {
                 if (savedKwhDay >= 0) {
                     kwhDayEl.textContent = `${savedKwhDay.toFixed(2)} kWh/j évités aujourd'hui`;
@@ -3568,6 +3625,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const regEl = document.getElementById('disp-regularity-score');
             const regSubEl = document.getElementById('disp-regularity-sub');
+            const regExplainEl = document.getElementById('disp-regularity-explain');
             const accordageScoreEl = document.getElementById('disp-accordage-score');
             const accordageBadgeEl = document.getElementById('disp-accordage-badge');
             const accordageBarEl = document.getElementById('accordageBar');
@@ -3579,6 +3637,20 @@ document.addEventListener('DOMContentLoaded', function() {
             if (regSubEl && regScore) {
                 const reactPart = regScore.avgResponseMin !== null ? ` · réactivité moy. ${regScore.avgResponseMin} min` : ' · agissez vite pour booster le score';
                 regSubEl.textContent = `${regScore.comfortTimePct} % en zone confort${reactPart}`;
+            }
+            if (regExplainEl) {
+                let advice = '';
+                if (displayScore >= 75) {
+                    advice = 'Bravo ! Vos pièces restent stables en zone de confort et vous réagissez rapidement aux gestes utiles.';
+                } else if (displayScore >= 50) {
+                    advice = 'Bon équilibre. Pour progresser : réalisez les gestes recommandés plus tôt et vérifiez les pièces qui s\'écartent du confort.';
+                } else {
+                    advice = 'Marge de progression importante : agir dès les premiers rappels évite que les parois ne refroidissent ou ne surchauffent.';
+                }
+                const statTxt = (regScore && regScore.totalSamples > 0)
+                    ? ` (${regScore.comfortTimePct} % du temps en confort${regScore.avgResponseMin !== null ? `, délai moyen ${regScore.avgResponseMin} min` : ''})`
+                    : '';
+                regExplainEl.textContent = advice + statTxt;
             }
             if (accordageScoreEl) accordageScoreEl.innerHTML = `${displayScore} <span class="unit" style="font-size: 1rem; color: #94A3B8;">/ 100</span>`;
             if (accordageBadgeEl) {

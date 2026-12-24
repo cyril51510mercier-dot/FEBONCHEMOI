@@ -195,12 +195,11 @@
                     <span style="font-size:2rem;">☀️</span>
                     <div>
                         <div style="font-size:1.35rem; font-weight:900; color:#FFFFFF; letter-spacing:-0.02em;">SOLSTICE <span style="color:#D96B43; font-weight:300;">| Physique &amp; Confort</span></div>
-                        <div style="font-size:0.78rem; color:#94A3B8;">Jumeau numérique 2R2C • Pilotage concret des fenêtres, volets &amp; VMC</div>
+                        <div style="font-size:0.78rem; color:#94A3B8;">Votre maison en modèle numérique • Pilotage concret des fenêtres, volets &amp; aération</div>
                     </div>
                 </div>
                 <nav class="vitrine-links" aria-label="Sections vitrine">
-                    <a href="#sec-physique">🔬 Séquences physiques</a>
-                    <a href="#sec-projection">💶 Projection gains</a>
+                    <a href="index.html" id="btn-back-habitat" style="display:none; color:#6EE7B7; border-color:rgba(16,185,129,0.45); background:rgba(6,78,59,0.28);">← Retour à mon habitat</a>
                     <a href="#sec-parrainage">🤝 Parrainage</a>
                     <a href="#sec-communaute">🏆 Communauté</a>
                     <a href="login.html" style="color:#FDE68A; border-color:rgba(245,158,11,0.4);">🔐 Connexion</a>
@@ -253,59 +252,59 @@
             </div>
 
             <div class="grid-2">
-                <!-- Séquence 1 : Batterie thermique Parois 2R2C -->
+                <!-- Séquence 1 : Batterie thermique Parois -->
                 <article class="phys-panel" id="seq-inertia">
                     <h3 class="phys-title">
-                        <span>1. Parois = Batterie Thermique (2R2C)</span>
+                        <span>1. Vos murs = une batterie de chaleur</span>
                         <span class="phys-badge" id="seq1-badge">Inertie moyenne</span>
                     </h3>
                     <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
                         <rect x="20" y="25" width="320" height="70" rx="10" fill="#0F172A" stroke="#334155" stroke-width="2"/>
                         <rect id="seq1-wall-bar" x="28" y="33" width="160" height="54" rx="6" fill="rgba(217,107,67,0.35)" stroke="#D96B43" stroke-width="1.5"/>
-                        <text x="180" y="56" text-anchor="middle" fill="#F8FAFC" font-size="12" font-weight="bold">Réserve Parois à 07h (chauffage coupé)</text>
+                        <text x="180" y="56" text-anchor="middle" fill="#F8FAFC" font-size="12" font-weight="bold">Chaleur gardée par les murs à 07h</text>
                         <text id="seq1-svg-temp" x="180" y="76" text-anchor="middle" fill="#FBBF24" font-size="14" font-weight="900">17.8 °C au réveil</text>
                     </svg>
-                    <label class="vitrine-label" for="seq1-slider">Inertie des parois : <strong id="seq1-tau-label" style="color:#FDE68A;">τ = 24 h (Parpaing / ITI récente)</strong></label>
+                    <label class="vitrine-label" for="seq1-slider">Inertie des parois : <strong id="seq1-tau-label" style="color:#FDE68A;">24 h — Parpaing ou brique creuse + isolation intérieure</strong></label>
                     <input type="range" id="seq1-slider" min="8" max="60" value="24" oninput="updatePhysSequence1(this.value)">
-                    <p id="seq1-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Plus les parois stockent d'énergie (pierre, béton isolé par l'extérieur), plus elles amortissent la nuit sans chauffage.</p>
+                    <p id="seq1-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Plus les murs sont lourds et bien isolés, plus ils gardent la chaleur pendant la nuit sans rallumer le chauffage.</p>
                 </article>
 
-                <!-- Séquence 2 : Humidité Absolue vs Relative -->
+                <!-- Séquence 2 : Quantité d'eau réelle vs pourcentage d'humidité -->
                 <article class="phys-panel" id="seq-humidity">
                     <h3 class="phys-title">
-                        <span>2. Humidité Absolue vs Relative</span>
+                        <span>2. Vraie eau dans l'air vs pourcentage</span>
                         <span class="phys-badge" id="seq2-badge">Assèchement actif</span>
                     </h3>
                     <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
                         <rect x="16" y="18" width="140" height="84" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
                         <text x="86" y="40" text-anchor="middle" fill="#7DD3FC" font-size="11" font-weight="bold">EXTÉRIEUR (Froid)</text>
-                        <text id="seq2-ext-label" x="86" y="62" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="900">5°C • 85% HR</text>
+                        <text id="seq2-ext-label" x="86" y="62" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="900">5°C • 85% humidité</text>
                         <text id="seq2-ext-ha" x="86" y="84" text-anchor="middle" fill="#34D399" font-size="12" font-weight="bold">5.8 g/m³ d'eau</text>
 
                         <text x="180" y="65" text-anchor="middle" fill="#FBBF24" font-size="18" font-weight="900">⇄</text>
 
                         <rect x="204" y="18" width="140" height="84" rx="10" fill="#0F172A" stroke="#F59E0B" stroke-width="1.5"/>
                         <text x="274" y="40" text-anchor="middle" fill="#FDE68A" font-size="11" font-weight="bold">INTÉRIEUR (Chaud)</text>
-                        <text id="seq2-int-label" x="274" y="62" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="900">20°C • 65% HR</text>
+                        <text id="seq2-int-label" x="274" y="62" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="900">20°C • 65% humidité</text>
                         <text id="seq2-int-ha" x="274" y="84" text-anchor="middle" fill="#F87171" font-size="12" font-weight="bold">11.2 g/m³ d'eau</text>
                     </svg>
-                    <label class="vitrine-label" for="seq2-slider">Température extérieure : <strong id="seq2-ext-t" style="color:#7DD3FC;">5 °C</strong> (à 85 % HR dehors)</label>
+                    <label class="vitrine-label" for="seq2-slider">Température extérieure : <strong id="seq2-ext-t" style="color:#7DD3FC;">5 °C</strong> (à 85 % d'humidité dehors)</label>
                     <input type="range" id="seq2-slider" min="0" max="28" value="5" oninput="updatePhysSequence2(this.value)">
-                    <p id="seq2-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Même à 85 % HR dehors, l'air froid contient presque 2× moins de grammes d'eau par m³ : ouvrir assèche immédiatement la pièce !</p>
+                    <p id="seq2-desc" style="margin:0; font-size:0.8rem; color:#CBD5E1;">Même à 85 % d'humidité affichés dehors, l'air froid contient presque 2× moins d'eau réelle par m³ : ouvrir assèche immédiatement la pièce !</p>
                 </article>
 
-                <!-- Séquence 3 : Point de Rosée & Condensation ISO 13788 -->
+                <!-- Séquence 3 : Point de Rosée & Condensation -->
                 <article class="phys-panel" id="seq-dewpoint">
                     <h3 class="phys-title">
-                        <span>3. Point de Rosée &amp; Condensation</span>
+                        <span>3. Buée &amp; Risque de moisissure</span>
                         <span class="phys-badge" id="seq3-badge">Risque maîtrisé</span>
                     </h3>
                     <svg viewBox="0 0 360 120" style="width:100%; height:auto; background:#050912; border-radius:12px; border:1px solid #1E293B;">
                         <rect id="seq3-wall-rect" x="22" y="20" width="90" height="80" rx="8" fill="#1E293B" stroke="#10B981" stroke-width="2.5"/>
                         <text x="67" y="54" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="bold">Paroi froide</text>
                         <text id="seq3-wall-t" x="67" y="74" text-anchor="middle" fill="#34D399" font-size="14" font-weight="900">15.5 °C</text>
-                        <text x="235" y="46" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="bold">Point de rosée (20 °C int.)</text>
-                        <text id="seq3-td-label" x="235" y="68" text-anchor="middle" fill="#38BDF8" font-size="15" font-weight="900">Td = 12.0 °C</text>
+                        <text x="235" y="46" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="bold">Seuil de buée (air à 20 °C)</text>
+                        <text id="seq3-td-label" x="235" y="68" text-anchor="middle" fill="#38BDF8" font-size="14" font-weight="900">À éviter : ≤ 12.0 °C</text>
                         <text id="seq3-status-svg" x="235" y="90" text-anchor="middle" fill="#34D399" font-size="11" font-weight="bold">✓ Surface saine</text>
                     </svg>
                     <div class="grid-2" style="gap:10px;">
@@ -339,7 +338,7 @@
                         <button type="button" onclick="updatePhysSequence4('traversant')" class="cta-secondary" style="flex:1; justify-content:center; padding:8px; font-size:0.8rem; border-color:#38BDF8; color:#BAE6FD;">💨 Traversant face au vent</button>
                         <button type="button" onclick="updatePhysSequence4('mono')" class="cta-secondary" style="flex:1; justify-content:center; padding:8px; font-size:0.8rem;">🪟 1 fenêtre calme</button>
                     </div>
-                    <p style="margin:0; font-size:0.8rem; color:#CBD5E1;">SOLSTICE croise la vitesse et l'orientation du vent avec l'azimut de vos fenêtres (EN 16798-7).</p>
+                    <p style="margin:0; font-size:0.8rem; color:#CBD5E1;">SOLSTICE tient compte du vent et de l'orientation de vos fenêtres pour calculer exactement combien de minutes aérer.</p>
                 </article>
             </div>
         </section>
@@ -385,11 +384,27 @@
                             </select>
                         </div>
                         <div style="grid-column: 1 / -1;">
-                            <label class="vitrine-label" for="proj-habits">Pilotage actuel des fenêtres, volets &amp; VMC</label>
+                            <label class="vitrine-label" for="proj-habits">Pilotage actuel des fenêtres &amp; volets</label>
                             <select id="proj-habits" class="vitrine-select" onchange="refreshProjectionUI()">
                                 <option value="peu_optimise" selected>Aération / volets au ressenti (peu optimisé)</option>
                                 <option value="moyen">Déjà vigilant en hiver ou en été</option>
                                 <option value="attentif">Très attentif au quotidien</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="proj-heating-habit">Utilisation du chauffage</label>
+                            <select id="proj-heating-habit" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="sans_regarder">Chauffe sans regarder (confort prioritaire)</option>
+                                <option value="programme" selected>Chauffe avec programmation ou bon sens</option>
+                                <option value="sobre">Chauffe juste ce qu'il faut (déjà sobre)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="vitrine-label" for="proj-cooling-habit">Utilisation du refroidissement / clim</label>
+                            <select id="proj-cooling-habit" class="vitrine-select" onchange="refreshProjectionUI()">
+                                <option value="fort">Refroidit bien l'été (clim régulière)</option>
+                                <option value="rationne">Rationne le refroidissement (appoint ponctuel)</option>
+                                <option value="aucun" selected>Pas de refroidissement / pas de clim</option>
                             </select>
                         </div>
                     </div>
@@ -479,7 +494,7 @@
             <div class="grid-3" id="community-challenges-grid">
                 <div class="phys-panel">
                     <div style="font-weight:800; color:#7DD3FC;">💨 Défi Aération Flash (7 jours)</div>
-                    <div style="font-size:0.8rem; color:#CBD5E1;">Respecter le minuteur EN 16798-7 sans refroidir les parois.</div>
+                    <div style="font-size:0.8rem; color:#CBD5E1;">Ouvrir juste le temps conseillé pour renouveler l'air sans refroidir les murs.</div>
                     <div class="challenge-bar-bg"><div id="chal-bar-vent" class="challenge-bar-fill" style="width:42%;"></div></div>
                     <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.78rem;">
                         <span id="chal-txt-vent">3 / 7 jours validés</span>
@@ -496,7 +511,7 @@
                     </div>
                 </div>
                 <div class="phys-panel">
-                    <div style="font-weight:800; color:#6EE7B7;">🧠 Défi Jumeau Fidèle (IA)</div>
+                    <div style="font-weight:800; color:#6EE7B7;">🧠 Défi Maison Apprise</div>
                     <div style="font-size:0.8rem; color:#CBD5E1;">Qualifier les écarts détectés pour affiner le modèle du bâti.</div>
                     <div class="challenge-bar-bg"><div id="chal-bar-ia" class="challenge-bar-fill" style="width:33%;"></div></div>
                     <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.78rem;">
@@ -531,6 +546,8 @@
             const era = (input && input.era) || '1975_2005';
             const energy = (input && input.energy) || 'gaz_condens';
             const habits = (input && input.habits) || 'peu_optimise';
+            const heatingHabit = (input && input.heatingHabit) || 'programme';
+            const coolingHabit = (input && input.coolingHabit) || 'aucun';
 
             const eraKwhPerM2 = { avant_1975: 195, '1975_2005': 125, apres_2012: 65 }[era] || 125;
             const typeFactor = type === 'appartement' ? 0.82 : 1.0;
@@ -544,17 +561,25 @@
                 granules: 0.089,
                 fioul: 0.135
             }[energy] || (0.118 / 0.95);
-            const habitRate = { peu_optimise: 0.16, moyen: 0.11, attentif: 0.07 }[habits] || 0.12;
+            const habitRate = { peu_optimise: 0.15, moyen: 0.10, attentif: 0.06 }[habits] || 0.11;
             const eraBonus = { avant_1975: 0.02, '1975_2005': 0.01, apres_2012: 0.0 }[era] || 0.0;
+            const heatMult = { sans_regarder: 1.30, programme: 1.00, sobre: 0.68 }[heatingHabit] || 1.00;
 
-            const savingsPct = Math.round((habitRate + eraBonus) * 100);
+            const savingsPct = Math.max(4, Math.min(28, Math.round((habitRate + eraBonus) * heatMult * 100)));
             const annualBaselineKwh = Math.round(surface * eraKwhPerM2 * typeFactor);
             const annualBaselineEur = Math.round(annualBaselineKwh * energyPrice);
-            const savedKwhYear = Math.round(annualBaselineKwh * (savingsPct / 100));
-            const savedEurYear = Math.round(annualBaselineEur * (savingsPct / 100));
-            const comfortHoursGained = Math.round(140 + (surface * 1.4) + (habits === 'peu_optimise' ? 120 : 40));
+            const coolingSavedEur = coolingHabit === 'fort'
+                ? Math.round(115 + surface * 0.55)
+                : (coolingHabit === 'rationne' ? Math.round(45 + surface * 0.22) : 0);
+            const coolingSavedKwh = Math.round(coolingSavedEur / 0.2516);
+            const savedKwhYear = Math.round(annualBaselineKwh * (savingsPct / 100)) + coolingSavedKwh;
+            const savedEurYear = Math.round(annualBaselineEur * (savingsPct / 100)) + coolingSavedEur;
+            const comfortHoursGained = Math.round(140 + (surface * 1.4) + (habits === 'peu_optimise' ? 120 : 40) + (coolingHabit === 'fort' ? 60 : 0));
 
-            const recommendedSensors = Math.max(3, Math.min(12, Math.round(surface / 22) + (type === 'maison' ? 2 : 1)));
+            // 2 capteurs extérieurs (ombre + soleil) + 1 par pièce de vie + pièces tampons éventuelles
+            const livingRoomsCount = Math.max(3, Math.min(10, Math.round(surface / 18)));
+            const bufferCount = (type === 'maison') ? (surface >= 140 ? 2 : 1) : 0;
+            const recommendedSensors = 2 + livingRoomsCount + bufferCount;
             const kitEstimateEur = (recommendedSensors * 20) + 35; // Capteurs BLU H&T + 1 prise Gateway Wi-Fi
             const paybackYears = savedEurYear > 0 ? parseFloat((kitEstimateEur / savedEurYear).toFixed(1)) : 9.9;
 
@@ -566,6 +591,7 @@
                 savedEurYear,
                 comfortHoursGained,
                 recommendedSensors,
+                sensorsBreakdown: `2 ext. + ${livingRoomsCount} pièces${bufferCount > 0 ? ` + ${bufferCount} tampon${bufferCount > 1 ? 's' : ''}` : ''}`,
                 kitEstimateEur,
                 paybackYears
             };
@@ -586,7 +612,8 @@
         window.generateReferralCode = generateReferralCode;
 
         function updatePhysSequence1(tauVal) {
-            const tau = parseFloat(tauVal) || 24;
+            const parsedTau = parseFloat(tauVal);
+            const tau = isNaN(parsedTau) ? 24 : parsedTau;
             const drop = Math.max(0.6, parseFloat((5.2 * (14 / Math.max(8, tau))).toFixed(1)));
             const wakeupTemp = (20.0 - drop).toFixed(1);
             const pct = Math.min(100, Math.max(20, Math.round((tau / 60) * 100)));
@@ -594,17 +621,23 @@
             const elSvg = document.getElementById('seq1-svg-temp');
             const elBar = document.getElementById('seq1-wall-bar');
             const elBadge = document.getElementById('seq1-badge');
-            if (elTau) elTau.textContent = `τ = ${tau} h (${tau < 16 ? 'Inertie légère' : (tau > 36 ? 'Pierre / ITE lourde' : 'Inertie moyenne')})`;
+            let matLabel = 'Parpaing ou brique creuse + isolation intérieure';
+            if (tau <= 14) matLabel = 'Inertie légère (Ossature bois, cloisons Placo)';
+            else if (tau <= 26) matLabel = 'Inertie moyenne (Parpaing / brique creuse + isolation int.)';
+            else if (tau <= 42) matLabel = 'Inertie forte (Béton banché ou brique pleine isolée)';
+            else matLabel = 'Très forte inertie (Pierre épaisse / béton + isolation ext.)';
+            if (elTau) elTau.textContent = `${tau} h — ${matLabel}`;
             if (elSvg) elSvg.textContent = `${wakeupTemp} °C au réveil (-${drop} °C)`;
             if (elBar) elBar.setAttribute('width', String(Math.round(pct * 2.9)));
-            if (elBadge) elBadge.textContent = tau < 16 ? 'Chute rapide' : (tau > 36 ? 'Très stable' : 'Amorti 2R2C');
+            if (elBadge) elBadge.textContent = tau <= 14 ? 'Refroidit vite' : (tau > 42 ? 'Très stable' : (tau > 26 ? 'Bonne réserve' : 'Amorti'));
         }
 
         function updatePhysSequence2(tExtVal) {
-            const tExt = parseFloat(tExtVal) || 5;
+            const parsedT = parseFloat(tExtVal);
+            const tExt = isNaN(parsedT) ? 5 : parsedT;
             const pSatExt = 6.112 * Math.exp((17.67 * tExt) / (tExt + 243.5));
             const haExt = (216.7 * (pSatExt * 0.85)) / (tExt + 273.15);
-            const haInt = 11.2; // 20°C / 65% HR
+            const haInt = 11.2; // 20°C / 65% humidité
             const diff = parseFloat((haInt - haExt).toFixed(1));
             const elT = document.getElementById('seq2-ext-t');
             const elLbl = document.getElementById('seq2-ext-label');
@@ -612,14 +645,14 @@
             const elBadge = document.getElementById('seq2-badge');
             const elDesc = document.getElementById('seq2-desc');
             if (elT) elT.textContent = `${tExt} °C`;
-            if (elLbl) elLbl.textContent = `${tExt}°C • 85% HR`;
+            if (elLbl) elLbl.textContent = `${tExt}°C • 85% humidité`;
             if (elHa) elHa.textContent = `${haExt.toFixed(1)} g/m³ d'eau`;
             if (diff >= 0.4) {
                 if (elBadge) elBadge.textContent = `Assèche (-${diff} g/m³)`;
-                if (elDesc) elDesc.textContent = `Air extérieur plus pauvre en vapeur (${haExt.toFixed(1)} < ${haInt} g/m³) : ouvrir assèche vraiment la pièce !`;
+                if (elDesc) elDesc.textContent = `Air extérieur contient moins d'eau (${haExt.toFixed(1)} < ${haInt} g/m³) : ouvrir assèche vraiment la pièce !`;
             } else {
                 if (elBadge) elBadge.textContent = 'Risque d’humidifier';
-                if (elDesc) elDesc.textContent = `Air extérieur trop chargé en vapeur (${haExt.toFixed(1)} ≥ ${haInt} g/m³) : SOLSTICE vous conseille de garder fermé.`;
+                if (elDesc) elDesc.textContent = `Air extérieur trop chargé en eau (${haExt.toFixed(1)} ≥ ${haInt} g/m³) : SOLSTICE vous conseille de garder fermé.`;
             }
         }
 
@@ -643,14 +676,14 @@
             if (elTw) elTw.textContent = `${tWall.toFixed(1)} °C`;
             if (elRh) elRh.textContent = `${rh} %`;
             if (elWallT) elWallT.textContent = `${tWall.toFixed(1)} °C`;
-            if (elTd) elTd.textContent = `Td = ${td.toFixed(1)} °C`;
+            if (elTd) elTd.textContent = `À éviter : ≤ ${td.toFixed(1)} °C`;
 
             let msg = '✓ Surface saine';
             let col = '#10B981';
-            if (rhSurf >= 95 || tWall <= td + 0.5) { msg = '🚨 Condensation directe !'; col = '#EF4444'; }
+            if (rhSurf >= 95 || tWall <= td + 0.5) { msg = '🚨 Buée / Condensation !'; col = '#EF4444'; }
             else if (rhSurf >= 80) { msg = `⚠️ Risque moisissure (${rhSurf}% paroi)`; col = '#F97316'; }
             if (elStat) { elStat.textContent = msg; elStat.setAttribute('fill', col); }
-            if (elBadge) elBadge.textContent = `HR paroi : ${rhSurf}%`;
+            if (elBadge) elBadge.textContent = `Humidité paroi : ${rhSurf}%`;
             if (elRect) elRect.setAttribute('stroke', col);
         }
 
@@ -678,14 +711,16 @@
                 surface: document.getElementById('proj-surface')?.value,
                 era: document.getElementById('proj-era')?.value,
                 energy: document.getElementById('proj-energy')?.value,
-                habits: document.getElementById('proj-habits')?.value
+                habits: document.getElementById('proj-habits')?.value,
+                heatingHabit: document.getElementById('proj-heating-habit')?.value,
+                coolingHabit: document.getElementById('proj-cooling-habit')?.value
             });
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
             set('proj-out-eur', `${res.savedEurYear} €/an`);
             set('proj-out-kwh', `${res.savedKwhYear} kWh/an (-${res.savingsPct} %)`);
             set('proj-out-hours', `${res.comfortHoursGained} h/an`);
             set('proj-out-kit', `${res.recommendedSensors} Shelly BLU + 1 Prise`);
-            set('proj-out-kit-cost', `Matériel ~ ${res.kitEstimateEur} €`);
+            set('proj-out-kit-cost', `Matériel ~ ${res.kitEstimateEur} € (${res.sensorsBreakdown})`);
             set('proj-out-payback', `${res.paybackYears} an${res.paybackYears >= 2 ? 's' : ''}`);
         }
 
@@ -744,6 +779,27 @@
                 updatePhysSequence4('traversant');
                 refreshProjectionUI();
                 refreshReferralUI();
+                // Afficher "← Retour à mon habitat" uniquement si l'utilisateur est déjà connecté (jamais pour un prospect)
+                try {
+                    const backBtn = document.getElementById('btn-back-habitat');
+                    if (backBtn) {
+                        let hasAuth = (localStorage.getItem('SOLSTICE_DEMO_MODE') === '1');
+                        if (!hasAuth) {
+                            const rawCfg = localStorage.getItem('HOUSE_CONFIG');
+                            if (rawCfg) {
+                                const parsed = JSON.parse(rawCfg);
+                                if (parsed && typeof parsed === 'object' && Object.keys(parsed).some(k => k !== 'global')) hasAuth = true;
+                            }
+                        }
+                        if (!hasAuth) {
+                            for (let i = 0; i < localStorage.length; i++) {
+                                const k = localStorage.key(i) || '';
+                                if (k.startsWith('sb-') && k.endsWith('-auth-token')) { hasAuth = true; break; }
+                            }
+                        }
+                        if (hasAuth) backBtn.style.display = 'inline-flex';
+                    }
+                } catch (e) {}
             });
         }
     </script>

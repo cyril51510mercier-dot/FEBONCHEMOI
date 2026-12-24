@@ -143,6 +143,7 @@ function renderHouseSwitcher(houses, activeHouseId) {
     }
 
     sel.innerHTML = '';
+    const hasExpertRole = houses.some(h => h.role === 'admin' || h.role === 'expert');
     houses.forEach(h => {
         const opt = document.createElement('option');
         opt.value = h.house_id;
@@ -152,15 +153,20 @@ function renderHouseSwitcher(houses, activeHouseId) {
         sel.appendChild(opt);
     });
     let fleetBtn = document.getElementById('btn-expert-fleet');
-    if (!fleetBtn && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-        fleetBtn = document.createElement('button');
-        fleetBtn.id = 'btn-expert-fleet';
-        fleetBtn.type = 'button';
-        fleetBtn.textContent = '🏘️ Parc';
-        fleetBtn.title = 'Vue Parc Multi-Bâtiments Expert';
-        fleetBtn.style.cssText = 'margin-left:6px; background:#0F172A; color:#FDE68A; border:1px solid rgba(245,158,11,0.5); border-radius:10px; padding:6px 10px; font-size:0.75rem; font-weight:800; cursor:pointer;';
-        fleetBtn.onclick = () => window.SolsticeInsights?.openExpertFleetModal?.();
-        wrap.appendChild(fleetBtn);
+    if (hasExpertRole) {
+        if (!fleetBtn && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+            fleetBtn = document.createElement('button');
+            fleetBtn.id = 'btn-expert-fleet';
+            fleetBtn.type = 'button';
+            fleetBtn.textContent = '🏘️ Parc';
+            fleetBtn.title = 'Vue Parc Multi-Bâtiments Expert';
+            fleetBtn.style.cssText = 'margin-left:6px; background:#0F172A; color:#FDE68A; border:1px solid rgba(245,158,11,0.5); border-radius:10px; padding:6px 10px; font-size:0.75rem; font-weight:800; cursor:pointer;';
+            fleetBtn.onclick = () => window.SolsticeInsights?.openExpertFleetModal?.();
+            wrap.appendChild(fleetBtn);
+        }
+        if (fleetBtn) fleetBtn.style.display = 'inline-flex';
+    } else if (fleetBtn) {
+        fleetBtn.style.display = 'none';
     }
     wrap.style.display = 'inline-flex';
 }
@@ -218,6 +224,13 @@ async function getUserAccessibleHouses() {
             name: namesMap[m.house_id] || m.house_id
         }));
         window.__SOLSTICE_USER_HOUSES__ = enriched;
+        const hasExpertRole = enriched.some(h => h.role === 'admin' || h.role === 'expert');
+        const activeIdPref = localStorage.getItem(STORAGE_ACTIVE_HOUSE_ID) || enriched[0]?.house_id;
+        const activeEntry = enriched.find(h => h.house_id === activeIdPref) || enriched[0];
+        try {
+            localStorage.setItem('SOLSTICE_USER_IS_EXPERT', hasExpertRole ? '1' : '0');
+            localStorage.setItem('SOLSTICE_ACTIVE_ROLE', activeEntry?.role || 'member');
+        } catch (e) {}
         return enriched;
     } catch (e) {
         return [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
@@ -581,33 +594,67 @@ function getOutdoorStreetSensor() {
     return null;
 }
 
+function translateWeatherStatusFr(rawStatus) {
+    const low = String(rawStatus || '').trim().toLowerCase();
+    if (!low) return 'Variable';
+    if (low.includes('thunder')) return 'Orage';
+    if (low.includes('drizzle')) return 'Bruine';
+    if (low.includes('rain') || low.includes('shower')) return 'Pluie';
+    if (low.includes('snow') || low.includes('sleet')) return 'Neige';
+    if (low.includes('mist') || low.includes('fog') || low.includes('haze') || low.includes('smoke')) return 'Brouillard';
+    if (low.includes('overcast')) return 'Couvert';
+    if (low.includes('few clouds') || low.includes('scattered')) return 'Éclaircies';
+    if (low.includes('broken clouds')) return 'Très nuageux';
+    if (low.includes('cloud')) return 'Nuageux';
+    if (low.includes('clear') || low.includes('sun')) return 'Ensoleillé';
+    return 'Variable';
+}
+
 function getEffectiveOutdoorAir(nowMsOpt) {
     const garden = getOutdoorGardenSensor();
     const street = getOutdoorStreetSensor();
+
+    const refNowMs = (typeof nowMsOpt === 'number') ? nowMsOpt : Date.now();
+    const MAX_OUTDOOR_AGE_MS = 2 * 3600 * 1000;
+    const isFreshSensor = (s) => {
+        if (!s || !s.data) return false;
+        const ts = s.data.lastSeenTs;
+        if (typeof ts !== 'number' || isNaN(ts)) return true; // Rétrocompatibilité si pas d'horodatage
+        return (refNowMs - ts) <= MAX_OUTDOOR_AGE_MS;
+    };
+    const gardenFresh = Boolean(garden && isFreshSensor(garden));
+    const streetFresh = Boolean(street && isFreshSensor(street));
+    const bothSensorsFresh = gardenFresh && streetFresh;
 
     const tAir = (garden && typeof garden.ta === 'number') ? garden.ta : outdoorTemp;
     const rhAir = (garden && typeof garden.rh === 'number') ? garden.rh : outdoorHumidity;
     const ahAir = calculateAbsoluteHumidity(tAir, rhAir);
 
-    const refDate = (typeof nowMsOpt === 'number') ? new Date(nowMsOpt) : new Date();
+    const refDate = new Date(refNowMs);
     const nowH = refDate.getHours() + (refDate.getMinutes() / 60);
     const sunriseH = window.solsticeEphemeris?.sunriseHour ?? 7.5;
     const sunsetH = window.solsticeEphemeris?.sunsetHour ?? 17.5;
     const isDayNow = (nowH >= sunriseH && nowH < sunsetH);
 
-    // La nuit, il n'y a jamais de rayonnement solaire direct sur la façade (écart résiduel éventuel ignoré).
-    const rawDelta = (street && garden) ? parseFloat((street.ta - garden.ta).toFixed(1)) : 0;
+    // La nuit, jamais de rayonnement solaire direct. On ignore aussi les sondes périmées (> 2h).
+    const rawDelta = bothSensorsFresh ? parseFloat((street.ta - garden.ta).toFixed(1)) : 0;
     const deltaSun = isDayNow ? Math.max(0, rawDelta) : 0;
 
     let sunNature = isDayNow ? 'couvert' : 'nuit';
     let sunFactor = isDayNow ? 0.15 : 0;
     if (isDayNow) {
-        if (deltaSun >= 4.0) {
-            sunNature = 'direct';
-            sunFactor = 1.0;
-        } else if (deltaSun >= 2.0) {
-            sunNature = 'diffus';
-            sunFactor = 0.45;
+        if (bothSensorsFresh) {
+            // Les 2 sondes physiques priment strictement sur l'API météo
+            if (deltaSun >= 4.0) {
+                sunNature = 'direct';
+                sunFactor = 1.0;
+            } else if (deltaSun >= 2.0) {
+                sunNature = 'diffus';
+                sunFactor = 0.45;
+            } else {
+                sunNature = 'couvert';
+                sunFactor = 0.15;
+            }
         } else {
             const isSunnyApi = (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
             if (isSunnyApi) {
@@ -626,6 +673,7 @@ function getEffectiveOutdoorAir(nowMsOpt) {
         ahAir,
         gardenSensor: garden,
         streetSensor: street,
+        hasOutdoorDuo: bothSensorsFresh,
         isDay: isDayNow,
         deltaSun,
         sunNature,
@@ -695,7 +743,10 @@ window.toggleIncludeBuffer = function(checked) {
         window.SolsticeStore.saveScanData(DONNEES_HABITAT);
     }
     
-    actualiserCockpitGlobal();
+    recalculerToutLeDashboard();
+    if (typeof window.solsticeRefreshReco === 'function') {
+        window.solsticeRefreshReco();
+    }
 };
 
 window.addEventListener('load', async () => {
@@ -841,7 +892,7 @@ function initialiserDashboard() {
     if (tableBody) {
         tableBody.innerHTML = '';
         if (SELECTION_PIECES.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #7f8c8d; padding: 20px;">Aucune zone sélectionnée.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #7f8c8d; padding: 20px;">Aucune zone sélectionnée.</td></tr>`;
             return;
         }
 
@@ -849,17 +900,15 @@ function initialiserDashboard() {
             const zone = getZoneConfigByName(nomPiece) || {};
             const idCapteur = zone.sensorId || zone.id || capteursMaison[nomPiece];
             const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom: 1px solid #1E293B;';
+            tr.style.cssText = 'border-bottom: 1px solid #1E293B; cursor: pointer;';
             tr.setAttribute('data-room-name', nomPiece);
             const safeName = nomPiece.replace(/'/g, "\\'");
 
             tr.innerHTML = `
-                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;"><button type="button" onclick="window.SolsticeInsights?.openRoomDetail?.('${safeName}')" style="background:none; border:none; padding:0; color:#F8FAFC; font-weight:800; font-size:0.9rem; cursor:pointer; text-align:left;" title="Ouvrir la fiche détaillée">${nomPiece} <span style="color:#38BDF8; font-weight:700;">→</span></button></td>
-                <td data-label="Statut" style="padding: 12px 10px; text-align: center;"><span id="status-${idCapteur}" style="background: #1E293B; color: #94A3B8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; font-weight: 600;">En attente</span></td>
+                <td data-label="Pièce" style="padding: 12px 14px; font-weight: 700; color: #F8FAFC;"><button type="button" onclick="window.SolsticeInsights?.openRoomDetail?.('${safeName}')" style="background:none; border:none; padding:0; color:#F8FAFC; font-weight:800; font-size:0.9rem; cursor:pointer; text-align:left; display:inline-flex; align-items:center; gap:8px; width:100%; justify-content:space-between;" title="Ouvrir la fiche détaillée"><span>${nomPiece}</span><span style="background:rgba(14,165,233,0.16); border:1px solid rgba(56,189,248,0.45); color:#7DD3FC; font-weight:800; font-size:0.72rem; padding:2px 8px; border-radius:999px; white-space:nowrap;">Fiche →</span></button></td>
                 <td data-label="Température" style="padding: 12px 10px; text-align: right; font-weight: 700; color: #F8FAFC;" id="temp-${idCapteur}">-- °C</td>
-                <td data-label="Humidité" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
-                <td data-label="PMV (Confort)" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.82rem;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.74rem; background: rgba(49, 46, 129, 0.55); border: 1px solid rgba(129, 140, 248, 0.45);"></span></td>
-                <td data-label="Bilan Net (24h)" style="padding: 12px 10px; text-align: right; font-weight: 600;" id="energy-${idCapteur}">-- kWh/j</td>
+                <td data-label="Humidité (HR · HA)" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #CBD5E1;" id="hum-${idCapteur}">-- %</td>
+                <td data-label="Ressenti & PMV" style="padding: 12px 10px; text-align: center;"><span id="pmv-badge-${idCapteur}" style="font-weight: 700; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; white-space: nowrap;">--</span><span id="sleep-badge-${idCapteur}" style="display: none; margin-left: 5px; font-weight: 700; padding: 3px 6px; border-radius: 6px; font-size: 0.72rem; background: rgba(49, 46, 129, 0.55); border: 1px solid rgba(129, 140, 248, 0.45);"></span></td>
                 <td data-label="T° Parois" style="padding: 12px 10px; text-align: right; font-weight: 600; color: #FBBF24;" id="tstruct-${idCapteur}">-- °C</td>
                 <td data-label="Séchage Linge" style="padding: 12px 10px; text-align: center; font-weight: 600;" id="drying-${idCapteur}">--</td>
                 <td data-label="Action" style="padding: 10px 12px; text-align: center;" id="action-${idCapteur}">
@@ -1849,7 +1898,9 @@ function getShutterCapabilities(zoneConfig) {
 
 function computeVenturiFactor(zoneConfig, windSpeedKmh = 0, windDeg = null) {
     const winSummary = getOpenableWindowsSummary(zoneConfig);
-    const isCrossVent = Boolean(zoneConfig?.isCrossVentilated) || winSummary.hasCrossVent;
+    const rawMode = zoneConfig?.ventilationConfig;
+    const ventConfig = rawMode || (zoneConfig?.isCrossVentilated ? 'cross_direct' : (winSummary.hasCrossVent ? 'cross_direct' : 'mono'));
+    const isCrossVent = (ventConfig === 'cross_direct' || ventConfig === 'corridor_opposite' || ventConfig === 'corridor_window');
     const speed = (typeof windSpeedKmh === 'number' && !isNaN(windSpeedKmh)) ? Math.max(0, windSpeedKmh) : 0;
 
     const orientAzimuth = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
@@ -1866,13 +1917,21 @@ function computeVenturiFactor(zoneConfig, windSpeedKmh = 0, windDeg = null) {
     }
 
     if (speed < 4) {
-        const factor = isCrossVent ? 1.22 : 1.0;
+        const lowMap = {
+            cross_direct: [1.25, 'Tirage traversant direct (2 façades opposées, vent faible)'],
+            corridor_opposite: [1.18, 'Liaison couloir vers pièce sur autre façade (vent faible)'],
+            corridor_window: [1.15, 'Liaison couloir muni d\'une ouverture opposée (vent faible)'],
+            corridor_same: [1.05, 'Liaison couloir vers même façade (tirage faible)'],
+            mono: [1.0, 'Tirage thermique mono-façade']
+        };
+        const [fLow, expLow] = lowMap[ventConfig] || lowMap.mono;
         return {
-            factor: parseFloat(factor.toFixed(2)),
-            isVenturiActive: isCrossVent,
+            factor: parseFloat(fLow.toFixed(2)),
+            ventConfig,
+            isVenturiActive: fLow >= 1.15,
             isCrossVent,
             windLabel,
-            explanation: isCrossVent ? 'Tirage traversant naturel (vent faible)' : 'Tirage thermique mono-façade'
+            explanation: expLow
         };
     }
 
@@ -1889,33 +1948,50 @@ function computeVenturiFactor(zoneConfig, windSpeedKmh = 0, windDeg = null) {
         });
     }
 
+    const facingWind = (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff <= 45);
     let factor = 1.0;
     let explanation = 'Tirage standard';
-    if (isCrossVent) {
-        if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff <= 45 && speed >= 10) {
-            const extra = Math.min(0.30, ((speed - 10) / 30) * 0.30);
-            factor = 1.55 + extra;
-            explanation = `Effet Venturi optimal traversant face au ${windLabel}`;
+    if (ventConfig === 'cross_direct') {
+        if (facingWind && speed >= 10) {
+            factor = 1.55 + Math.min(0.30, ((speed - 10) / 30) * 0.30);
+            explanation = `Effet Venturi optimal traversant direct face au ${windLabel}`;
         } else {
-            const extra = Math.min(0.15, (speed / 35) * 0.15);
-            factor = 1.25 + extra;
-            explanation = `Ventilation traversante renforcée (${windLabel})`;
+            factor = 1.28 + Math.min(0.17, (speed / 35) * 0.17);
+            explanation = `Ventilation traversante directe (${windLabel})`;
         }
+    } else if (ventConfig === 'corridor_opposite') {
+        if (facingWind && speed >= 10) {
+            factor = 1.35 + Math.min(0.20, ((speed - 10) / 30) * 0.20);
+            explanation = `Effet Venturi via couloir vers autre façade (${windLabel})`;
+        } else {
+            factor = 1.20 + Math.min(0.12, (speed / 35) * 0.12);
+            explanation = `Tirage indirect via couloir opposé (${windLabel})`;
+        }
+    } else if (ventConfig === 'corridor_window') {
+        if (facingWind && speed >= 10) {
+            factor = 1.28 + Math.min(0.17, ((speed - 10) / 30) * 0.17);
+            explanation = `Effet Venturi couloir avec fenêtre/porte (${windLabel})`;
+        } else {
+            factor = 1.15 + Math.min(0.11, (speed / 35) * 0.11);
+            explanation = `Tirage couloir avec ouvrant (${windLabel})`;
+        }
+    } else if (ventConfig === 'corridor_same') {
+        factor = 1.05 + Math.min(0.07, (speed / 35) * 0.07);
+        explanation = `Liaison couloir même façade (${windLabel})`;
     } else {
-        if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff <= 45) {
+        if (facingWind) {
             factor = Math.min(1.25, 1.12 + (speed / 40) * 0.13);
             explanation = `Façade au vent (${windLabel})`;
         } else if (typeof windDeg === 'number' && !isNaN(windDeg) && minAngleDiff > 120) {
             factor = Math.max(0.90, 1.0 - (speed / 50) * 0.10);
             explanation = `Façade sous le vent (${windLabel})`;
-        } else {
-            factor = 1.0;
         }
     }
 
     factor = parseFloat(Math.min(1.85, Math.max(0.90, factor)).toFixed(2));
     return {
         factor,
+        ventConfig,
         isVenturiActive: factor >= 1.15,
         isCrossVent,
         windLabel,
@@ -3705,20 +3781,17 @@ function mettreAJourTuile(nomPiece) {
     }
 
     if (pmvBadge) {
-        const isExpMode = Boolean(window.SolsticeInsights?.isExpertMode?.());
-        pmvBadge.title = `PMV Fanger ISO 7730 : Air=${data.ta.toFixed(1)}°C, Tmr(2R2C)=${tr.toFixed(1)}°C, HR=${data.rh}%, v=${vel.toFixed(2)}m/s, Met=${met}, Clo=${totalClo.toFixed(2)}`;
-        if (isExpMode) {
-            pmvBadge.textContent = (pmv > 0 ? "+" : "") + pmv.toFixed(2);
-        } else {
-            pmvBadge.textContent = pmv < -0.75 ? "Froid" : (pmv < -0.2 ? "Frais" : (pmv > 0.75 ? "Chaud" : (pmv > 0.2 ? "Doux" : "Confort")));
-        }
+        const pmvWord = pmv < -0.75 ? "Froid" : (pmv < -0.25 ? "Frais" : (pmv > 0.75 ? "Chaud" : (pmv > 0.30 ? "Doux" : "Confort")));
+        const pmvFormatted = (pmv > 0 ? "+" : "") + pmv.toFixed(2).replace('.', ',');
+        pmvBadge.title = `Indice PMV (confort ressenti ISO 7730, idéal entre −0,25 et +0,30) : Air=${data.ta.toFixed(1)}°C, Parois/Tmr=${tr.toFixed(1)}°C, HR=${data.rh}%, v=${vel.toFixed(2)}m/s, Met=${met}, Clo=${totalClo.toFixed(2)}`;
+        pmvBadge.textContent = `${pmvWord} · ${pmvFormatted}`;
         if (pmv < -0.75) { 
             pmvBadge.style.backgroundColor = "#E0F2FE"; pmvBadge.style.color = "#0369A1";
-        } else if (pmv < -0.2) {
+        } else if (pmv < -0.25) {
             pmvBadge.style.backgroundColor = "#F0F9FF"; pmvBadge.style.color = "#0284C7";
         } else if (pmv > 0.75) { 
             pmvBadge.style.backgroundColor = "#FEE2E2"; pmvBadge.style.color = "#B91C1C";
-        } else if (pmv > 0.2) {
+        } else if (pmv > 0.30) {
             pmvBadge.style.backgroundColor = "#FEF3C7"; pmvBadge.style.color = "#B45309";
         } else { 
             pmvBadge.style.backgroundColor = "#D1FAE5"; pmvBadge.style.color = "#047857";
@@ -3749,10 +3822,13 @@ function mettreAJourTuile(nomPiece) {
             isSunnyNow: effOut.hasDirectSun
         });
         const isBedroomRoom = Boolean(sleep) || nomPiece.toLowerCase().includes('chambre');
+        const isBufRoom = isBufferZone(nomPiece, zoneConfig);
         rowEl.setAttribute('data-pmv', pmv.toFixed(2));
         rowEl.setAttribute('data-condensation-risk', cond.status);
         rowEl.setAttribute('data-thermal-class', prof.classification);
         rowEl.setAttribute('data-is-bedroom', isBedroomRoom ? '1' : '0');
+        rowEl.setAttribute('data-is-buffer', isBufRoom ? '1' : '0');
+        rowEl.setAttribute('data-is-outdoor', isOutdoor ? '1' : '0');
         rowEl.setAttribute('data-sleep-score', sleep ? String(sleep.score) : '');
         const sleepBadgeEl = document.getElementById('sleep-badge-' + idCapteur);
         if (sleepBadgeEl) {
@@ -3885,6 +3961,7 @@ window.openSolsticeSettingsModal = function(open) {
             const curCity = localStorage.getItem('location') || localStorage.getItem('SOLSTICE_CITY') || document.getElementById('summary-city-name')?.textContent || '';
             if (curCity && curCity !== '--') cityInput.value = curCity.trim();
         }
+        window.SolsticeInsights?.syncSettingsModalVisibility?.();
     }
 };
 
@@ -3940,13 +4017,16 @@ function actualiserCockpitGlobal() {
     }
 
     let extEmoji = isNight ? '🌙' : (isSunny ? '☀️' : '⛅');
-    let extLabel = isNight ? 'Nuit' : (isSunny ? 'Ensoleillé' : (sunshineStatus || 'Variable'));
+    const translatedStatus = translateWeatherStatusFr(sunshineStatus);
+    let extLabel = isNight ? 'Nuit' : (isSunny ? 'Ensoleillé' : translatedStatus);
     if ((sunshineStatus || '').toLowerCase().includes('rain')) { extEmoji = '🌧️'; extLabel = 'Pluie'; }
     if ((sunshineStatus || '').toLowerCase().includes('snow')) { extEmoji = '❄️'; extLabel = 'Neige'; }
+    if ((sunshineStatus || '').toLowerCase().includes('drizzle')) { extEmoji = '🌦️'; extLabel = 'Bruine'; }
+    if ((sunshineStatus || '').toLowerCase().includes('thunder')) { extEmoji = '⛈️'; extLabel = 'Orage'; }
     if (effOutdoor.hasDirectSun && !isNight) {
-        extLabel = `Soleil in situ (+${effOutdoor.deltaSun.toFixed(1)}°C)`;
-    } else if (effOutdoor.gardenSensor) {
-        extLabel = `${extLabel} (in situ)`;
+        extLabel = `Ensoleillé`;
+    } else if (effOutdoor.gardenSensor && !isNight) {
+        extLabel = `${extLabel}`;
     }
 
     // Rendu Carte Extérieur (Desktop & Mobile)
@@ -5099,17 +5179,21 @@ function updateLiveActionNotificationBanner(metrics) {
     });
 
     const totalActionsCount = Array.from(actionGroups.values()).reduce((acc, g) => acc + g.rooms.length, 0);
+    const isRecoPageNow = (typeof window !== 'undefined' && /reco\.html$/i.test(window.location?.pathname || ''));
 
-    if (window.SolsticeInsights && typeof window.SolsticeInsights.updateGlobalActionBadge === 'function') {
-        window.SolsticeInsights.updateGlobalActionBadge(totalActionsCount);
-    } else {
-        const navBadge = document.getElementById('nav-action-badge');
-        if (navBadge) {
-            if (totalActionsCount > 0) {
-                navBadge.textContent = `🔔 ${totalActionsCount}`;
-                navBadge.classList.remove('hidden');
-            } else {
-                navBadge.classList.add('hidden');
+    // Sur reco.html, reco.js est la source de vérité unique du badge (évite le saut 8 -> 7).
+    if (!isRecoPageNow) {
+        if (window.SolsticeInsights && typeof window.SolsticeInsights.updateGlobalActionBadge === 'function') {
+            window.SolsticeInsights.updateGlobalActionBadge(null, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayload);
+        } else {
+            const navBadge = document.getElementById('nav-action-badge');
+            if (navBadge) {
+                if (totalActionsCount > 0) {
+                    navBadge.textContent = `🔔 ${totalActionsCount}`;
+                    navBadge.classList.remove('hidden');
+                } else {
+                    navBadge.classList.add('hidden');
+                }
             }
         }
     }
@@ -5203,6 +5287,7 @@ function recalculerToutLeDashboard() {
             window.SolsticeInsights.evaluateActionBeforeAfter(DONNEES_HABITAT);
         } catch (e) {}
         const metrics = calculateGlobalHabitatMetrics();
+        window.SolsticeInsights.renderUnifiedContextSubbar?.(GLOBAL_HOUSE_CONFIG, envPayload);
         window.SolsticeInsights.renderIndexInsights(metrics, envPayload, GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT);
         window.SolsticeInsights.renderPiecesInsights(GLOBAL_HOUSE_CONFIG, DONNEES_HABITAT, envPayload);
         if (window.__SOLSTICE_ACTIVE_ROOM_DETAIL__ && typeof window.SolsticeInsights.openRoomDetail === 'function') {
@@ -5218,6 +5303,8 @@ window.applyPiecesFilter = function(filterKey) {
         const cond = row.getAttribute('data-condensation-risk') || 'sain';
         const tClass = row.getAttribute('data-thermal-class') || '';
         const isBed = row.getAttribute('data-is-bedroom') === '1';
+        const isBuf = row.getAttribute('data-is-buffer') === '1';
+        const isOut = row.getAttribute('data-is-outdoor') === '1';
 
         let show = true;
         if (filterKey === 'comfort_warn' || filterKey === 'pmv_alert') show = (pmv < -0.25 || pmv > 0.30);
@@ -5225,6 +5312,8 @@ window.applyPiecesFilter = function(filterKey) {
         else if (filterKey === 'passoire') show = (tClass === 'passoire');
         else if (filterKey === 'forteresse') show = (tClass === 'forteresse');
         else if (filterKey === 'bedrooms' || filterKey === 'bedroom') show = isBed;
+        else if (filterKey === 'living_only') show = (!isBuf && !isOut);
+        else if (filterKey === 'buffers') show = isBuf;
 
         row.style.display = show ? '' : 'none';
     });
@@ -5577,10 +5666,11 @@ function updateWeatherUI(loading = false, error = false, errorMsg = "") {
     }
 
     if (summaryEl) {
+        const statusFr = translateWeatherStatusFr(sunshineStatus);
         summaryEl.style.color = "#F8FAFC";
         summaryEl.innerHTML = `
             <span style="color: #F8FAFC;">
-                🌡️ ${outdoorTemp.toFixed(1)} °C &nbsp;|&nbsp; 💧 ${outdoorHumidity}% HR &nbsp;|&nbsp; 💨 ${outdoorWind.toFixed(0)} km/h (${sunshineStatus})
+                🌡️ ${outdoorTemp.toFixed(1)} °C &nbsp;|&nbsp; 💧 ${outdoorHumidity}% d'humidité &nbsp;|&nbsp; 💨 ${outdoorWind.toFixed(0)} km/h (${statusFr})
             </span>
         `;
     }
@@ -5979,6 +6069,7 @@ window.SolsticeEngine = {
     isOutdoorZone: typeof isOutdoorZone !== 'undefined' ? isOutdoorZone : null,
     isSolarBufferZone: typeof isSolarBufferZone !== 'undefined' ? isSolarBufferZone : null,
     isBufferZone: typeof isBufferZone !== 'undefined' ? isBufferZone : null,
+    translateWeatherStatusFr: typeof translateWeatherStatusFr !== 'undefined' ? translateWeatherStatusFr : null,
     getWindowMaskFactor: typeof getWindowMaskFactor !== 'undefined' ? getWindowMaskFactor : null,
     computeVenturiFactor: typeof computeVenturiFactor !== 'undefined' ? computeVenturiFactor : null,
     isHeatingSeasonActive: typeof isHeatingSeasonActive !== 'undefined' ? isHeatingSeasonActive : null,

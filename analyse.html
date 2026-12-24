@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Analyse &amp; Jumeau thermique</title>
 
-    <link rel="stylesheet" href="style.css?v=7.43">
+    <link rel="stylesheet" href="style.css?v=7.44">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -69,18 +69,21 @@
                 </div>
             </header>
 
-            <!-- 2. BANDEAU STATUT COMPACT & RAPPORT PDF -->
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-900/50 border border-slate-800/80 rounded-2xl px-3 py-2">
-                <div class="flex flex-wrap items-center gap-2">
-                    <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
-                        <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
-                    </div>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold inline-flex items-center gap-1">📍 <span id="summary-city-name" class="text-amber-300 font-bold">Reims</span></span>
-                    <span id="heating-season-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-900/80 text-slate-200">⏳ Analyse...</span>
-                    <span id="weather-regime-badge" style="display:none;" class="px-2 py-0.5 rounded-md text-[11px] font-bold border"></span>
-                    <span id="building-profile-badge" style="display:none;" class="px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold"></span>
+            <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE -->
+            <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin-top:-6px;"></div>
+
+            <!-- 2. ENCART RAPPORT PDF EXPLICITE -->
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-900/55 border border-slate-800/90 rounded-2xl px-4 py-3">
+                <div class="min-w-0 flex-1">
+                    <div class="text-xs font-extrabold text-white">📄 Synthèse imprimable de votre habitat</div>
+                    <p class="text-[11px] text-slate-400 m-0 mt-0.5 leading-relaxed">
+                        Le <strong>Rapport PDF</strong> regroupe votre temps en zone de confort (30 jours / 12 mois), vos économies cumulées, le diagnostic humidité &amp; moisissures pièce par pièce, le profil énergétique et la santé de vos capteurs.
+                    </p>
                 </div>
-                <button type="button" onclick="window.SolsticeInsights?.openPrintableReport?.()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer">📄 Rapport PDF</button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <div id="house-switcher-wrap" style="display:none;"><select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)"></select></div>
+                    <button type="button" onclick="window.SolsticeInsights?.openPrintableReport?.()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold border-0 cursor-pointer">📄 Générer le Rapport PDF</button>
+                </div>
             </div>
 
             <!-- 3. JUMEAU THERMIQUE 2D (COUPE ARCHITECTURALE CAD SVG HD) & DIAGNOSTIC (EN PREMIER) -->
@@ -161,10 +164,6 @@
 
                     <div id="cad-zone-popover" class="hidden rounded-2xl bg-slate-950/95 border border-sky-500/45 p-3.5 text-xs text-slate-200 shadow-xl"></div>
 
-                    <div class="rounded-xl bg-slate-900/75 border border-slate-800 border-l-4 border-l-amber-400/80 px-3.5 py-2.5">
-                        <p class="text-slate-200 leading-relaxed text-xs sm:text-sm m-0" id="txt-summary">Chargement du diagnostic...</p>
-                    </div>
-
                     <!-- 4. 3 CARTES DIAGNOSTIC : TENDANCE | EFFORT 24H | RÉVEIL 07H -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div id="balance-verdict-box" class="rounded-xl bg-sky-950/30 border border-sky-500/35 p-3.5">
@@ -201,6 +200,17 @@
                     <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
                 </summary>
                 <div id="ai-reports-container" class="pt-3 text-xs text-slate-300">Collecte d'historique en cours...</div>
+            </details>
+
+            <!-- 7. SIMULATEUR D'AMÉLIORATIONS (DÉPLACÉ DEPUIS PIÈCES) -->
+            <details class="rounded-2xl bg-slate-950/55 border border-slate-800/90 p-4">
+                <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-amber-300 hover:text-white select-none flex items-center justify-between">
+                    <span>🛠️ Simulateur d'améliorations « Et si... ? »</span>
+                    <span class="text-slate-500 text-[11px]">Déplier / Replier ▾</span>
+                </summary>
+                <div id="renovation-simulator-container" class="pt-3 text-sm text-slate-200">
+                    Initialisation du simulateur...
+                </div>
             </details>
 
         </div>
@@ -252,16 +262,6 @@
                     </div>
                     <span class="solstice-switch"><input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)"><span class="solstice-switch-track"></span></span>
                 </label>
-                <div class="solstice-settings-row" style="cursor:default;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur aux travaux ou solutions sans perçage</div>
-                    </div>
-                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
-                        <option value="owner">Propriétaire</option>
-                        <option value="tenant">Locataire</option>
-                    </select>
-                </div>
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
@@ -270,13 +270,25 @@
                     <span class="solstice-switch"><input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })"><span class="solstice-switch-track"></span></span>
                 </label>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Régler les alertes, le son &amp; prévisualiser 7 jours</span>
+                    <span>🔔 Régler les alertes, le son &amp; estimation par semaine</span>
                     <span>→</span>
                 </button>
             </div>
 
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#A7F3D0;">📚 Découverte &amp; Aide</div>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
+                    <span>→</span>
+                </button>
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+            </div>
+
+            <div class="solstice-settings-block" data-expert-only="1">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">🛠️ Espace Installateur (Expert)</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
                         <div>Configuration des pièces &amp; capteurs (Expert)</div>
@@ -288,14 +300,9 @@
                     <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
-                    <span>→</span>
-                </button>
-                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
-                    <span>→</span>
-                </a>
+            </div>
+
+            <div class="solstice-settings-block">
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
@@ -308,8 +315,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
-    <script src="insights.js?v=7.43" defer></script>
-    <script src="engine.js?v=7.43" defer></script>
+    <script src="insights.js?v=7.44" defer></script>
+    <script src="engine.js?v=7.44" defer></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}

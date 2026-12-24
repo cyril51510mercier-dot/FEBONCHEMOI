@@ -727,10 +727,10 @@ tr:last-child td {
     }
 
     .responsive-mobile-cards td:first-child {
-        grid-column: 1 / 2;
-        border-bottom: none !important;
-        padding: 0 0 4px 0 !important;
-        margin: 0;
+        grid-column: 1 / -1;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.25) !important;
+        padding: 0 0 6px 0 !important;
+        margin: 0 0 2px 0;
         font-size: 0.96rem !important;
         font-weight: 800 !important;
         color: #0F172A !important;
@@ -784,7 +784,7 @@ tr:last-child td {
         color: #94A3B8;
     }
     .solstice-dark-page .responsive-mobile-cards td:first-child {
-        border-bottom: none !important;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.85) !important;
         color: #F8FAFC !important;
     }
     .solstice-dark-page .responsive-mobile-cards td:last-child {

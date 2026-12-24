@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Détail par Pièce & Capteurs</title>
     
-    <link rel="stylesheet" href="style.css?v=7.43">
+    <link rel="stylesheet" href="style.css?v=7.44">
     
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -80,37 +80,33 @@
                 </div>
             </header>
 
+            <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE -->
+            <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin-top:-6px;"></div>
+
             <!-- VUE FICHE PIÈCE 3 STRATES (AFFICHÉE VIA ?room=...) -->
             <div id="room-detail-view" style="display:none;"></div>
 
             <!-- VUE LISTE DES PIÈCES -->
             <div id="pieces-list-view" class="flex flex-col gap-4">
 
-            <!-- 2. BANDEAU STATUT (REPÈRES) & TENUE -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                <!-- Pôle Infos en lecture seule -->
-                <div class="flex flex-wrap items-center gap-2 bg-slate-900/45 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
-                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-0.5">État</span>
-                    <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
-                        <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
+            <!-- 2. CARTE LUDIQUE HABILLEMENT (CLO SIMULÉ) -->
+            <div class="rounded-2xl bg-gradient-to-r from-amber-950/35 via-slate-900/90 to-slate-900/80 border border-amber-500/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-xl shrink-0">👕</span>
+                    <div class="min-w-0">
+                        <div class="text-xs sm:text-sm font-black text-white">Votre niveau d'habillement simulé</div>
+                        <div class="text-[11.5px] text-amber-200/90">
+                            <strong id="currentCloValue" class="text-amber-300">1.00</strong> <strong>Clo</strong> · <span id="currentCloDesc" class="text-slate-200">Tenue d'intérieur standard</span>
+                        </div>
                     </div>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold flex items-center gap-1">
-                        <span>📍</span><span id="summary-city-name" class="text-amber-300 font-bold">Reims</span>
-                    </span>
-                    <span id="badge-best-room" class="px-2.5 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/35 text-emerald-200 font-bold text-[11px] cursor-default select-none">
-                        🏆 Top confort : --
-                    </span>
-                    <span id="badge-worst-room" class="px-2.5 py-0.5 rounded-md bg-amber-950/70 border border-amber-500/35 text-amber-200 font-bold text-[11px] cursor-default select-none">
-                        ⚠️ Point d'attention : --
-                    </span>
                 </div>
-
-                <!-- Tenue Clo -->
-                <div class="flex items-center gap-1.5 bg-slate-900/85 border border-slate-700/70 rounded-xl px-3 py-1.5">
-                    <span class="text-amber-300 font-bold text-[11px]">🧍 <span id="currentCloValue">1.00</span> Clo</span>
-                    <button onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">−0.2</button>
-                    <button onclick="adjustClothing(0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 rounded px-1.5 py-0.5 text-[10px] font-bold cursor-pointer">+0.2</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="adjustClothing(-0.2)" class="bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600/80 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer">− 0.2 Clo</button>
+                    <button type="button" onclick="adjustClothing(0.2)" class="bg-amber-500 hover:bg-amber-400 text-slate-950 border-0 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer">+ 0.2 Clo</button>
+                    <button type="button" onclick="resetClothing()" class="bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 rounded-xl px-2.5 py-1.5 text-[11px] font-bold cursor-pointer" title="Revenir à l'habillement automatique de saison">↺ Auto</button>
                 </div>
+                <span id="summary-city-name" style="display:none;"></span>
+                <div id="house-switcher-wrap" style="display:none;"><select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)"></select></div>
             </div>
 
             <!-- 3. SÉLECTEUR DE PIÈCES & FILTRES RAPIDES (REPLIÉ PAR DÉFAUT) -->
@@ -135,6 +131,8 @@
                     <div id="pieces-quick-filters" class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800 text-xs">
                         <span class="text-[11px] font-bold text-slate-400 mr-1">Filtres :</span>
                         <button type="button" data-pieces-filter="all" onclick="window.applyPiecesFilter?.('all')" class="px-2.5 py-1 rounded-full font-bold bg-[#D96B43] text-white border border-[#D96B43] cursor-pointer">Toutes</button>
+                        <button type="button" data-pieces-filter="living_only" onclick="window.applyPiecesFilter?.('living_only')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">🛋️ Pièces de vie</button>
+                        <button type="button" data-pieces-filter="buffers" onclick="window.applyPiecesFilter?.('buffers')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">🧱 Pièces tampons</button>
                         <button type="button" data-pieces-filter="comfort_warn" onclick="window.applyPiecesFilter?.('comfort_warn')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">⚠️ Confort hors plage</button>
                         <button type="button" data-pieces-filter="condensation" onclick="window.applyPiecesFilter?.('condensation')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">💧 Risque condensation</button>
                         <button type="button" data-pieces-filter="passoire" onclick="window.applyPiecesFilter?.('passoire')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">❄️ Passoires</button>
@@ -150,11 +148,9 @@
                     <thead>
                         <tr style="background: #0F172A; border-bottom: 2px solid #1E293B; color: #94A3B8; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px;">
                             <th style="padding: 12px 14px;" data-base-text="Pièce / Zone">Pièce / Zone</th>
-                            <th style="padding: 12px 10px; text-align: center;" data-base-text="Statut Capteur">Statut Capteur</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Température">Température</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="Humidité (HR · HA)">Humidité (HR · HA)</th>
-                            <th style="padding: 12px 10px; text-align: center;" data-base-text="Ressenti">Ressenti</th>
-                            <th style="padding: 12px 10px; text-align: right;" data-base-text="Bilan Net (24h)">Bilan Net (24h)</th>
+                            <th style="padding: 12px 10px; text-align: center;" data-base-text="Ressenti &amp; PMV">Ressenti &amp; PMV</th>
                             <th style="padding: 12px 10px; text-align: right;" data-base-text="T° Parois">T° Parois</th>
                             <th style="padding: 12px 10px; text-align: center;" data-base-text="Séchage Linge">Séchage Linge</th>
                             <th style="padding: 12px 14px; text-align: center;">Action Prioritaire</th>
@@ -168,27 +164,9 @@
 
             <div id="dashboard-grid" style="display: none;"></div>
 
-            <!-- 5. SANTÉ DU BÂTI (REPLIÉ PAR DÉFAUT POUR CLARTÉ) -->
-            <details class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
-                <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
-                    <span>🧱 Santé du bâti : Risque humidité &amp; qualité d'isolation</span>
-                    <span class="text-xs font-semibold text-slate-400">Déplier / Replier ▾</span>
-                </summary>
-                <div id="building-health-container" class="pt-3 text-sm text-slate-200">
-                    Analyse de la santé des parois en cours...
-                </div>
-            </details>
-
-            <!-- 6. SIMULATEUR DE TRAVAUX (REPLIÉ PAR DÉFAUT, CALCUL INSTANTANÉ) -->
-            <details class="bg-slate-900/75 rounded-2xl border border-slate-800 p-4">
-                <summary class="cursor-pointer font-extrabold text-sm text-white flex items-center justify-between select-none">
-                    <span>🛠️ Simulateur d'améliorations « Et si... ? »</span>
-                    <span class="text-xs font-semibold text-slate-400">Déplier / Replier ▾</span>
-                </summary>
-                <div id="renovation-simulator-container" class="pt-3 text-sm text-slate-200">
-                    Initialisation du simulateur...
-                </div>
-            </details>
+            <p class="text-[11px] text-slate-400 m-0 text-center">
+                💡 Cliquez sur <strong>Fiche →</strong> d'une pièce pour voir le risque de moisissure, son profil Passoire / Forteresse, le statut du capteur et son bilan 24h.
+            </p>
 
             </div> <!-- /#pieces-list-view -->
 
@@ -255,21 +233,10 @@
                     </span>
                 </label>
 
-                <div class="solstice-settings-row" style="cursor:default;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
-                    </div>
-                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
-                        <option value="owner">Propriétaire</option>
-                        <option value="tenant">Locataire</option>
-                    </select>
-                </div>
-
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Démarre en mode Discret, s'adapte à votre rythme</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Activées par défaut en mode Discret, s'adaptent à votre rythme</div>
                     </div>
                     <span class="solstice-switch">
                         <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
@@ -278,13 +245,25 @@
                 </label>
 
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Régler les alertes &amp; prévisualiser 7 jours</span>
+                    <span>🔔 Régler les alertes, le son &amp; estimation par semaine</span>
                     <span>→</span>
                 </button>
             </div>
 
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#A7F3D0;">📚 Découverte &amp; Aide</div>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
+                    <span>→</span>
+                </button>
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+            </div>
+
+            <div class="solstice-settings-block" data-expert-only="1">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">🛠️ Espace Installateur (Expert)</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
                         <div>Configuration des pièces &amp; capteurs (Expert)</div>
@@ -296,14 +275,9 @@
                     <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
-                    <span>→</span>
-                </button>
-                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
-                    <span>→</span>
-                </a>
+            </div>
+
+            <div class="solstice-settings-block">
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
@@ -318,8 +292,8 @@
     </footer>
 
     <!-- Scripts Solstice -->
-    <script src="insights.js?v=7.43" defer></script>
-    <script src="engine.js?v=7.43" defer></script>
+    <script src="insights.js?v=7.44" defer></script>
+    <script src="engine.js?v=7.44" defer></script>
     <script>
         function voirToutesLesRecommandations() {
             sessionStorage.setItem('currentZoneId', 'all');

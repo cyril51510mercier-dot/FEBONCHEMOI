@@ -27,8 +27,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <link rel="stylesheet" href="style.css?v=7.43">
-    <script src="insights.js?v=7.43"></script>
+    <link rel="stylesheet" href="style.css?v=7.44">
+    <script src="insights.js?v=7.44"></script>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
@@ -55,12 +55,15 @@
                     <span id="nav-action-badge" class="hidden solstice-app-action-badge">🔔 0</span>
                 </a>
                 <a href="analyse.html" class="solstice-app-tab"><span>📈</span><span>Analyse</span></a>
-                <button type="button" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
+                <button type="button" id="setup-fleet-nav-btn" data-expert-only="1" onclick="window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-app-tab" title="Vue Parc Multi-Bâtiments Expert"><span>🏘️</span><span>Parc</span></button>
                 <span class="solstice-app-nav-sep" aria-hidden="true"></span>
-                <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab is-active" aria-current="page" title="Paramètres &amp; Configuration Expert"><span>⚙️</span><span>Paramètres</span></button>
+                <button type="button" onclick="openSolsticeSettingsModal(true)" class="solstice-app-tab" title="Localisation, Notifications &amp; Configuration"><span>⚙️</span><span>Paramètres</span></button>
             </nav>
         </div>
     </header>
+
+    <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE -->
+    <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin:-8px 0 12px 0;"></div>
 
     <div class="config-card">
     <label for="mainEnergySource" style="font-weight: 700;">Source d'énergie principale de chauffage du logement :</label>
@@ -90,6 +93,13 @@
                     <option value="logement">🏠 Logement (Habitation)</option>
                     <option value="ecole">🏫 École / Établissement scolaire</option>
                     <option value="bureau">🏢 Bureau / Bâtiment tertiaire</option>
+                </select>
+            </div>
+            <div>
+                <label for="buildingOccupancyStatus">Statut d'occupation (Simulateur de travaux) :</label>
+                <select id="buildingOccupancyStatus">
+                    <option value="owner">🔑 Propriétaire</option>
+                    <option value="tenant">📄 Locataire (solutions sans perçage)</option>
                 </select>
             </div>
             <div>
@@ -179,13 +189,9 @@
                     <option value="">-- Créer une nouvelle zone --</option>
                 </select>
             </div>
-            <div>
+            <div class="full-width">
                 <label for="zoneName">Nom de la zone (ex : "Salon RDC") :</label>
                 <input type="text" id="zoneName" placeholder="Saisir le nom de la pièce...">
-            </div>
-            <div>
-                <label for="sensorName">Nom du Capteur Associé :</label>
-                <input type="text" id="sensorName" placeholder="ex : Shelly H&T Salon">
             </div>
             <div class="full-width">
                 <label for="sensorId">Identifiant unique Capteur (ID / MAC / Topic MQTT) :</label>
@@ -253,15 +259,6 @@
                     <label for="ceilingHeight">Hauteur moyenne sous plafond (m)</label>
                     <input type="number" id="ceilingHeight" step="0.05" min="1" value="2.5">
                 </div>
-                <div class="full-width">
-                    <label for="defaultWindowDistanceM">Position habituelle par rapport aux fenêtres (Paramétrage Expert)</label>
-                    <select id="defaultWindowDistanceM">
-                        <option value="1">1 m — Près de la fenêtre (bureau ou devoirs sous fenêtre, canapé contre baie vitrée, table / lit collé)</option>
-                        <option value="2" selected>2 m — Milieu de pièce (défaut standard)</option>
-                        <option value="3">3 m — Éloigné de la fenêtre (fond de pièce, mur opposé)</option>
-                    </select>
-                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Exemples utiles : coin lecture / fauteuil près d'une baie, plan de travail cuisine devant fenêtre, douche/lavabo sous fenêtre. L'habitant peut aussi tester 1 m / 2 m / 3 m+ en 1 clic dans la Fiche Pièce.</small>
-                </div>
 
                 <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Structure des Parois :</strong></div>
                 <div>
@@ -304,10 +301,34 @@
                         <option value="metal_low_e">Surface brillante / faible émissivité (ε 0,30)</option>
                     </select>
                 </div>
-                <div>
-                    <label for="wallSurfaceTempOffset">Écart T° surface mesurée au thermomètre IR (°C) :</label>
-                    <input type="number" id="wallSurfaceTempOffset" step="0.1" min="-5.0" max="5.0" placeholder="0.0 (ex: -1.2 si paroi plus froide)">
-                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Mesurer à l'IR à ~1 m sur mur extérieur (hors soleil/radiateur) → saisir (T° mesurée − T° Paroi affichée dans Pièces).</small>
+                <div class="full-width" style="margin-top:6px; padding:12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid #334155;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                        <strong style="color:#FDE68A; font-size:0.88rem;">🌡️ Relevés thermomètre IR sur place (par paroi)</strong>
+                        <button type="button" id="btnFetchIrWeather" style="background:#0EA5E9; color:#020617; border:none; border-radius:7px; padding:5px 10px; font-weight:800; font-size:0.76rem; cursor:pointer;">🌤️ Météo auto</button>
+                    </div>
+                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-bottom:8px;">Saisissez les températures mesurées à ~1 m (hors soleil/radiateur). SOLSTICE croise avec la date, l'heure et la météo extérieure pour estimer la transmission thermique réelle U<sub>mur</sub> de la pièce (recommandé si |T° air − T° ext.| ≥ 4 °C).</small>
+                    <div class="form-grid" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+                        <div>
+                            <label for="irMeasuredAt">Date / heure relevé</label>
+                            <input type="datetime-local" id="irMeasuredAt">
+                        </div>
+                        <div>
+                            <label for="irRoomAirTemp">T° air pièce (°C)</label>
+                            <input type="number" id="irRoomAirTemp" step="0.1" placeholder="ex : 20.0">
+                        </div>
+                        <div>
+                            <label for="irOutdoorTemp">T° extérieure (°C)</label>
+                            <input type="number" id="irOutdoorTemp" step="0.1" placeholder="Auto ou ex : 5.0">
+                        </div>
+                        <div><label for="irWall1">Mur 1 (°C)</label><input type="number" id="irWall1" step="0.1" placeholder="ex : 17.8"></div>
+                        <div><label for="irWall2">Mur 2 (°C)</label><input type="number" id="irWall2" step="0.1" placeholder="optionnel"></div>
+                        <div><label for="irWall3">Mur 3 (°C)</label><input type="number" id="irWall3" step="0.1" placeholder="optionnel"></div>
+                        <div><label for="irWall4">Mur 4 (°C)</label><input type="number" id="irWall4" step="0.1" placeholder="optionnel"></div>
+                        <div><label for="irCeiling">Plafond (°C)</label><input type="number" id="irCeiling" step="0.1" placeholder="optionnel"></div>
+                        <div><label for="irFloor">Plancher (°C)</label><input type="number" id="irFloor" step="0.1" placeholder="optionnel"></div>
+                    </div>
+                    <input type="hidden" id="wallSurfaceTempOffset" value="">
+                    <div id="irCalcFeedback" style="margin-top:8px; font-size:0.78rem; color:#7DD3FC; font-weight:700;"></div>
                 </div>
 
                 <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Plafond / Toiture :</strong></div>
@@ -419,31 +440,28 @@
         <!-- SECTION C: Apports Solaires & Vitrages -->
         <div class="config-section">
             <h2>C. Apports Solaires &amp; Menuiseries Vitrées</h2>
-            <div style="margin-bottom:12px; padding:10px 12px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:10px;">
-                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; color:#BAE6FD; margin:0;">
-                    <input type="checkbox" id="isCrossVentilated" style="width:18px; height:18px;">
-                    💨 Pièce traversante (fenêtres sur façades opposées ou liaison couloir — active l'Effet Venturi)
+            <div style="margin-bottom:12px; padding:12px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:10px;">
+                <label for="ventilationConfig" style="display:block; font-weight:700; color:#BAE6FD; margin-bottom:6px;">
+                    💨 Effet Venturi / Configuration aéraulique de la pièce :
                 </label>
+                <select id="ventilationConfig" style="width:100%;">
+                    <option value="mono">Mono-façade (aucune traversée d'air, facteur ×1,0)</option>
+                    <option value="cross_direct">Traversante directe (fenêtres sur 2 façades opposées dans la pièce, ×1,25 à ×1,85)</option>
+                    <option value="corridor_opposite">Liaison couloir vers pièce ouverte sur autre façade (×1,18 à ×1,55)</option>
+                    <option value="corridor_window">Couloir / entrée muni d'une fenêtre ou porte sur autre façade (×1,15 à ×1,45)</option>
+                    <option value="corridor_same">Liaison couloir vers pièce sur même façade (×1,05 à ×1,12)</option>
+                </select>
+                <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Plus le parcours d'air est direct entre deux façades opposées (différence de pression du vent), plus le renouvellement d'air est rapide.</small>
             </div>
-            <details style="margin-bottom:14px; background:rgba(15,23,42,0.65); border:1px solid #334155; border-radius:10px; padding:10px 12px;">
-                <summary style="cursor:pointer; font-weight:700; font-size:0.86rem; color:#FDE68A;">
-                    ☀️ Guide visuel : comment choisir le masque solaire d'une fenêtre ? ▾
-                </summary>
-                <div style="margin-top:10px; display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; font-size:0.8rem; color:#CBD5E1;">
-                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
-                        <strong style="color:#FBBF24;">🏖️ Casquette / Balcon / Débord</strong>
-                        <p style="margin:4px 0 0 0;">Arrête le soleil haut d'été (65°), mais laisse entrer le soleil bas d'hiver (20°) pour chauffer les parois.</p>
-                    </div>
-                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
-                        <strong style="color:#4ADE80;">🌳 Arbre caduc vs 🌲 Persistant</strong>
-                        <p style="margin:4px 0 0 0;">Le caduc perd ses feuilles l'hiver (soleil gratuit) ; le persistant filtre toute l'année.</p>
-                    </div>
-                    <div style="padding:8px; background:#070D19; border:1px solid #1E293B; border-radius:8px;">
-                        <strong style="color:#93C5FD;">🏢 Bâtiment voisin vs 🧱 Cour</strong>
-                        <p style="margin:4px 0 0 0;">Bâtiment voisin = masque partiel (~45%) ; Cour intérieure / mur proche = ombrage permanent (~15%).</p>
-                    </div>
-                </div>
-            </details>
+            <div id="windowDistanceWrapper" style="display:none; margin-bottom:12px; padding:12px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:10px;">
+                <label for="defaultWindowDistanceM" style="font-weight:700; color:#FDE68A;">Position habituelle par rapport aux fenêtres (Paramétrage Expert)</label>
+                <select id="defaultWindowDistanceM" style="width:100%; margin-top:4px;">
+                    <option value="1">1 m — Près de la fenêtre (bureau ou devoirs sous fenêtre, canapé contre baie vitrée, table / lit collé)</option>
+                    <option value="2" selected>2 m — Milieu de pièce (défaut standard)</option>
+                    <option value="3">3 m — Éloigné de la fenêtre (fond de pièce, mur opposé)</option>
+                </select>
+                <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Exemples utiles : coin lecture / fauteuil près d'une baie, plan de travail cuisine devant fenêtre, douche/lavabo sous fenêtre. L'habitant peut aussi tester 1 m / 2 m / 3 m+ en 1 clic dans la Fiche Pièce.</small>
+            </div>
             <div id="windowsContainer"></div>
             <button type="button" id="addWindowBtn" style="background-color:#0284C7; color:white; padding:10px 15px; border:none; border-radius:8px; cursor:pointer; margin-top:10px;">
                 + Ajouter une baie / fenêtre à cette zone
@@ -571,6 +589,34 @@
                     </select>
                 </div>
             </div>
+
+            <!-- Déshumidificateur -->
+            <h4 style="margin-bottom:5px; margin-top:15px; color:#5EEAD4;">💧 Déshumidificateur</h4>
+            <div class="form-grid">
+                <div>
+                    <label for="dehumidifierType">Technologie du déshumidificateur</label>
+                    <select id="dehumidifierType">
+                        <option value="none" selected>Aucun déshumidificateur</option>
+                        <option value="compressor">Compresseur frigorifique (idéal pièce &gt; 15 °C)</option>
+                        <option value="desiccant">Dessiccant / absorption (efficace au froid 5–15 °C, cave/garage)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="dehumidifierCapacityL">Capacité d'extraction (L / 24h)</label>
+                    <input type="number" id="dehumidifierCapacityL" step="1" min="0" max="100" placeholder="ex : 12 ou 20">
+                </div>
+                <div>
+                    <label for="dehumidifierPowerW">Puissance électrique (W)</label>
+                    <input type="number" id="dehumidifierPowerW" step="10" min="0" max="2000" placeholder="ex : 250">
+                </div>
+                <div>
+                    <label for="dehumidifierDrain">Évacuation de l'eau</label>
+                    <select id="dehumidifierDrain">
+                        <option value="tank">Bac manuel à vider</option>
+                        <option value="continuous">Drainage continu (tuyau)</option>
+                    </select>
+                </div>
+            </div>
         </div>
 
         <div style="margin-top:30px; margin-bottom:20px;">
@@ -585,7 +631,7 @@
     </center>
     </main>
 
-    <script src="engine.js?v=7.43"></script>
+    <script src="engine.js?v=7.44"></script>
     <script>
         if (typeof SolsticeStore === 'undefined') {
             window.SolsticeStore = {
@@ -621,7 +667,6 @@
         let windowCounter = 0;
 
         const zoneNameInput = document.getElementById('zoneName');
-        const sensorNameInput = document.getElementById('sensorName');
         const sensorIdInput = document.getElementById('sensorId');
         const existingZonesSelect = document.getElementById('existingZones');
         const copyFromZoneSelect = document.getElementById('copyFromZone');
@@ -668,6 +713,8 @@
             } catch (e) {}
         });
 
+        let previousMainEnergySource = 'elec_direct';
+
         function loadUserProfile() {
             const allZones = SolsticeStore.getAllZones();
             const globalCfg = allZones.global || {};
@@ -675,6 +722,12 @@
             const mainEnergySelect = document.getElementById('mainEnergySource');
             if (mainEnergySelect && globalCfg.mainEnergySource) {
                 mainEnergySelect.value = globalCfg.mainEnergySource;
+            }
+            previousMainEnergySource = mainEnergySelect ? mainEnergySelect.value : (globalCfg.mainEnergySource || 'elec_direct');
+
+            const occStatusEl = document.getElementById('buildingOccupancyStatus');
+            if (occStatusEl) {
+                occStatusEl.value = globalCfg.occupancyStatus || localStorage.getItem('SOLSTICE_OCCUPANCY_STATUS') || 'owner';
             }
 
             // Restauration du profil bâtiment, horaires & capteurs Shelly BLU
@@ -717,6 +770,12 @@
             allConfig.global.buildingName = (document.getElementById('buildingName')?.value || '').trim();
             const bType = document.getElementById('buildingType')?.value || 'logement';
             allConfig.global.buildingType = bType;
+            const occStatusVal = document.getElementById('buildingOccupancyStatus')?.value || 'owner';
+            allConfig.global.occupancyStatus = occStatusVal;
+            try {
+                if (window.SolsticeInsights?.setOccupancyStatus) window.SolsticeInsights.setOccupancyStatus(occStatusVal);
+                else localStorage.setItem('SOLSTICE_OCCUPANCY_STATUS', occStatusVal);
+            } catch (e) {}
             allConfig.global.occDays = document.getElementById('occDays')?.value || 'all';
             const sH = parseInt(document.getElementById('occStartHour')?.value, 10);
             const eH = parseInt(document.getElementById('occEndHour')?.value, 10);
@@ -741,14 +800,60 @@
                 mainEnergySelect.addEventListener('change', () => {
                     const allConfig = SolsticeStore.getAllZones();
                     allConfig.global = allConfig.global || {};
-                    allConfig.global.mainEnergySource = mainEnergySelect.value;
+                    const oldEnergy = previousMainEnergySource || allConfig.global.mainEnergySource || 'elec_direct';
+                    const newEnergy = mainEnergySelect.value;
+                    allConfig.global.mainEnergySource = newEnergy;
+                    let migratedCount = 0;
+                    Object.entries(allConfig).forEach(([zKey, zVal]) => {
+                        if (zKey === 'global' || !zVal || typeof zVal !== 'object') return;
+                        if (zVal.equipment?.heating?.energySource === oldEnergy) {
+                            zVal.equipment.heating.energySource = newEnergy;
+                            migratedCount++;
+                        }
+                    });
+                    const curHeatSrc = document.getElementById('heatingEnergySource');
+                    if (curHeatSrc && curHeatSrc.value === oldEnergy) {
+                        curHeatSrc.value = newEnergy;
+                    }
+                    previousMainEnergySource = newEnergy;
                     localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
                     if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
+                    if (migratedCount > 0) {
+                        showSolsticeToast(`🔄 Source d'énergie propagée automatiquement à ${migratedCount} pièce(s).`, 'success');
+                    }
                 });
             }
 
+            // Bouton météo auto pour le relevé IR & calcul dynamique de U_mur
+            document.getElementById('btnFetchIrWeather')?.addEventListener('click', () => {
+                const rawEnv = localStorage.getItem('SOLSTICE_ENV_DATA');
+                let tOut = null;
+                try { const e = rawEnv ? JSON.parse(rawEnv) : null; if (typeof e?.t_ext === 'number') tOut = e.t_ext; } catch (e) {}
+                if (tOut === null) {
+                    const lsT = parseFloat(localStorage.getItem('outdoorTemp'));
+                    if (!isNaN(lsT)) tOut = lsT;
+                }
+                const irOut = document.getElementById('irOutdoorTemp');
+                if (irOut && tOut !== null) {
+                    irOut.value = tOut.toFixed(1);
+                    showSolsticeToast(`🌤️ Température extérieure récupérée (${tOut.toFixed(1)} °C).`, 'success');
+                } else {
+                    showSolsticeToast("ℹ️ Météo locale indisponible : saisissez la T° extérieure manuellement.", 'warn');
+                }
+                const irDt = document.getElementById('irMeasuredAt');
+                if (irDt && !irDt.value) {
+                    const now = new Date();
+                    irDt.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                }
+                computeLiveIrCalibration();
+            });
+            ['irRoomAirTemp', 'irOutdoorTemp', 'irWall1', 'irWall2', 'irWall3', 'irWall4', 'irCeiling', 'irFloor', 'adjWall1', 'adjWall2', 'adjWall3', 'adjWall4'].forEach(id => {
+                document.getElementById(id)?.addEventListener('input', computeLiveIrCalibration);
+                document.getElementById(id)?.addEventListener('change', computeLiveIrCalibration);
+            });
+
             // Écouteurs Phase 3 & 4 (Profil bâtiment, Shelly BLU, Proxy météo, SQL & reset IA)
-            ['buildingName', 'buildingType', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken', 'weatherProxyUrl'].forEach(elId => {
+            ['buildingName', 'buildingType', 'buildingOccupancyStatus', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken', 'weatherProxyUrl'].forEach(elId => {
                 const el = document.getElementById(elId);
                 if (!el) return;
                 el.addEventListener('change', () => {
@@ -932,13 +1037,11 @@
                 if (selectedId && SolsticeStore.getZone(selectedId)) {
                     const zone = SolsticeStore.getZone(selectedId);
                     zoneNameInput.value = zone.name || '';
-                    sensorNameInput.value = zone.sensorName || '';
                     sensorIdInput.value = zone.sensorId || '';
                     restoreUsages(zone.usages);
                     deleteZoneBtn.style.display = 'inline-block';
                 } else {
                     zoneNameInput.value = "";
-                    sensorNameInput.value = "";
                     sensorIdInput.value = "";
                     restoreUsages([]);
                     deleteZoneBtn.style.display = 'none';
@@ -1021,7 +1124,6 @@
                     }
 
                     zoneNameInput.value = "";
-                    sensorNameInput.value = "";
                     sensorIdInput.value = "";
                     restoreUsages([]);
 
@@ -1156,6 +1258,44 @@
             });
 
             windowsContainer.appendChild(div);
+            updateWindowDistanceVisibility();
+        }
+
+        function updateWindowDistanceVisibility() {
+            const wrap = document.getElementById('windowDistanceWrapper');
+            if (!wrap || !windowsContainer) return;
+            const count = windowsContainer.querySelectorAll('.window-block').length;
+            wrap.style.display = count > 0 ? 'block' : 'none';
+        }
+
+        function computeLiveIrCalibration() {
+            const fb = document.getElementById('irCalcFeedback');
+            const tAir = parseFloat(document.getElementById('irRoomAirTemp')?.value);
+            const tExt = parseFloat(document.getElementById('irOutdoorTemp')?.value);
+            const extWallTemps = [];
+            for (let i = 1; i <= 4; i++) {
+                const adj = document.getElementById(`adjWall${i}`)?.value;
+                const val = parseFloat(document.getElementById(`irWall${i}`)?.value);
+                if (adj === 'outside' && !isNaN(val)) extWallTemps.push(val);
+            }
+            if (isNaN(tAir) || isNaN(tExt) || extWallTemps.length === 0) {
+                if (fb) fb.textContent = '';
+                return null;
+            }
+            const dT = tAir - tExt;
+            if (Math.abs(dT) < 4.0) {
+                if (fb) fb.textContent = `ℹ️ Écart air int/ext (${dT.toFixed(1)} °C) trop faible (< 4 °C) pour estimer U_mur précisément.`;
+                return null;
+            }
+            const avgExtWall = extWallTemps.reduce((s, v) => s + v, 0) / extWallTemps.length;
+            const uMeasured = Math.max(0.12, Math.min(3.50, (7.69 * (tAir - avgExtWall)) / dT));
+            const offset = parseFloat((avgExtWall - tAir).toFixed(1));
+            const offEl = document.getElementById('wallSurfaceTempOffset');
+            if (offEl) offEl.value = String(offset);
+            const customUEl = document.getElementById('customWallU');
+            if (customUEl && !customUEl.value) customUEl.value = uMeasured.toFixed(2);
+            if (fb) fb.textContent = `✅ Estimation physique : U_mur ≈ ${uMeasured.toFixed(2)} W/m²·K (paroi ext. moy. ${avgExtWall.toFixed(1)} °C, ΔT=${dT.toFixed(1)} °C).`;
+            return { uMeasured: parseFloat(uMeasured.toFixed(2)), avgExtWall: parseFloat(avgExtWall.toFixed(1)), offset };
         }
 
         function handleSave() {
@@ -1189,10 +1329,29 @@
             const ceilingHeightVal = parseFloat(document.getElementById('ceilingHeight').value);
             const wallThicknessVal = parseFloat(document.getElementById('wallThickness').value);
 
+            const existingSavedZone = SolsticeStore.getZone(currentZoneId) || {};
+            const irLive = computeLiveIrCalibration();
+            const irVal = (id) => {
+                const v = parseFloat(document.getElementById(id)?.value);
+                return isNaN(v) ? null : v;
+            };
+            const irMeasurements = {
+                measuredAt: document.getElementById('irMeasuredAt')?.value || '',
+                roomAirTemp: irVal('irRoomAirTemp'),
+                outdoorTemp: irVal('irOutdoorTemp'),
+                wall1: irVal('irWall1'),
+                wall2: irVal('irWall2'),
+                wall3: irVal('irWall3'),
+                wall4: irVal('irWall4'),
+                ceiling: irVal('irCeiling'),
+                floor: irVal('irFloor')
+            };
+            const ventCfgVal = document.getElementById('ventilationConfig')?.value || 'mono';
+
             const zoneConfig = {
                 id: currentZoneId,
                 name: zoneNameInput.value.trim(),
-                sensorName: sensorNameInput.value.trim(),
+                sensorName: existingSavedZone.sensorName || '',
                 sensorId: sensorIdInput.value.trim(),
                 usages: usagesCoches,
                 area: isNaN(roomAreaVal) ? 0 : roomAreaVal,
@@ -1215,11 +1374,13 @@
                     floor: adjFloorCoches
                 },
                 windows: windows,
-                isCrossVentilated: document.getElementById('isCrossVentilated')?.checked || false,
-                uWall: parseFloat(document.getElementById('customWallU').value) || null,
+                ventilationConfig: ventCfgVal,
+                isCrossVentilated: (ventCfgVal !== 'mono'),
+                uWall: parseFloat(document.getElementById('customWallU').value) || (irLive ? irLive.uMeasured : null),
                 surfaceCalibration: {
                     finish: document.getElementById('wallSurfaceMaterial')?.value || 'plaster',
-                    tempOffsetC: parseFloat(document.getElementById('wallSurfaceTempOffset')?.value) || 0
+                    tempOffsetC: irLive ? irLive.offset : (parseFloat(document.getElementById('wallSurfaceTempOffset')?.value) || 0),
+                    irMeasurements
                 },
     equipment: {
         heating: {
@@ -1238,7 +1399,13 @@
         fanSystem: document.getElementById('fanSystem').value,
         vmcSystem: document.getElementById('vmcSystem').value,
         vmcType: document.getElementById('vmcType').value,
-        vmcAirflow: parseFloat(document.getElementById('vmcAirflow').value) || null
+        vmcAirflow: parseFloat(document.getElementById('vmcAirflow').value) || null,
+        dehumidifier: {
+            type: document.getElementById('dehumidifierType')?.value || 'none',
+            capacityLPer24h: parseFloat(document.getElementById('dehumidifierCapacityL')?.value) || 0,
+            powerW: parseFloat(document.getElementById('dehumidifierPowerW')?.value) || 0,
+            drain: document.getElementById('dehumidifierDrain')?.value || 'tank'
+        }
     },
     updatedAt: new Date().toISOString()
 };
@@ -1297,8 +1464,15 @@
                 const off = data.surfaceCalibration?.tempOffsetC;
                 document.getElementById('wallSurfaceTempOffset').value = (off !== undefined && off !== null && off !== 0) ? off : '';
             }
-            if (document.getElementById('isCrossVentilated')) {
-                document.getElementById('isCrossVentilated').checked = Boolean(data.isCrossVentilated);
+            const irM = data.surfaceCalibration?.irMeasurements || {};
+            if (document.getElementById('irMeasuredAt')) document.getElementById('irMeasuredAt').value = irM.measuredAt || '';
+            ['irRoomAirTemp:roomAirTemp', 'irOutdoorTemp:outdoorTemp', 'irWall1:wall1', 'irWall2:wall2', 'irWall3:wall3', 'irWall4:wall4', 'irCeiling:ceiling', 'irFloor:floor'].forEach(pair => {
+                const [id, key] = pair.split(':');
+                const el = document.getElementById(id);
+                if (el) el.value = (irM[key] !== null && irM[key] !== undefined) ? irM[key] : '';
+            });
+            if (document.getElementById('ventilationConfig')) {
+                document.getElementById('ventilationConfig').value = data.ventilationConfig || (data.isCrossVentilated ? 'cross_direct' : 'mono');
             }
             document.getElementById('ceilingMaterial').value = data.ceilingMat || 'leger';
             document.getElementById('ceilingInsulation').value = data.ceilingInsulation || 'iti_recent';
@@ -1343,6 +1517,11 @@
                 if (document.getElementById('vmcAirflow')) {
                     document.getElementById('vmcAirflow').value = data.equipment.vmcAirflow || '';
                 }
+                const deh = data.equipment.dehumidifier || {};
+                if (document.getElementById('dehumidifierType')) document.getElementById('dehumidifierType').value = deh.type || 'none';
+                if (document.getElementById('dehumidifierCapacityL')) document.getElementById('dehumidifierCapacityL').value = deh.capacityLPer24h || '';
+                if (document.getElementById('dehumidifierPowerW')) document.getElementById('dehumidifierPowerW').value = deh.powerW || '';
+                if (document.getElementById('dehumidifierDrain')) document.getElementById('dehumidifierDrain').value = deh.drain || 'tank';
             }
 
             windowsContainer.innerHTML = '';
@@ -1350,6 +1529,8 @@
             if (Array.isArray(data.windows) && data.windows.length > 0) {
                 data.windows.forEach(win => addWindowBlock(win));
             }
+            updateWindowDistanceVisibility();
+            computeLiveIrCalibration();
         }
 
         function clearCurrentForm() {
@@ -1368,8 +1549,14 @@
             if (document.getElementById('wallSurfaceTempOffset')) {
                 document.getElementById('wallSurfaceTempOffset').value = '';
             }
-            if (document.getElementById('isCrossVentilated')) {
-                document.getElementById('isCrossVentilated').checked = false;
+            ['irMeasuredAt', 'irRoomAirTemp', 'irOutdoorTemp', 'irWall1', 'irWall2', 'irWall3', 'irWall4', 'irCeiling', 'irFloor'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            const irFb = document.getElementById('irCalcFeedback');
+            if (irFb) irFb.textContent = '';
+            if (document.getElementById('ventilationConfig')) {
+                document.getElementById('ventilationConfig').value = 'mono';
             }
             document.getElementById('adjWall1').value = 'outside';
             document.getElementById('adjWall2').value = 'heated';
@@ -1395,10 +1582,15 @@
             if (document.getElementById('vmcAirflow')) {
                 document.getElementById('vmcAirflow').value = '';
             }
+            if (document.getElementById('dehumidifierType')) document.getElementById('dehumidifierType').value = 'none';
+            if (document.getElementById('dehumidifierCapacityL')) document.getElementById('dehumidifierCapacityL').value = '';
+            if (document.getElementById('dehumidifierPowerW')) document.getElementById('dehumidifierPowerW').value = '';
+            if (document.getElementById('dehumidifierDrain')) document.getElementById('dehumidifierDrain').value = 'tank';
 
             windowsContainer.innerHTML = '';
             windowCounter = 0;
             addWindowBlock();
+            updateWindowDistanceVisibility();
         }
 
         function showSolsticeToast(message, type = 'info', durationMs = 4500) {
@@ -1442,6 +1634,7 @@
                 if (occSel && window.SolsticeInsights?.getOccupancyStatus) occSel.value = window.SolsticeInsights.getOccupancyStatus();
                 const notifCb = document.getElementById('smart-notif-checkbox');
                 if (notifCb && window.SolsticeInsights?.getNotificationPrefs) notifCb.checked = Boolean(window.SolsticeInsights.getNotificationPrefs().enabled);
+                window.SolsticeInsights?.syncSettingsModalVisibility?.();
             }
         }
         window.openSolsticeSettingsModal = openSolsticeSettingsModal;
@@ -1482,22 +1675,21 @@
                     <span style="font-size:1.5rem;">⚙️</span>
                     <div>
                         <h2 style="margin:0; font-size:1.08rem; font-weight:800; color:#FFFFFF;">Paramètres SOLSTICE</h2>
-                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Modes d'affichage, saison &amp; raccourcis</p>
+                        <p style="margin:2px 0 0 0; font-size:0.74rem; color:#94A3B8;">Localisation, alertes, présence &amp; configuration du logement</p>
                     </div>
                 </div>
                 <button type="button" onclick="openSolsticeSettingsModal(false)" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:10px; width:32px; height:32px; font-weight:800; cursor:pointer;" aria-label="Fermer">✕</button>
             </div>
             <div class="solstice-settings-block">
-                <label class="solstice-settings-row">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔬 Mode Expert</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Affiche PMV, humidité absolue (g/m³) et preuves 2R2C</div>
-                    </div>
-                    <span class="solstice-switch">
-                        <input type="checkbox" id="expert-mode-checkbox" onchange="window.SolsticeInsights?.toggleExpertMode(this.checked)">
-                        <span class="solstice-switch-track"></span>
-                    </span>
-                </label>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">📍 Localisation &amp; Météo</div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <input type="text" id="location" placeholder="Saisir une ville (ex : Reims)..." aria-label="Ville" style="flex:1; min-width:150px; background:#020617; border:1px solid #334155; border-radius:11px; padding:8px 12px; font-size:0.8rem; color:#FFFFFF; outline:none;" onkeydown="if(event.key==='Enter') rechercherMeteo?.()">
+                    <button id="getWeatherButton" type="button" onclick="rechercherMeteo?.()" style="background:#F59E0B; color:#020617; font-weight:800; border-radius:11px; padding:8px 12px; font-size:0.8rem; border:none; cursor:pointer;">Valider</button>
+                    <button id="geoLocateButton" type="button" onclick="geolocaliserMeteo?.()" style="background:#1E293B; color:#7DD3FC; border:1px solid #475569; border-radius:11px; padding:8px 12px; font-size:0.8rem; font-weight:700; cursor:pointer;">🎯 GPS</button>
+                </div>
+            </div>
+            <div class="solstice-settings-block">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#7DD3FC;">🎛️ Vie du logement</div>
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🧳 Mode Absence / Vacances</div>
@@ -1521,53 +1713,47 @@
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔥 Forcer la saison de chauffe</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même si la moyenne extérieure ≥ 15,5 °C</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Active le calcul de chauffage même par douceur extérieure</div>
                     </div>
                     <span class="solstice-switch">
                         <input type="checkbox" id="forced-heating-checkbox" onchange="toggleForcedHeatingSeason(this.checked)">
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
-
-                <div class="solstice-settings-row" style="cursor:default;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur (« Et si... ? ») aux travaux ou aux solutions sans perçage</div>
-                    </div>
-                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
-                        <option value="owner">Propriétaire</option>
-                        <option value="tenant">Locataire</option>
-                    </select>
-                </div>
-
                 <label class="solstice-settings-row">
                     <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Alertes sobres (max 2/j)</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Uniquement sur vraie bascule météo/hygro pendant les heures de présence</div>
+                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
+                        <div style="font-size:0.72rem; color:#94A3B8;">Activées par défaut en mode Discret, s'adaptent à votre rythme</div>
                     </div>
                     <span class="solstice-switch">
                         <input type="checkbox" id="smart-notif-checkbox" onchange="window.SolsticeInsights?.setNotificationPrefs({ enabled: this.checked })">
                         <span class="solstice-switch-track"></span>
                     </span>
                 </label>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🔔 Régler les alertes, le son &amp; estimation par semaine</span>
+                    <span>→</span>
+                </button>
             </div>
             <div class="solstice-settings-block">
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🏘️ Vue Parc Multi-Bâtiments (Supervision Expert)</span>
-                    <span>→</span>
-                </button>
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Réglages Notifications &amp; Prévisualisation 7j</span>
-                    <span>→</span>
-                </button>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#A7F3D0;">📚 Découverte &amp; Aide</div>
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
                     <span>🎓 Revoir le guide rapide (4 étapes)</span>
                     <span>→</span>
                 </button>
                 <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences physiques, Projection &amp; Parrainage</span>
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
                     <span>→</span>
                 </a>
+            </div>
+            <div class="solstice-settings-block" data-expert-only="1">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">🛠️ Espace Installateur (Expert)</div>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openExpertFleetModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
+                    <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
+                    <span>→</span>
+                </button>
+            </div>
+            <div class="solstice-settings-block">
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
@@ -1577,6 +1763,8 @@
     </div>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            try { window.SolsticeInsights?.renderUnifiedContextSubbar?.(); } catch (e) {}
+            try { window.SolsticeInsights?.syncSettingsModalVisibility?.(); } catch (e) {}
             try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}
         });
     </script>

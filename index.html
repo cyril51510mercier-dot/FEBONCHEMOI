@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Accueil</title>
 
-    <link rel="stylesheet" href="style.css?v=7.43">
+    <link rel="stylesheet" href="style.css?v=7.44">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -80,8 +80,11 @@
                 </div>
             </header>
 
-            <!-- BLOC 1 : BANDEAU MÉTÉO MINIMALISTE, MÉTÉO JARDIN (SI UTILE) & BASCULE PRÉSENCE -->
-            <section id="today-weather-strip" aria-label="État du logement et météo du jour" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE (LOGEMENT · PRÉSENCE · SAISON) -->
+            <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin-top:-6px;"></div>
+
+            <!-- BLOC 1 : BANDEAU MÉTÉO MINIMALISTE & MÉTÉO JARDIN (SI UTILE) -->
+            <section id="today-weather-strip" aria-label="Météo du jour" class="flex flex-wrap items-center gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-2 bg-slate-900/50 border border-slate-800/80 rounded-2xl px-3 py-1.5">
                     <div id="house-switcher-wrap" style="display:none;" class="items-center gap-1 pr-2 border-r border-slate-800">
                         <select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)" aria-label="Changer de bâtiment" class="bg-slate-950 border border-amber-500/45 text-amber-200 rounded-lg px-2 py-0.5 text-[11px] font-bold outline-none cursor-pointer"></select>
@@ -92,20 +95,16 @@
                     <span class="px-2 py-0.5 rounded-md bg-slate-900/80 text-slate-200 font-semibold inline-flex items-center gap-1">
                         <span id="txt-ext-emoji">☀️</span>
                         <strong id="txt-ext-temp" class="text-white">-- °C</strong>
-                        <span id="txt-ext-label" class="hidden sm:inline text-slate-400">--</span>
+                        <span id="txt-ext-label" class="text-slate-300">--</span>
                         <span id="today-weather-minmax" style="display:none;" class="text-[10.5px] text-slate-400 ml-1"></span>
                     </span>
                     <span id="today-garden-pill" style="display:none;" class="px-2 py-0.5 rounded-md text-[11px] font-bold border"></span>
-                    <span id="heating-season-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 bg-slate-900/80 text-slate-200">⏳ Analyse...</span>
+                    <span id="heating-season-badge" style="display:none;"></span>
                     <span id="weather-regime-badge" style="display:none;" class="px-2 py-0.5 rounded-md text-[11px] font-bold border"></span>
-                    <span id="building-profile-badge" style="display:none;" class="px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold"></span>
+                    <span id="building-profile-badge" style="display:none;"></span>
                     <span id="weatherSummary" style="display:none;"></span>
                     <span id="summary-weather-inline" style="display:none;"></span>
                 </div>
-
-                <button type="button" id="today-presence-toggle" onclick="window.SolsticeInsights?.toggleAbsenceMode(window.SolsticeInsights?.getHouseMode?.() !== 'absence')" class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 cursor-pointer">
-                    🏠 Présent
-                </button>
             </section>
 
             <!-- GUIDE RAPIDE INLINE (AFFICHÉ SI NON REMPLI) -->
@@ -114,8 +113,8 @@
             <!-- ALERTE SANTÉ CAPTEURS (MASQUÉE SI TOUT EST SAIN) -->
             <div id="sensor-health-alert-banner" style="display:none;"></div>
 
-            <!-- BILAN ÉCRIT CONCIS DE LA MAISON -->
-            <p id="today-concise-summary" style="display:none;" class="rounded-xl bg-slate-900/65 border border-slate-800 border-l-4 border-l-amber-400/75 px-3.5 py-2 text-xs sm:text-[13px] text-slate-200 leading-relaxed m-0"></p>
+            <!-- BILAN ÉCRIT ATTRACTIF DE LA MAISON -->
+            <section id="today-concise-summary" style="display:none;" aria-label="Ambiance de votre maison"></section>
 
             <!-- BLOC 2 : HERO CARD ACTION + BRIEFING (AÉRATION & SÉCHAGE DEHORS) -->
             <section id="today-hero-card" aria-label="Priorité du moment" class="rounded-3xl bg-slate-900/75 border border-slate-800 p-5 text-sm text-slate-300">
@@ -209,17 +208,6 @@
                     </span>
                 </label>
 
-                <div class="solstice-settings-row" style="cursor:default;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🏠 Statut d'occupation</div>
-                        <div style="font-size:0.72rem; color:#94A3B8;">Adapte le simulateur aux travaux ou solutions sans perçage</div>
-                    </div>
-                    <select id="occupancy-status-select" onchange="window.SolsticeInsights?.setOccupancyStatus(this.value)" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:6px 10px; font-size:0.78rem; font-weight:700; color:#F8FAFC; cursor:pointer;">
-                        <option value="owner">Propriétaire</option>
-                        <option value="tenant">Locataire</option>
-                    </select>
-                </div>
-
                 <label class="solstice-settings-row">
                     <div>
                         <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">🔔 Notifications intelligentes</div>
@@ -232,13 +220,25 @@
                 </label>
 
                 <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openNotificationSettingsModal?.()" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#FDE68A;">
-                    <span>🔔 Régler les alertes, le son &amp; prévisualiser 7 jours</span>
+                    <span>🔔 Régler les alertes, le son &amp; estimation par semaine</span>
                     <span>→</span>
                 </button>
             </div>
 
             <div class="solstice-settings-block">
-                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#6EE7B7;">🛠️ Espace Installateur &amp; Compte</div>
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#A7F3D0;">📚 Découverte &amp; Aide</div>
+                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
+                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
+                    <span>→</span>
+                </button>
+                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
+                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
+                    <span>→</span>
+                </a>
+            </div>
+
+            <div class="solstice-settings-block" data-expert-only="1">
+                <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:800; color:#FCD34D;">🛠️ Espace Installateur (Expert)</div>
                 <a href="setup.html" class="solstice-settings-link">
                     <div>
                         <div>Configuration des pièces &amp; capteurs (Expert)</div>
@@ -250,14 +250,9 @@
                     <span>🏘️ Vue Parc Multi-Bâtiments (Expert)</span>
                     <span>→</span>
                 </button>
-                <button type="button" onclick="openSolsticeSettingsModal(false); window.SolsticeInsights?.openOnboardingGuide?.(true)" class="solstice-settings-link" style="width:100%; cursor:pointer; color:#A7F3D0;">
-                    <span>🎓 Revoir le guide rapide (4 étapes)</span>
-                    <span>→</span>
-                </button>
-                <a href="vitrine.html" class="solstice-settings-link" style="color:#BAE6FD;">
-                    <span>✨ Vitrine, Séquences pédagogiques &amp; Parrainage</span>
-                    <span>→</span>
-                </a>
+            </div>
+
+            <div class="solstice-settings-block">
                 <button type="button" onclick="solsticeLogout()" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:12px; background:rgba(136,19,55,0.35); border:1px solid rgba(244,63,94,0.35); color:#FECDD3; font-size:0.8rem; font-weight:700; cursor:pointer;">
                     <span>🚪 Quitter / Se déconnecter</span>
                     <span>→</span>
@@ -270,8 +265,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Confort thermique &amp; jumeau numérique multi-pièces</p>
     </footer>
 
-    <script src="insights.js?v=7.43" defer></script>
-    <script src="engine.js?v=7.43" defer></script>
+    <script src="insights.js?v=7.44" defer></script>
+    <script src="engine.js?v=7.44" defer></script>
     <script>
         function voirBilan() {
             sessionStorage.setItem('currentZoneId', 'all');
