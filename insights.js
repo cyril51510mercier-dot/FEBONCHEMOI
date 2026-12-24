@@ -29,6 +29,7 @@
     const STORAGE_ONBOARDING_DONE = 'SOLSTICE_ONBOARDING_DONE';
     const STORAGE_GESTURE_EVENTS = 'SOLSTICE_GESTURE_EVENTS';
     const STORAGE_GESTURE_LABELS = 'SOLSTICE_GESTURE_LABELS';
+    const STORAGE_FIDELITY_PREDS = 'SOLSTICE_WAKEUP_PREDS';
     const MAX_HISTORY_POINTS = 672; // ~14 jours à 30 min
     const DEMO_BACKUP_KEYS = [
         'HOUSE_CONFIG', 'SOLSTICE_DONNEES_HABITAT', 'SOLSTICE_ENV_DATA',
@@ -39,7 +40,7 @@
         'SOLSTICE_OCCUPANCY_STATUS', 'SOLSTICE_NOTIF_PREFS', 'SOLSTICE_NOTIF_LOG',
         'SOLSTICE_NOTIF_DECISIONS', 'SOLSTICE_NOTIF_ENGAGEMENT', 'SOLSTICE_SENSOR_ACK',
         'SOLSTICE_ROOM_PREFS', 'SOLSTICE_HERO_SNOOZE', 'SOLSTICE_ONBOARDING_DONE',
-        'SOLSTICE_GESTURE_EVENTS', 'SOLSTICE_GESTURE_LABELS',
+        'SOLSTICE_GESTURE_EVENTS', 'SOLSTICE_GESTURE_LABELS', 'SOLSTICE_WAKEUP_PREDS',
         'outdoorTemp', 'outdoorHumidity', 'outdoorWind', 'outdoorWindDeg', 'sunshineStatus', 'location',
         'SOLSTICE_LAT', 'SOLSTICE_LON', 'SOLSTICE_EPHEMERIS',
         'SOLSTICE_CHART_PERIOD', 'SOLSTICE_CHART_ROOM', 'SOLSTICE_CHART_ZOOM',
@@ -516,7 +517,32 @@
             }
         ];
 
-        return { houseConfig, scanData, envData, historyLog, dailyStats, aiModel, proofs, forecast48h, demoAnomalies };
+        const demoWakeupPreds = [
+            {
+                id: 'demo_wp_1',
+                roomName: 'Salon Sud-Ouest',
+                targetDateKey: new Date(nowMs - 86400000).toISOString().slice(0, 10),
+                predictedAt: nowMs - 34 * 3600000,
+                predicted07: 18.4,
+                measured07: 18.2,
+                errorC: -0.2,
+                absErrorC: 0.2,
+                status: 'evaluated'
+            },
+            {
+                id: 'demo_wp_2',
+                roomName: 'Chambre Parentale',
+                targetDateKey: new Date(nowMs - 86400000).toISOString().slice(0, 10),
+                predictedAt: nowMs - 34 * 3600000,
+                predicted07: 17.6,
+                measured07: 17.5,
+                errorC: -0.1,
+                absErrorC: 0.1,
+                status: 'evaluated'
+            }
+        ];
+
+        return { houseConfig, scanData, envData, historyLog, dailyStats, aiModel, proofs, forecast48h, demoAnomalies, demoWakeupPreds };
     }
 
     function enterDemoMode(options = {}) {
@@ -555,6 +581,7 @@
             safeJsonSet(STORAGE_AI_MODEL, ds.aiModel);
             safeJsonSet(STORAGE_PROOFS, ds.proofs);
             safeJsonSet(STORAGE_AI_ANOMALIES, ds.demoAnomalies);
+            safeJsonSet(STORAGE_FIDELITY_PREDS, ds.demoWakeupPreds);
             safeJsonSet('SOLSTICE_FUTURE_FORECAST', ds.forecast48h);
             localStorage.removeItem('SOLSTICE_HOURLY_FORECAST');
             localStorage.removeItem(STORAGE_CHART_ROOM);
@@ -662,7 +689,8 @@
         const rawSurfOffset = parseFloat(zoneConfig?.surfaceCalibration?.tempOffsetC);
         const surfOffset = isNaN(rawSurfOffset) ? 0 : Math.max(-5, Math.min(5, rawSurfOffset));
         const tSurfWallRaw = ta - (0.25 * uWall * deltaT * wallFactor) + surfOffset;
-        const tSurfWall = parseFloat(((tStruct !== null && !isNaN(tStruct)) ? Math.min(tSurfWallRaw, ((tStruct + tSurfWallRaw) * 0.5) + (surfOffset * 0.5)) : tSurfWallRaw).toFixed(1));
+        // tStruct (nœud Masse 2R2C) inclut déjà 1x surfOffset : ne pas le doubler dans la moyenne.
+        const tSurfWall = parseFloat(((tStruct !== null && !isNaN(tStruct)) ? Math.min(tSurfWallRaw, (tStruct + tSurfWallRaw) * 0.5) : tSurfWallRaw).toFixed(1));
 
         const minSurfTemp = (tSurfGlass !== null) ? Math.min(tSurfGlass, tSurfWall) : tSurfWall;
         const pSatAir = 6.112 * Math.exp((17.67 * ta) / (ta + 243.5));
@@ -1427,6 +1455,9 @@
 
         // Lot 3 : Détection automatique de gestes (HA + OLS fenêtres / CUSUM volets)
         try { evaluateRoomGestures(houseCfg, scanData, envData, history, now); } catch (e) {}
+
+        // Backtesting automatique Modèle vs Réalité (prévision Réveil 07h enregistrée le soir et vérifiée le matin)
+        try { recordWakeupPredictionIfDue(houseCfg, scanData, envData, now); } catch (e) {}
 
         // Synchronisation non bloquante vers Supabase (désactivée en mode démo)
         if (!isDemoMode() && supabaseClientOpt && typeof supabaseClientOpt.from === 'function') {
@@ -6068,9 +6099,305 @@ serve(async (req) => {
                 </div>
             `;
         }
+        const fidEl = document.getElementById('model-fidelity-container');
+        if (fidEl) {
+            fidEl.innerHTML = renderModelFidelityHtml(houseConfig);
+        }
         } catch (err) {
             console.warn('[SolsticeInsights] renderIndexInsights:', err);
         }
+    }
+
+    // ========================================================================
+    // 5B. MODULE FIDÉLITÉ DU JUMEAU (BACKTESTING MODÈLE VS RÉALITÉ)
+    // ========================================================================
+    function recordWakeupPredictionIfDue(houseConfigOpt = null, scanDataOpt = null, envDataOpt = null, nowMs = Date.now()) {
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const scan = scanDataOpt || safeJsonGet('SOLSTICE_DONNEES_HABITAT', {}) || {};
+        const env = envDataOpt || {};
+        const eng = getEngine();
+        const nowDate = new Date(nowMs);
+        const h = nowDate.getHours();
+        const m = nowDate.getMinutes();
+        const hFloat = h + m / 60;
+        const preds = safeJsonGet(STORAGE_FIDELITY_PREDS, []);
+        const list = Array.isArray(preds) ? preds : [];
+        let changed = false;
+
+        // 1. Le soir (20h–23h59), enregistrer la prévision 07h00 du lendemain pour chaque pièce de vie
+        if (h >= 20 && h <= 23 && eng.simulateRoomTargetHour2R2C) {
+            const tomorrow = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + 1);
+            const targetDateKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+            const tExtNow = (typeof env.t_ext === 'number') ? env.t_ext : (scan.__ENV__?.outdoorTemp ?? 10);
+            const rhExtNow = (typeof env.rh_ext === 'number') ? env.rh_ext : (scan.__ENV__?.outdoorHumidity ?? 70);
+            const futureSlots = (Array.isArray(window.futureHourlyForecast) && window.futureHourlyForecast.length > 0)
+                ? window.futureHourlyForecast
+                : safeJsonGet('SOLSTICE_FUTURE_FORECAST', []);
+
+            Object.entries(cfg).forEach(([zId, zone]) => {
+                if (zId === 'global' || !zone || typeof zone !== 'object' || !zone.name) return;
+                if (isOutdoorOrBuffer(zone.name, zone, false)) return;
+                const rd = scan[zone.name];
+                if (!rd || typeof rd.ta !== 'number' || isNaN(rd.ta)) return;
+                if (list.some(p => p && p.roomName === zone.name && p.targetDateKey === targetDateKey)) return;
+
+                const tStructNow = eng.updateStructureTemperature ? eng.updateStructureTemperature(zone.name, rd.ta) : rd.ta;
+                const sim = eng.simulateRoomTargetHour2R2C(zone, rd.ta, tStructNow, 7, tExtNow, rhExtNow, false, futureSlots);
+                if (sim && typeof sim.projTemp === 'number' && !isNaN(sim.projTemp)) {
+                    list.push({
+                        id: `wp_${targetDateKey}_${zone.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+                        roomName: zone.name,
+                        targetDateKey,
+                        predictedAt: nowMs,
+                        predicted07: parseFloat(sim.projTemp.toFixed(1)),
+                        measured07: null,
+                        errorC: null,
+                        absErrorC: null,
+                        status: 'pending'
+                    });
+                    changed = true;
+                }
+            });
+        }
+
+        // 2. Le matin (06h15–08h30), apparier les prévisions pending du jour avec la mesure directe
+        const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+        if (hFloat >= 6.25 && hFloat <= 8.5) {
+            list.forEach(p => {
+                if (!p || p.status !== 'pending' || p.targetDateKey !== todayKey) return;
+                const rd = scan[p.roomName];
+                if (!rd || typeof rd.ta !== 'number' || isNaN(rd.ta)) return;
+                p.measured07 = parseFloat(rd.ta.toFixed(1));
+                p.errorC = parseFloat((p.measured07 - p.predicted07).toFixed(2));
+                p.absErrorC = parseFloat(Math.abs(p.errorC).toFixed(2));
+                p.evaluatedAt = nowMs;
+                p.status = 'evaluated';
+                changed = true;
+            });
+        }
+
+        if (changed) {
+            safeJsonSet(STORAGE_FIDELITY_PREDS, list.slice(-60));
+        }
+        return list.slice(-60);
+    }
+
+    function computeModelFidelity(houseConfigOpt = null, historyOpt = null) {
+        const cfg = houseConfigOpt || safeJsonGet('HOUSE_CONFIG', {}) || {};
+        const history = Array.isArray(historyOpt) ? historyOpt : safeJsonGet(STORAGE_HISTORY, []);
+        const eng = getEngine();
+        const storedAnomalies = safeJsonGet(STORAGE_AI_ANOMALIES, []);
+        const explainedByRoom = {};
+        (Array.isArray(storedAnomalies) ? storedAnomalies : []).forEach(a => {
+            if (a && a.status === 'explained' && a.roomName && typeof a.ts === 'number') {
+                if (!explainedByRoom[a.roomName]) explainedByRoom[a.roomName] = [];
+                explainedByRoom[a.roomName].push(a.ts);
+            }
+        });
+
+        // 1. Backtesting nocturne glissant sur l'historique réel
+        const roomStats = {};
+        let totalSamples = 0;
+        let sumAbsStep = 0;
+        let sumAbsRate = 0;
+
+        for (let i = 1; i < history.length; i++) {
+            const prev = history[i - 1];
+            const curr = history[i];
+            if (!prev || !curr || typeof prev.ts !== 'number' || typeof curr.ts !== 'number') continue;
+            const dtHours = (curr.ts - prev.ts) / 3600000;
+            if (dtHours < 0.5 || dtHours > 4.0) continue;
+            const hCurr = new Date(curr.ts).getHours();
+            const isNightSlot = (hCurr >= 22 || hCurr <= 6);
+            if (!isNightSlot) continue;
+
+            Object.keys(curr.rooms || {}).forEach(rName => {
+                const pR = prev.rooms?.[rName];
+                const cR = curr.rooms?.[rName];
+                if (!pR || !cR || typeof pR.ta !== 'number' || typeof cR.ta !== 'number') return;
+                const zCfg = Object.values(cfg).find(z => z && z.name === rName);
+                if (zCfg && isOutdoorOrBuffer(rName, zCfg, false)) return;
+                const isExplained = (explainedByRoom[rName] || []).some(exTs => Math.abs(curr.ts - exTs) <= 90 * 60000);
+                if (isExplained) return;
+
+                const dTExt = pR.ta - ((prev.tExt + curr.tExt) * 0.5);
+                const dTa = cR.ta - pR.ta;
+                if (dTExt < 4.0 || dTa >= -0.02 || dTa <= -1.2 * dtHours) return;
+
+                const tauTheo = (eng.calculateDynamicTau && zCfg) ? eng.calculateDynamicTau(zCfg) : 18;
+                const predictedDrop = -dTExt * (1 - Math.exp(-dtHours / Math.max(6, tauTheo)));
+                const errC = dTa - predictedDrop; // < 0 => refroidit plus vite que prévu
+                const errRate = errC / dtHours;
+
+                if (!roomStats[rName]) roomStats[rName] = { samples: 0, sumAbsStep: 0, sumAbsRate: 0, sumBiasRate: 0, tauHours: Math.round(tauTheo) };
+                roomStats[rName].samples++;
+                roomStats[rName].sumAbsStep += Math.abs(errC);
+                roomStats[rName].sumAbsRate += Math.abs(errRate);
+                roomStats[rName].sumBiasRate += errRate;
+
+                totalSamples++;
+                sumAbsStep += Math.abs(errC);
+                sumAbsRate += Math.abs(errRate);
+            });
+        }
+
+        const byRoom = Object.entries(roomStats).map(([roomName, st]) => {
+            const maePerHourC = parseFloat((st.sumAbsRate / st.samples).toFixed(2));
+            const biasPerHourC = parseFloat((st.sumBiasRate / st.samples).toFixed(2));
+            let verdict = 'Fidèle';
+            let color = '#10B981';
+            let advice = 'Modèle bien calé sur cette pièce.';
+            if (maePerHourC >= 0.16) {
+                verdict = 'À ajuster';
+                color = '#F97316';
+                advice = biasPerHourC < 0
+                    ? 'Se refroidit plus vite que prévu : vérifier l\'isolation, les vitrages ou une entrée d\'air.'
+                    : 'Garde mieux la chaleur que prévu : chauffage nocturne actif ou inertie sous-estimée.';
+            } else if (maePerHourC >= 0.08) {
+                verdict = 'Correct';
+                color = '#FBBF24';
+                advice = biasPerHourC < -0.05
+                    ? 'Légère déperdition supérieure au modèle : un relevé IR par paroi peut affiner U_mur.'
+                    : 'Cohérence satisfaisante avec la réalité.';
+            }
+            return { roomName, samples: st.samples, maeStepC: parseFloat((st.sumAbsStep / st.samples).toFixed(2)), maePerHourC, biasPerHourC, tauHours: st.tauHours, verdict, color, advice };
+        }).sort((a, b) => b.maePerHourC - a.maePerHourC);
+
+        // 2. Évaluer rétroactivement les prévisions Réveil 07h pending depuis l'historique
+        const preds = safeJsonGet(STORAGE_FIDELITY_PREDS, []);
+        const predList = Array.isArray(preds) ? preds.map(p => ({ ...p })) : [];
+        let predChanged = false;
+        predList.forEach(p => {
+            if (!p || p.status !== 'pending' || !p.targetDateKey || !p.roomName) return;
+            const target07 = new Date(`${p.targetDateKey}T07:00:00`).getTime();
+            if (isNaN(target07) || Date.now() < target07 + 15 * 60000) return;
+            let bestPt = null;
+            let bestDiff = 75 * 60000;
+            history.forEach(pt => {
+                if (!pt || typeof pt.ts !== 'number' || typeof pt.rooms?.[p.roomName]?.ta !== 'number') return;
+                const diff = Math.abs(pt.ts - target07);
+                if (diff <= bestDiff) { bestDiff = diff; bestPt = pt; }
+            });
+            if (bestPt) {
+                p.measured07 = parseFloat(bestPt.rooms[p.roomName].ta.toFixed(1));
+                p.errorC = parseFloat((p.measured07 - p.predicted07).toFixed(2));
+                p.absErrorC = parseFloat(Math.abs(p.errorC).toFixed(2));
+                p.evaluatedAt = bestPt.ts;
+                p.status = 'evaluated';
+                predChanged = true;
+            }
+        });
+        if (predChanged) safeJsonSet(STORAGE_FIDELITY_PREDS, predList.slice(-60));
+
+        const evalWakeups = predList.filter(p => p && p.status === 'evaluated' && typeof p.absErrorC === 'number');
+        const wakeupEvaluatedCount = evalWakeups.length;
+        const wakeupMaeC = wakeupEvaluatedCount > 0
+            ? parseFloat((evalWakeups.reduce((s, p) => s + p.absErrorC, 0) / wakeupEvaluatedCount).toFixed(2))
+            : null;
+        const recentWakeups = evalWakeups.slice(-6).reverse();
+
+        const maePerHourC = totalSamples > 0 ? parseFloat((sumAbsRate / totalSamples).toFixed(2)) : null;
+        const maeStepC = totalSamples > 0 ? parseFloat((sumAbsStep / totalSamples).toFixed(2)) : null;
+
+        if (totalSamples === 0 && wakeupEvaluatedCount === 0) {
+            return {
+                status: 'collecting',
+                score100: null,
+                badge: 'En collecte',
+                badgeColor: '#94A3B8',
+                totalSamples: 0,
+                maePerHourC: null,
+                maeStepC: null,
+                wakeupEvaluatedCount: 0,
+                wakeupMaeC: null,
+                byRoom: [],
+                recentWakeups: []
+            };
+        }
+
+        const maeRef = (wakeupEvaluatedCount >= 2 && maePerHourC !== null)
+            ? (0.6 * wakeupMaeC + 0.4 * (maePerHourC * 4))
+            : (wakeupEvaluatedCount >= 1 ? wakeupMaeC : (maePerHourC * 4));
+        const score100 = Math.round(clampNum(100 - (maeRef * 45), 25, 100));
+        let badge = '🟢 Très fidèle';
+        let badgeColor = '#10B981';
+        if (score100 < 65) { badge = '🟠 À calibrer'; badgeColor = '#F97316'; }
+        else if (score100 < 80) { badge = '🟡 Bonne cohérence'; badgeColor = '#FBBF24'; }
+
+        return {
+            status: 'ready',
+            score100,
+            badge,
+            badgeColor,
+            totalSamples,
+            maePerHourC,
+            maeStepC,
+            wakeupEvaluatedCount,
+            wakeupMaeC,
+            byRoom,
+            recentWakeups
+        };
+    }
+
+    function renderModelFidelityHtml(houseConfigOpt = null, historyOpt = null) {
+        const fid = computeModelFidelity(houseConfigOpt, historyOpt);
+        if (fid.status === 'collecting') {
+            return `<div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5 text-xs text-slate-300 leading-relaxed">
+                ⏳ <strong>Collecte nocturne en cours :</strong> laissez SOLSTICE enregistrer quelques nuits fraîches (22h–07h). L'outil comparera automatiquement les températures <strong>prévues par le modèle 2R2C</strong> et celles <strong>mesurées par vos capteurs</strong> pour quantifier la précision réelle pièce par pièce.
+            </div>`;
+        }
+
+        const roomRows = fid.byRoom.length > 0
+            ? fid.byRoom.map(r => `
+                <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 flex flex-col gap-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-xs text-white">${r.roomName}</strong>
+                        <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full text-slate-950" style="background:${r.color}">${r.verdict} · ±${r.maePerHourC.toFixed(2).replace('.', ',')} °C/h</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400">${r.samples} obs. nocturnes · τ=${r.tauHours}h · biais ${r.biasPerHourC > 0 ? '+' : ''}${r.biasPerHourC.toFixed(2).replace('.', ',')} °C/h</div>
+                    <div class="text-[11px] text-slate-300">${r.advice}</div>
+                </div>`).join('')
+            : `<div class="text-[11px] text-slate-400 italic">Pas encore assez de pas nocturnes en refroidissement libre (≥ 4 °C d'écart avec l'extérieur).</div>`;
+
+        const wakeupRows = fid.recentWakeups.length > 0
+            ? fid.recentWakeups.map(w => `
+                <div class="text-[11.5px] px-3 py-1.5 rounded-lg bg-slate-900/75 border border-slate-800 flex flex-wrap justify-between gap-2">
+                    <span><strong class="text-white">${w.roomName}</strong> <span class="text-slate-400">(${w.targetDateKey})</span></span>
+                    <span>Prévu <strong class="text-sky-300">${w.predicted07.toFixed(1).replace('.', ',')} °C</strong> · Mesuré <strong class="text-emerald-300">${w.measured07.toFixed(1).replace('.', ',')} °C</strong> · Écart <strong style="color:${w.absErrorC <= 0.4 ? '#34D399' : (w.absErrorC <= 0.8 ? '#FBBF24' : '#FB7185')}">${w.errorC > 0 ? '+' : ''}${w.errorC.toFixed(1).replace('.', ',')} °C</strong></span>
+                </div>`).join('')
+            : `<div class="text-[11px] text-slate-400 italic">La première comparaison « Réveil 07h prévu vs mesuré » apparaîtra après une nuit complète (relevé pris vers 20h–23h).</div>`;
+
+        return `
+            <div class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3">
+                        <div class="text-[10.5px] uppercase tracking-wider font-extrabold text-slate-400">Score de fidélité</div>
+                        <div class="flex items-baseline gap-2 mt-1">
+                            <strong class="text-2xl font-black text-white">${fid.score100}<span class="text-xs text-slate-400 font-bold"> /100</span></strong>
+                            <span class="text-[11px] font-extrabold" style="color:${fid.badgeColor}">${fid.badge}</span>
+                        </div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3">
+                        <div class="text-[10.5px] uppercase tracking-wider font-extrabold text-slate-400">Erreur moy. nocturne</div>
+                        <strong class="text-lg font-black text-sky-300 block mt-1">${fid.maePerHourC !== null ? `±${fid.maePerHourC.toFixed(2).replace('.', ',')} °C/h` : '--'}</strong>
+                        <span class="text-[10.5px] text-slate-500">${fid.totalSamples} segment${fid.totalSamples > 1 ? 's' : ''} analysé${fid.totalSamples > 1 ? 's' : ''}</span>
+                    </div>
+                    <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3">
+                        <div class="text-[10.5px] uppercase tracking-wider font-extrabold text-slate-400">Réveil 07h (Prévu vs Réel)</div>
+                        <strong class="text-lg font-black text-emerald-300 block mt-1">${fid.wakeupMaeC !== null ? `±${fid.wakeupMaeC.toFixed(2).replace('.', ',')} °C` : '--'}</strong>
+                        <span class="text-[10.5px] text-slate-500">${fid.wakeupEvaluatedCount} nuit${fid.wakeupEvaluatedCount > 1 ? 's' : ''} vérifiée${fid.wakeupEvaluatedCount > 1 ? 's' : ''}</span>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400 mb-1.5">🔍 Précision par pièce (descente nocturne libre)</div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${roomRows}</div>
+                </div>
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400 mb-1.5">🌅 Derniers contrôles Réveil 07h (Prévu à 22h vs Mesuré à 07h)</div>
+                    <div class="flex flex-col gap-1.5">${wakeupRows}</div>
+                </div>
+            </div>
+        `;
     }
 
     function renderPiecesInsights(houseConfig, scanData, envData = {}) {
@@ -6357,6 +6684,9 @@ serve(async (req) => {
         isExpertAccount,
         syncSettingsModalVisibility,
         renderUnifiedContextSubbar,
+        recordWakeupPredictionIfDue,
+        computeModelFidelity,
+        renderModelFidelityHtml,
         renderTodayBedtimeSleep,
         renderTodayHighlights,
         renderTodayRoomsGrid,

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Analyse &amp; Jumeau thermique</title>
 
-    <link rel="stylesheet" href="style.css?v=7.45">
+    <link rel="stylesheet" href="style.css?v=7.46">
 
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -199,6 +199,15 @@
                 <div id="ai-reports-container" class="pt-3 text-xs text-slate-300">Collecte d'historique en cours...</div>
             </details>
 
+            <!-- 6B. FIDÉLITÉ DU JUMEAU (MODÈLE 2R2C VS RÉALITÉ CAPTEURS) -->
+            <details open class="rounded-2xl bg-slate-950/55 border border-sky-500/30 p-4">
+                <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-sky-300 hover:text-white select-none flex items-center justify-between">
+                    <span>🎯 Fidélité du jumeau (Modèle vs Réalité)</span>
+                    <span class="text-slate-500 text-[11px]">Replier / Déplier ▾</span>
+                </summary>
+                <div id="model-fidelity-container" class="pt-3 text-xs text-slate-300">Évaluation de la fidélité en cours...</div>
+            </details>
+
             <!-- 7. SIMULATEUR D'AMÉLIORATIONS (DÉPLACÉ DEPUIS PIÈCES) -->
             <details class="rounded-2xl bg-slate-950/55 border border-slate-800/90 p-4">
                 <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-amber-300 hover:text-white select-none flex items-center justify-between">
@@ -312,8 +321,8 @@
         <p style="margin: 0;">Solstice Engine v3.9 • Modélisation Dynamique 2R2C / ISO 7730 / EN ISO 52016-1</p>
     </footer>
 
-    <script src="insights.js?v=7.45" defer></script>
-    <script src="engine.js?v=7.45" defer></script>
+    <script src="insights.js?v=7.46" defer></script>
+    <script src="engine.js?v=7.46" defer></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             try { window.SolsticeInsights?.updateGlobalActionBadge?.(); } catch (e) {}

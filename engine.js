@@ -1725,18 +1725,18 @@ function calculatePMV(ta, tr, vel, rh, met, clo) {
 
     let tcl = ta; 
     
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
         const hcFree = 2.38 * Math.pow(Math.abs(tcl - ta), 0.25);
         const hcForced = 12.1 * Math.sqrt(Math.max(vel, 0.001));
         const hc = Math.max(hcFree, hcForced);
         
-        const hr = 3.96e-8 * fcl * (Math.pow(tcl + 273.15, 2) + Math.pow(tr + 273.15, 2)) * (tcl + tr + 546.3);
+        const hr = 3.96e-8 * (Math.pow(tcl + 273.15, 2) + Math.pow(tr + 273.15, 2)) * (tcl + tr + 546.3);
         
         const top = (35.7 - 0.028 * (M - W)) / Icl + fcl * hr * tr + fcl * hc * ta;
         const bottom = 1 / Icl + fcl * hr + fcl * hc;
         const tclNext = top / bottom;
         
-        if (Math.abs(tclNext - tcl) < 0.001) {
+        if (Math.abs(tclNext - tcl) < 0.0002) {
             tcl = tclNext;
             break;
         }
@@ -2816,20 +2816,18 @@ function calculateZone2R2CParams(zoneConfig) {
     cmPerM2 = Math.max(18, cmPerM2);
     const cMassWhPerK = cmPerM2 * area;
 
-    // Constante de temps effective du nœud Masse dans le réseau 2R2C
-    let rMoyen = 2.2;
-    if (ins.includes('recent') || ins.includes('heavy')) rMoyen = 3.6;
-    else if (ins.includes('old')) rMoyen = 1.8;
-    else if (ins === 'none') rMoyen = 0.6;
-
-    let tauHours = Math.max(8.0, Math.min(72.0, parseFloat(((cmPerM2 * rMoyen) / 4.0).toFixed(1))));
+    // Constante de temps physique exacte du nœud Masse dans le réseau 2R2C : tau = C_masse / H_eff
+    // H_eff = H_opaque + (H_ci || H_rapide) (résistance thermique en parallèle entre parois opaques et couplage air -> ext.)
+    const hSeriesAirExt = (hCi + hRapide > 0) ? ((hCi * hRapide) / (hCi + hRapide)) : 0;
+    const hEffMass = Math.max(2.0, hOpaque + hSeriesAirExt);
+    let tauHours = Math.max(6.0, Math.min(72.0, parseFloat((cMassWhPerK / hEffMass).toFixed(1))));
     let aiCalibrated = false;
     let learnedLossFactor = 1.0;
     const learnedInfo = (window.SolsticeInsights?.getLearnedRoomFactors && zoneConfig?.name)
         ? window.SolsticeInsights.getLearnedRoomFactors(zoneConfig.name)
         : null;
     if (learnedInfo && learnedInfo.confidencePct >= 25 && typeof learnedInfo.learnedTauFactor === 'number') {
-        tauHours = Math.max(8.0, Math.min(72.0, parseFloat((tauHours * learnedInfo.learnedTauFactor).toFixed(1))));
+        tauHours = Math.max(6.0, Math.min(72.0, parseFloat((tauHours * learnedInfo.learnedTauFactor).toFixed(1))));
         learnedLossFactor = learnedInfo.learnedLossFactor || 1.0;
         aiCalibrated = true;
     }
@@ -2847,6 +2845,7 @@ function calculateZone2R2CParams(zoneConfig) {
         hOpaque: parseFloat(hOpaque.toFixed(2)),
         hTotal: parseFloat(hTotal.toFixed(2)),
         hCi: parseFloat(hCi.toFixed(2)),
+        hEffMass: parseFloat(hEffMass.toFixed(2)),
         cAirWhPerK: parseFloat(cAirWhPerK.toFixed(1)),
         cMassWhPerK: parseFloat(cMassWhPerK.toFixed(1)),
         tauHours,
@@ -2857,7 +2856,7 @@ function calculateZone2R2CParams(zoneConfig) {
     };
 }
 
-function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0) {
+function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0, options = {}) {
     if (!zoneConfig || !isSunny) {
         return { totalW: 0, airW: 0, massW: 0 };
     }
@@ -2874,7 +2873,37 @@ function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0) {
         'persienne': 0.3, 'roulant_pvc': 0.15, 'roulant_metal': 0.2, 'battant_bois': 0.15
     };
     const orientMap = { 'S': 3.2, 'SE': 2.5, 'SW': 2.5, 'E': 1.8, 'W': 1.8, 'NE': 1.1, 'NW': 1.1, 'N': 0.6 };
+    const orientAzimuth = { 'N': 0, 'NE': 45, 'E': 90, 'SE': 135, 'S': 180, 'SW': 225, 'W': 270, 'NW': 315 };
     const greenhouseBoost = isVeranda ? 1.25 : (isLoggia ? 1.12 : 1.0);
+
+    // État réel des volets : un volet installé mais OUVERT en journée ne doit JAMAIS diviser le solaire par 6 !
+    const opts = (options && typeof options === 'object') ? options : {};
+    const shutterClosed = (typeof opts.shutterClosed === 'boolean')
+        ? opts.shutterClosed
+        : (typeof isRoomShutterAssumedClosed === 'function' ? isRoomShutterAssumedClosed(zoneConfig, opts.nowMs) : false);
+
+    // Modulation horaire par orientation + correction saisonnière (soleil bas d'hiver favorisant le Sud vertical)
+    const refDate = (typeof opts.nowMs === 'number') ? new Date(opts.nowMs) : new Date();
+    const refHour = (typeof opts.hour === 'number' && !isNaN(opts.hour)) ? opts.hour : (refDate.getHours() + refDate.getMinutes() / 60);
+    const refMonth = (typeof opts.month === 'number' && !isNaN(opts.month)) ? opts.month : refDate.getMonth();
+    const isDailyAvg = Boolean(opts.dailyAverage);
+    const winterWeight = Math.cos(((refMonth - 0) / 12) * 2 * Math.PI); // +1 en janv, -1 en juil
+
+    const getHourlyOrientFactor = (orientKey) => {
+        if (isDailyAvg) return 1.0;
+        const az = orientAzimuth[orientKey];
+        if (az === undefined) return 0.75;
+        if (orientKey === 'N') return 0.45; // Rayonnement diffus constant
+        // Azimut solaire approximatif (Est 90° vers 7h, Sud 180° vers 13h, Ouest 270° vers 19h)
+        const sunAz = 180 + (refHour - 13) * 15;
+        const diffDeg = Math.abs((((sunAz - az) % 360) + 540) % 360 - 180);
+        const cosInc = diffDeg < 90 ? Math.cos((diffDeg * Math.PI) / 180) : 0;
+        const directFactor = 0.20 + 0.95 * cosInc; // 0.20 diffus de fond quand façade à l'ombre
+        const seasonMult = (orientKey === 'S' || orientKey === 'SE' || orientKey === 'SW')
+            ? (1.0 + 0.16 * winterWeight)
+            : (1.0 - 0.10 * winterWeight);
+        return Math.max(0.15, directFactor * seasonMult);
+    };
 
     let totalKw = 0;
     let airKw = 0;
@@ -2890,16 +2919,19 @@ function calculateWindowSolarGainW(zoneConfig, isSunny, sunModulation = 1.0) {
 
         const gFactor = glassMap[win.glass] ?? 0.60;
         const maskFactor = getWindowMaskFactor(win.mask);
-        const shutterFactor = shutterMap[win.shutter] ?? 1.0;
+        const shutterFactor = shutterClosed ? (shutterMap[win.shutter] ?? 1.0) : 1.0;
 
         const orients = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
         let sumI = 0;
-        orients.forEach(o => { sumI += (orientMap[o] || 1.5); });
+        orients.forEach(o => {
+            const key = String(o || 'S').toUpperCase();
+            sumI += (orientMap[key] || 1.5) * getHourlyOrientFactor(key);
+        });
         const iSolar = orients.length > 0 ? (sumI / orients.length) : 1.5;
 
         const winKw = wArea * gFactor * maskFactor * shutterFactor * (iSolar / 12) * sunModulation * greenhouseBoost;
-        const isInteriorBlind = (win.shutter === 'store_interieur' || win.shutter === 'rideau_interieur');
-        const fAir = isInteriorBlind ? 0.50 : (isVeranda ? 0.35 : (isLoggia ? 0.28 : 0.18));
+        const isInteriorBlindActive = shutterClosed && (win.shutter === 'store_interieur' || win.shutter === 'rideau_interieur');
+        const fAir = isInteriorBlindActive ? 0.50 : (isVeranda ? 0.35 : (isLoggia ? 0.28 : 0.18));
 
         totalKw += winKw;
         airKw += (winKw * fAir);
@@ -3012,7 +3044,7 @@ function calculateDailyThermalBalance(zoneConfig, ta, tStructOpt = null) {
                 : 0;
 
             // --- A. TRAJECTOIRE THÉORIQUE DE RÉFÉRENCE (24H STABLE) ---
-            const solTheo = calculateWindowSolarGainW(zoneConfig, slot.isSunny && sinSun > 0, sinSun);
+            const solTheo = calculateWindowSolarGainW(zoneConfig, slot.isSunny && sinSun > 0, sinSun, { hour: hSlot, shutterClosed: false });
             const tMassEqTheo = (hCi * tIntRef + hOpaque * tExtHour + solTheo.massW + intHour.radiativeMassW) / Math.max(1, hCi + hOpaque);
             simMassTheo = tMassEqTheo + (simMassTheo - tMassEqTheo) * Math.exp(-1.0 / tauHours);
 
@@ -3031,7 +3063,7 @@ function calculateDailyThermalBalance(zoneConfig, ta, tStructOpt = null) {
                 ? sunModulation
                 : (isPastOrCurrent && isSunnyInstant ? Math.max(sinSun, sunModulation * 0.85) : sinSun);
 
-            const solReal = calculateWindowSolarGainW(zoneConfig, effectiveSunnyReal && effectiveSunMod > 0, effectiveSunMod);
+            const solReal = calculateWindowSolarGainW(zoneConfig, effectiveSunnyReal && effectiveSunMod > 0, effectiveSunMod, { hour: hSlot });
             const tMassEqReal = (hCi * ta + hOpaque * tExtHour + solReal.massW + intHour.radiativeMassW) / Math.max(1, hCi + hOpaque);
             simMassReal = (hSlot === currentHour)
                 ? tMassNow
@@ -6349,7 +6381,7 @@ window.SolsticeEngine = {
         // 2. Apports solaires réels de la pièce (Hiver : ouverture volets sun_heat | Été : fermeture volets shutter_close)
         let solObj = { totalW: area * 22, airW: area * 4, massW: area * 18 };
         if (zCfg && this.calculateWindowSolarGainW) {
-            const calcSol = this.calculateWindowSolarGainW(zCfg, true, 0.80);
+            const calcSol = this.calculateWindowSolarGainW(zCfg, true, 0.80, { shutterClosed: false });
             if (calcSol && calcSol.totalW > 30) solObj = calcSol;
         }
         const dTmrSolar = Math.min(2.2, Math.max(0.18, (solObj.massW / Math.max(120, (cMassWh * 0.25) + hOpaque)) + (solObj.totalW / (7.7 * totalEnvArea))));
@@ -6499,7 +6531,7 @@ window.SolsticeEngine = {
         const cMassWh = Math.max(250, p2r2c ? (p2r2c.cMassWh || (vol * 45)) : (vol * 45));
         const pIntNightW = (vol / 2.5) * 1.6;
         const peakSolarW = this.calculateWindowSolarGainW
-            ? this.calculateWindowSolarGainW(zoneConfig, true, 1.0).totalW
+            ? this.calculateWindowSolarGainW(zoneConfig, true, 1.0, { shutterClosed: false, dailyAverage: true }).totalW
             : (vol * 3.5);
 
         const sunriseH = window.solsticeEphemeris?.sunriseHour || 7;
