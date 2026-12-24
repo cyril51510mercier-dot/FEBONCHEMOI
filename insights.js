@@ -5318,7 +5318,10 @@ serve(async (req) => {
 
         const prefs = getRoomPrefs(roomName);
         const tStruct = eng.updateStructureTemperature ? eng.updateStructureTemperature(roomName, rd.ta) : rd.ta;
-        const tmr = eng.calculateMeanRadiantTemp ? eng.calculateMeanRadiantTemp(zone, rd.ta, tStruct) : rd.ta;
+        const envCtx = { t_ext: tExt, rh_ext: rhExt };
+        const tmr = eng.calculateMeanRadiantTemp
+            ? eng.calculateMeanRadiantTemp(zone, rd.ta, tStruct, { windowDistanceM: prefs.windowDistanceM, includeSolarCal: true, envData: envCtx })
+            : rd.ta;
         const tOp = parseFloat(((rd.ta + tmr) * 0.5).toFixed(1));
         const vel = prefs.airFlow === 'fan' ? 0.45 : (eng.calculateAirVelocity ? eng.calculateAirVelocity(zone, roomName) : 0.1);
         const { met } = eng.getBaseCloAndMet ? eng.getBaseCloAndMet(zone) : { met: 1.2 };
@@ -5334,10 +5337,25 @@ serve(async (req) => {
 
         const cond = calculateCondensationRisk(zone, rd.ta, rd.rh ?? 50, tExt, tStruct);
         const hasWin = Array.isArray(zone.windows) && zone.windows.length > 0;
-        const hasAsymmetry = Boolean(hasWin && prefs.windowDistanceM <= 1.5 && cond.tSurfGlass !== null && Math.abs(rd.ta - cond.tSurfGlass) >= 10);
-        const asymHtml = hasAsymmetry
-            ? `<div class="rounded-xl bg-sky-950/50 border border-sky-400/45 px-3.5 py-2 text-xs text-sky-100">❄️ <strong>Paroi vitrée froide à proximité</strong> : surface vitrage ~${cond.tSurfGlass} °C vs air ${rd.ta.toFixed(1)} °C à ${prefs.windowDistanceM} m. Fermer un rideau épais ou s'éloigner améliore vite le ressenti.</div>`
+        const asym = eng.calculateRadiativeAsymmetry
+            ? eng.calculateRadiativeAsymmetry(zone, rd.ta, tExt, prefs.windowDistanceM, { envData: envCtx })
+            : { hasAlert: Boolean(hasWin && prefs.windowDistanceM <= 1.5 && cond.tSurfGlass !== null && Math.abs(rd.ta - cond.tSurfGlass) >= 10), kind: 'cold_window', deltaT: cond.tSurfGlass !== null ? Math.abs(rd.ta - cond.tSurfGlass) : 0, tSurfWin: cond.tSurfGlass, fViewTotal: 0, solarCalDeltaTmr: 0 };
+        const asymHtml = asym.hasAlert
+            ? (asym.kind === 'hot_window'
+                ? `<div class="rounded-xl bg-amber-950/50 border border-amber-400/45 px-3.5 py-2 text-xs text-amber-100">☀️ <strong>Vitrage chaud au soleil à proximité</strong> : surface ~${asym.tSurfWin} °C (+${asym.deltaT} °C vs air) à ${prefs.windowDistanceM} m. Fermer un volet/store ou s'éloigner soulage immédiatement le ressenti.</div>`
+                : `<div class="rounded-xl bg-sky-950/50 border border-sky-400/45 px-3.5 py-2 text-xs text-sky-100">❄️ <strong>Paroi vitrée froide à proximité</strong> : surface vitrage ~${asym.tSurfWin} °C (−${asym.deltaT} °C vs air) à ${prefs.windowDistanceM} m. Fermer un rideau épais ou s'éloigner améliore vite le ressenti.</div>`)
             : '';
+
+        const hasActiveCooling = Boolean(zone?.equipment?.coolingSystem && zone.equipment.coolingSystem !== 'none');
+        const adaptive = eng.calculateAdaptiveComfortEN16798
+            ? eng.calculateAdaptiveComfortEN16798(tOp, tExt, { hasActiveCooling, airVelocity: vel })
+            : { applicable: false, tRm: tExt, tOptimal: 24, category: 'Hors plage', statusLabel: '' };
+        const adaptivePillHtml = (adaptive.applicable && !hasActiveCooling && (tOp >= 23.5 || adaptive.tRm >= 15))
+            ? `<div class="rounded-xl bg-emerald-950/40 border border-emerald-500/35 px-3.5 py-2 text-xs text-emerald-100">🌿 <strong>Confort adaptatif d'été (EN 16798) :</strong> ${adaptive.category} · ${adaptive.statusLabel} (idéal ${adaptive.tOptimal} °C${adaptive.fanOffsetC > 0 ? `, bonus brassage d'air +${adaptive.fanOffsetC} °C` : ''}).</div>`
+            : '';
+        const tmrPillTxt = (asym.solarCalDeltaTmr >= 0.3)
+            ? `🧱 Parois + Soleil : ${tmr.toFixed(1)} °C (+${asym.solarCalDeltaTmr.toFixed(1)}°)`
+            : `🧱 Parois : ${tmr.toFixed(1)} °C`;
 
         const safeRoomJs = String(roomName).replace(/'/g, "\\'");
         const pill = (active, label, jsCall) => `<button type="button" onclick="${jsCall}" class="px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border ${active ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-950 text-slate-200 border-slate-700 hover:bg-slate-800'}">${label}</button>`;
@@ -5362,7 +5380,7 @@ serve(async (req) => {
                     </div>
                     <div class="flex flex-wrap gap-2 text-xs">
                         <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-sky-300 font-bold">🌬️ Air : ${rd.ta.toFixed(1)} °C</span>
-                        <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-amber-300 font-bold">🧱 Parois : ${tmr.toFixed(1)} °C</span>
+                        <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-amber-300 font-bold">${tmrPillTxt}</span>
                         <span class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 text-emerald-300 font-bold">💧 Humidité : ${Math.round(rd.rh ?? 50)} % · ${ahInt.toFixed(1)} g/m³</span>
                     </div>
                     <div>
@@ -5374,6 +5392,7 @@ serve(async (req) => {
                     <p class="text-xs text-slate-300 m-0">${dryingMsg}</p>
                     ${cond.status !== 'sain' ? `<div class="rounded-xl bg-amber-950/45 border border-amber-500/45 px-3.5 py-2 text-xs text-amber-200">⚠️ <strong>${cond.label}</strong> sur les zones froides (${cond.minSurfTemp} °C).</div>` : ''}
                     ${asymHtml}
+                    ${adaptivePillHtml}
                 </div>
 
                 <!-- STRATE 2 : AFFINAGE RAPIDE 1-TAP -->
@@ -5413,6 +5432,9 @@ serve(async (req) => {
                         <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Déperditions est.</span><strong>${prof.totalW} W</strong></div>
                         <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Correction IR parois</span><strong>${zone?.surfaceCalibration?.tempOffsetC ?? 0} °C</strong></div>
                         <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Apprentissage IA</span><strong>${learned ? `${learned.confidencePct}% fiable` : 'En collecte'}</strong></div>
+                        <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Facteur de forme Fp-w</span><strong>${Math.round((asym.fViewTotal || 0) * 100)} % (à ${prefs.windowDistanceM} m)</strong></div>
+                        <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Soleil direct (SolarCal)</span><strong>+${(asym.solarCalDeltaTmr || 0).toFixed(1)} °C sur Tmr</strong></div>
+                        <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800"><span class="text-slate-500 block">Confort adaptatif EN 16798</span><strong>${adaptive.applicable ? `${adaptive.category} · idéal ${adaptive.tOptimal} °C` : 'Hors plage été (PMV actif)'}</strong></div>
                     </div>
                 </details>
             </div>`;

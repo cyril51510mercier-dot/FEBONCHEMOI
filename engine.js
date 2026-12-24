@@ -1131,7 +1131,232 @@ function getZoneSurfaceTempOffset(zone) {
     return Math.max(-5, Math.min(5, raw));
 }
 
-function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
+// ============================================================================
+// LOT 4 — PHYSIQUE RADIATIVE AVANCÉE (Fp-w, ASYMÉTRIE, SOLARCAL, SOL-AIR)
+//         & CONFORT ADAPTATIF EN 16798
+// ============================================================================
+function getWindowDimensions(win) {
+    const wArea = Math.max(0.2, parseFloat(win?.area) || 1.5);
+    const wH = (typeof win?.height === 'number' && win.height > 0.2)
+        ? win.height
+        : Math.min(2.15, Math.max(1.0, Math.sqrt(wArea * 0.75)));
+    const wL = (typeof win?.width === 'number' && win.width > 0.2)
+        ? win.width
+        : (wArea / wH);
+    return { widthM: wL, heightM: wH, areaM2: wArea };
+}
+
+function calculateSphereRectangleViewFactor(widthM, heightM, distanceM) {
+    const L = Math.max(0.1, Number(widthM) || 1.2);
+    const H = Math.max(0.1, Number(heightM) || 1.4);
+    const d = Math.max(0.3, Number(distanceM) || 2.0);
+    const halfL = L * 0.5;
+    const halfH = H * 0.5;
+    const denom = d * Math.sqrt((halfL * halfL) + (halfH * halfH) + (d * d));
+    const fpw = (1 / Math.PI) * Math.atan((halfL * halfH) / Math.max(1e-6, denom));
+    return Math.max(0, Math.min(0.45, parseFloat(fpw.toFixed(4))));
+}
+
+function calculateSolAirTemp(tExt, irradianceWm2 = 0, surfaceType = 'wall', alphaExtOpt = null) {
+    const t = (typeof tExt === 'number' && !isNaN(tExt)) ? tExt : 20;
+    const irr = Math.max(0, Number(irradianceWm2) || 0);
+    const isRoof = (surfaceType === 'roof' || surfaceType === 'ceiling');
+    const alpha = (typeof alphaExtOpt === 'number' && !isNaN(alphaExtOpt))
+        ? alphaExtOpt
+        : (isRoof ? 0.75 : 0.65);
+    const epsDeltaR = isRoof ? 63 : 0; // rayonnement ondes longues vers le ciel (W/m²)
+    const hce = 20; // W/(m²·K)
+    const tSolAir = t + ((alpha * irr) - epsDeltaR) / hce;
+    return parseFloat(tSolAir.toFixed(1));
+}
+
+function calculateSolarCalDeltaTmr(zone, envData = {}, options = {}) {
+    if (!zone || !Array.isArray(zone.windows) || zone.windows.length === 0) {
+        return { deltaTmr: 0, iDirMax: 0, fBes: 0, gEff: 0, tauShutter: 0 };
+    }
+    const effOutdoor = (typeof getEffectiveOutdoorAir === 'function')
+        ? getEffectiveOutdoorAir(options.nowMs)
+        : { hasDiffuseSun: false, sunFactor: 0, isDay: true };
+    const isDay = (typeof options.isDay === 'boolean') ? options.isDay : (effOutdoor.isDay !== false);
+    const sunStatus = String(envData?.sun_status ?? (typeof sunshineStatus !== 'undefined' ? sunshineStatus : '')).toLowerCase();
+    const isSunnyApi = sunStatus.includes('clear') || sunStatus.includes('sun');
+    const sunFactor = (typeof options.sunFactor === 'number')
+        ? options.sunFactor
+        : (isDay ? (effOutdoor.sunFactor > 0 ? effOutdoor.sunFactor : (isSunnyApi ? 0.75 : 0)) : 0);
+
+    if (!isDay || sunFactor < 0.2) {
+        return { deltaTmr: 0, iDirMax: 0, fBes: 0, gEff: 0, tauShutter: 0 };
+    }
+
+    const d = Math.max(0.3, typeof options.windowDistanceM === 'number' ? options.windowDistanceM : 2.0);
+    const fBes = d <= 1.2 ? 0.55 : (d <= 2.2 ? 0.25 : 0.05);
+    const fP = 0.25;
+    const alphaRatio = 0.67 / 0.95; // α_SW / α_LW ≈ 0.705
+    const hR = 4.7; // W/(m²·K)
+
+    const gByGlass = { single: 0.85, double_old: 0.75, double_standard: 0.68, double_recent: 0.60, triple: 0.45 };
+    const tauByShutter = {
+        aucun: 1.0, store_banne: 0.25, store_interieur: 0.75, rideau_interieur: 0.80,
+        roulant_pvc: 0.05, roulant_metal: 0.08, battant_bois: 0.05, persienne: 0.25
+    };
+    const orientIrrScale = { S: 1.0, SE: 0.85, SW: 0.85, E: 0.65, W: 0.65, NE: 0.30, NW: 0.30, N: 0.15 };
+    const baseIDir = (typeof options.irradianceDirectWm2 === 'number')
+        ? Math.max(0, options.irradianceDirectWm2)
+        : (650 * sunFactor);
+
+    let bestDelta = 0, iDirMax = 0, gBest = 0, tauBest = 0;
+    zone.windows.forEach(win => {
+        if (!win) return;
+        const maskFactor = (typeof getWindowMaskFactor === 'function') ? getWindowMaskFactor(win.mask) : (win.mask === 'heavy' ? 0.0 : 1.0);
+        if (maskFactor <= 0.05) return;
+        const g = gByGlass[win.glass] ?? 0.60;
+        const shKey = (options.assumedShutterClosed === true) ? (win.shutter && win.shutter !== 'aucun' ? win.shutter : 'roulant_pvc') : (win.shutter || 'aucun');
+        const tauSh = tauByShutter[shKey] ?? 1.0;
+        const orientArr = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
+        const oFactor = orientArr.reduce((s, o) => s + (orientIrrScale[String(o).toUpperCase()] ?? 0.6), 0) / Math.max(1, orientArr.length);
+        const iDir = baseIDir * oFactor * maskFactor;
+        const dT = (fP * fBes * iDir * g * tauSh * alphaRatio) / hR;
+        if (dT > bestDelta) {
+            bestDelta = dT;
+            iDirMax = Math.round(iDir);
+            gBest = g;
+            tauBest = tauSh;
+        }
+    });
+
+    return {
+        deltaTmr: parseFloat(Math.max(0, Math.min(8.0, bestDelta)).toFixed(2)),
+        iDirMax,
+        fBes,
+        gEff: gBest,
+        tauShutter: tauBest
+    };
+}
+
+function calculateRadiativeAsymmetry(zone, t_air, t_ext, windowDistanceM = 2.0, options = {}) {
+    if (!zone || !Array.isArray(zone.windows) || zone.windows.length === 0) {
+        return { hasAlert: false, kind: null, deltaT: 0, tSurfWin: null, fViewTotal: 0, solarCalDeltaTmr: 0 };
+    }
+    const d = Math.max(0.3, Number(windowDistanceM) || 2.0);
+    const tAir = (typeof t_air === 'number' && !isNaN(t_air)) ? t_air : 20;
+    const tExt = (typeof t_ext === 'number' && !isNaN(t_ext)) ? t_ext : 12;
+    const hi = 7.7;
+    const glassU = { single: 5.7, double_old: 2.8, double_standard: 1.5, double_recent: 1.2, triple: 0.7 };
+    const glassG = { single: 0.85, double_old: 0.75, double_standard: 0.68, double_recent: 0.60, triple: 0.45 };
+    const shutterFactorMap = {
+        aucun: 1.0, store_banne: 0.25, store_interieur: 0.75, rideau_interieur: 0.80,
+        roulant_pvc: 0.10, roulant_metal: 0.15, battant_bois: 0.10, persienne: 0.30
+    };
+
+    const effOutdoor = (typeof getEffectiveOutdoorAir === 'function')
+        ? getEffectiveOutdoorAir(options.nowMs)
+        : { hasDiffuseSun: false, sunFactor: 0, isDay: true };
+    const isDay = (typeof options.isDay === 'boolean') ? options.isDay : (effOutdoor.isDay !== false);
+    const sunMod = (typeof options.sunFactor === 'number') ? options.sunFactor : (isDay ? (effOutdoor.sunFactor || 0) : 0);
+
+    let tWinMin = 999;
+    let tWinMax = -999;
+    let fViewTotal = 0;
+
+    zone.windows.forEach(win => {
+        if (!win) return;
+        const dims = getWindowDimensions(win);
+        fViewTotal += calculateSphereRectangleViewFactor(dims.widthM, dims.heightM, d);
+        const u = glassU[win.glass] ?? 1.2;
+        const g = glassG[win.glass] ?? 0.60;
+        let tWin = tAir - (u / hi) * (tAir - tExt);
+        if (tWin < tWinMin) tWinMin = tWin;
+        const maskFactor = (typeof getWindowMaskFactor === 'function') ? getWindowMaskFactor(win.mask) : 1.0;
+        const shF = shutterFactorMap[win.shutter] ?? 1.0;
+        if (isDay && sunMod >= 0.2 && maskFactor > 0.1) {
+            tWin += g * 2.5 * maskFactor * shF * 5.0 * sunMod;
+        }
+        if (tWin > tWinMax) tWinMax = tWin;
+    });
+
+    fViewTotal = Math.min(0.45, parseFloat(fViewTotal.toFixed(4)));
+    const sc = calculateSolarCalDeltaTmr(zone, options.envData || {}, { ...options, windowDistanceM: d, isDay, sunFactor: sunMod });
+
+    let hasAlert = false, kind = null, deltaT = 0, tSurfWin = tWinMin;
+    if (d <= 1.5) {
+        const coldDiff = tAir - tWinMin;
+        const hotDiff = tWinMax - tAir;
+        if (coldDiff >= 10.0) {
+            hasAlert = true;
+            kind = 'cold_window';
+            deltaT = parseFloat(coldDiff.toFixed(1));
+            tSurfWin = parseFloat(tWinMin.toFixed(1));
+        } else if (hotDiff >= 12.0) {
+            hasAlert = true;
+            kind = 'hot_window';
+            deltaT = parseFloat(hotDiff.toFixed(1));
+            tSurfWin = parseFloat(tWinMax.toFixed(1));
+        }
+    }
+
+    return {
+        hasAlert,
+        kind,
+        deltaT,
+        tSurfWin: tSurfWin < 900 ? parseFloat(tSurfWin.toFixed(1)) : null,
+        fViewTotal,
+        solarCalDeltaTmr: sc.deltaTmr
+    };
+}
+
+function calculateAdaptiveComfortEN16798(tOp, tExtNow, options = {}) {
+    const op = (typeof tOp === 'number' && !isNaN(tOp)) ? tOp : 24;
+    const tExt = (typeof tExtNow === 'number' && !isNaN(tExtNow)) ? tExtNow : 20;
+    const hasActiveCooling = Boolean(options.hasActiveCooling);
+
+    // Moyenne extérieure glissante exponentielle T_rm (EN 16798-1, α = 0,8)
+    let tRm = tExt;
+    const dailyTemps = Array.isArray(options.dailyOutdoorTemps) ? options.dailyOutdoorTemps.filter(v => typeof v === 'number' && !isNaN(v)) : [];
+    if (dailyTemps.length >= 2) {
+        const alpha = 0.8;
+        let num = 0, den = 0;
+        for (let i = 0; i < Math.min(7, dailyTemps.length); i++) {
+            const w = Math.pow(alpha, i);
+            num += w * dailyTemps[i];
+            den += w;
+        }
+        tRm = num / Math.max(1e-6, den);
+    } else if (typeof options.tRm === 'number' && !isNaN(options.tRm)) {
+        tRm = options.tRm;
+    }
+
+    const applicable = (!hasActiveCooling && tRm >= 10.0 && tRm <= 30.0);
+    const tOptimal = parseFloat(((0.33 * tRm) + 18.8).toFixed(1));
+    const vel = Math.max(0, Number(options.airVelocity) || 0.1);
+    const fanOffsetC = (op > 25.0) ? (vel >= 0.6 ? 1.2 : (vel >= 0.4 ? 0.8 : 0)) : 0;
+
+    const cat1 = [parseFloat((tOptimal - 3.0).toFixed(1)), parseFloat((tOptimal + 2.0 + fanOffsetC).toFixed(1))];
+    const cat2 = [parseFloat((tOptimal - 4.0).toFixed(1)), parseFloat((tOptimal + 3.0 + fanOffsetC).toFixed(1))];
+    const cat3 = [parseFloat((tOptimal - 5.0).toFixed(1)), parseFloat((tOptimal + 4.0 + fanOffsetC).toFixed(1))];
+
+    let category = 'Hors plage';
+    let statusLabel = 'Inconfort';
+    if (op >= cat1[0] && op <= cat1[1]) { category = 'Catégorie I'; statusLabel = 'Confort élevé'; }
+    else if (op >= cat2[0] && op <= cat2[1]) { category = 'Catégorie II'; statusLabel = 'Confort normal'; }
+    else if (op >= cat3[0] && op <= cat3[1]) { category = 'Catégorie III'; statusLabel = 'Acceptable'; }
+    else if (op < cat3[0]) { statusLabel = 'Trop frais'; }
+    else { statusLabel = 'Trop chaud'; }
+
+    return {
+        applicable,
+        tRm: parseFloat(tRm.toFixed(1)),
+        tOptimal,
+        cat1,
+        cat2,
+        cat3,
+        category,
+        statusLabel,
+        deltaFromOptimal: parseFloat((op - tOptimal).toFixed(1)),
+        fanOffsetC
+    };
+}
+
+function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null, options = {}) {
     if (!zone) return t_air;
 
     const area = parseFloat(zone.area) || 16;
@@ -1145,8 +1370,14 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
     const uFloor = getUValueParoi('floor', zone.floorMat, zone.floorInsulation);
 
     const hi = 7.7; 
-    const effOutdoor = (typeof getEffectiveOutdoorAir === 'function') ? getEffectiveOutdoorAir() : { tAir: outdoorTemp, hasDiffuseSun: false, sunFactor: 0 };
-    const tExtNow = effOutdoor.tAir ?? outdoorTemp;
+    const effOutdoor = (typeof getEffectiveOutdoorAir === 'function')
+        ? getEffectiveOutdoorAir(options.nowMs)
+        : { tAir: outdoorTemp, hasDiffuseSun: false, sunFactor: 0, isDay: true };
+    const tExtNow = (options.envData && typeof options.envData.t_ext === 'number') ? options.envData.t_ext : (effOutdoor.tAir ?? outdoorTemp);
+    const isSunnyGlobal = effOutdoor.hasDiffuseSun || (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
+    const sunModGlobal = (typeof options.sunFactor === 'number')
+        ? options.sunFactor
+        : ((effOutdoor.sunFactor !== undefined && effOutdoor.sunFactor > 0) ? effOutdoor.sunFactor : (isSunnyGlobal ? 0.65 : 0));
 
     // Récupération de la température dynamique du nœud Masse (Tm) du modèle 2R2C si disponible
     let tMasse = t_masse_opt;
@@ -1154,10 +1385,13 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
         tMasse = DONNEES_HABITAT[zone.name].tStruct;
     }
 
-    function getStaticSurfaceTemp(adjRaw, U) {
+    function getStaticSurfaceTemp(adjRaw, U, isRoofSurface = false) {
         const adj = extractAdjacency(adjRaw);
         if (adj === 'heated') return t_air;
         let tExtEquivalent = tExtNow;
+        if (adj === 'outside' && isRoofSurface && tExtNow >= 20 && sunModGlobal >= 0.35 && effOutdoor.isDay !== false) {
+            tExtEquivalent = calculateSolAirTemp(tExtNow, 650 * sunModGlobal, 'roof');
+        }
         if (adj === 'unheated') tExtEquivalent = (t_air + tExtNow) / 2;
         if (adj === 'ground') tExtEquivalent = 12.0; 
         return t_air - (U / hi) * (t_air - tExtEquivalent);
@@ -1169,19 +1403,22 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
 
     const wallsAdj = [zone.adj?.wall1, zone.adj?.wall2, zone.adj?.wall3, zone.adj?.wall4];
     wallsAdj.forEach(adj => {
-        const tSurf = getStaticSurfaceTemp(adj, uWall);
+        const tSurf = getStaticSurfaceTemp(adj, uWall, false);
         sumStaticOpaqueTempArea += (tSurf * wallArea);
         sumOpaqueArea += wallArea;
         totalArea += wallArea;
     });
 
-    sumStaticOpaqueTempArea += (getStaticSurfaceTemp(zone.adj?.ceiling, uCeiling) * floorArea);
-    sumStaticOpaqueTempArea += (getStaticSurfaceTemp(zone.adj?.floor, uFloor) * floorArea);
+    sumStaticOpaqueTempArea += (getStaticSurfaceTemp(zone.adj?.ceiling, uCeiling, true) * floorArea);
+    sumStaticOpaqueTempArea += (getStaticSurfaceTemp(zone.adj?.floor, uFloor, false) * floorArea);
     sumOpaqueArea += (floorArea * 2);
     totalArea += (floorArea * 2);
 
     let totalWindowArea = 0;
     let sumWindowTempArea = 0;
+    let sumFpw = 0;
+    let sumFpwTemp = 0;
+    const useViewFactor = (typeof options.windowDistanceM === 'number' && !isNaN(options.windowDistanceM));
 
     if (Array.isArray(zone.windows) && zone.windows.length > 0) {
         const isSunny = effOutdoor.hasDiffuseSun || (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
@@ -1220,6 +1457,12 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
 
             totalWindowArea += wArea;
             sumWindowTempArea += (tWin * wArea);
+            if (useViewFactor) {
+                const dims = getWindowDimensions(win);
+                const fpw = calculateSphereRectangleViewFactor(dims.widthM, dims.heightM, options.windowDistanceM);
+                sumFpw += fpw;
+                sumFpwTemp += (fpw * tWin);
+            }
             sumStaticOpaqueTempArea -= (getStaticSurfaceTemp('outside', uWall) * wArea);
             sumOpaqueArea -= wArea;
         });
@@ -1238,8 +1481,20 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null) {
         : (sumStaticOpaqueTempArea / netOpaqueArea);
     const effectiveOpaqueTemp = rawOpaqueTemp + (alreadyCalibratedInTstruct ? 0 : surfaceOffset);
 
-    const totalRadiantArea = netOpaqueArea + totalWindowArea;
-    return ((effectiveOpaqueTemp * netOpaqueArea) + sumWindowTempArea) / Math.max(1.0, totalRadiantArea);
+    let tmrResult;
+    if (useViewFactor && totalWindowArea > 0 && sumFpw > 0) {
+        const fWinTotal = Math.min(0.45, sumFpw);
+        const avgWinTemp = sumFpwTemp / Math.max(1e-6, sumFpw);
+        tmrResult = ((1 - fWinTotal) * effectiveOpaqueTemp) + (fWinTotal * avgWinTemp);
+    } else {
+        const totalRadiantArea = netOpaqueArea + totalWindowArea;
+        tmrResult = ((effectiveOpaqueTemp * netOpaqueArea) + sumWindowTempArea) / Math.max(1.0, totalRadiantArea);
+    }
+
+    if (options.includeSolarCal === true) {
+        tmrResult += calculateSolarCalDeltaTmr(zone, options.envData || {}, options).deltaTmr;
+    }
+    return tmrResult;
 }
 
 function calculateAirVelocity(zoneConfig, nomPiece = '') {
@@ -5633,6 +5888,11 @@ window.SolsticeEngine = {
     calculateGlobalHabitatMetrics: typeof calculateGlobalHabitatMetrics !== 'undefined' ? calculateGlobalHabitatMetrics : null,
     calculatePMV: typeof calculatePMV !== 'undefined' ? calculatePMV : null,
     calculateMeanRadiantTemp: typeof calculateMeanRadiantTemp !== 'undefined' ? calculateMeanRadiantTemp : null,
+    calculateSphereRectangleViewFactor: typeof calculateSphereRectangleViewFactor !== 'undefined' ? calculateSphereRectangleViewFactor : null,
+    calculateSolAirTemp: typeof calculateSolAirTemp !== 'undefined' ? calculateSolAirTemp : null,
+    calculateSolarCalDeltaTmr: typeof calculateSolarCalDeltaTmr !== 'undefined' ? calculateSolarCalDeltaTmr : null,
+    calculateRadiativeAsymmetry: typeof calculateRadiativeAsymmetry !== 'undefined' ? calculateRadiativeAsymmetry : null,
+    calculateAdaptiveComfortEN16798: typeof calculateAdaptiveComfortEN16798 !== 'undefined' ? calculateAdaptiveComfortEN16798 : null,
     calculateAirVelocity: typeof calculateAirVelocity !== 'undefined' ? calculateAirVelocity : null,
     getBaseCloAndMet: typeof getBaseCloAndMet !== 'undefined' ? getBaseCloAndMet : null,
     updateStructureTemperature: typeof updateStructureTemperature !== 'undefined' ? updateStructureTemperature : null,
