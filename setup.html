@@ -27,8 +27,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <link rel="stylesheet" href="style.css?v=7.46">
-    <script src="insights.js?v=7.46"></script>
+    <link rel="stylesheet" href="style.css?v=7.47">
+    <script src="insights.js?v=7.47"></script>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
@@ -100,6 +100,32 @@
                 <select id="buildingOccupancyStatus">
                     <option value="owner">🔑 Propriétaire</option>
                     <option value="tenant">📄 Locataire (solutions sans perçage)</option>
+                </select>
+            </div>
+            <div>
+                <label for="buildingEra">🏗️ Époque de construction du bâtiment (préréglage) :</label>
+                <select id="buildingEra">
+                    <option value="">-- Personnalisé (aucun préréglage) --</option>
+                    <option value="pre1948">Avant 1948 — Pierre / ancien non isolé</option>
+                    <option value="1948_1974">1948–1974 — Parpaing / brique non isolé</option>
+                    <option value="1975_1999">1975–1999 — ITI ancienne, double ancien</option>
+                    <option value="2000_2012">2000–2012 — RT2000/2005, ITI récente</option>
+                    <option value="post2012">Après 2012 — RT2012 / RE2020 performant</option>
+                    <option value="renov_ite">Rénové ITE — Forte inertie intérieure</option>
+                </select>
+            </div>
+            <div>
+                <label for="frontFacadeOrient">🧭 Orientation façade avant (Boussole maison unique) :</label>
+                <select id="frontFacadeOrient">
+                    <option value="">-- Non définie --</option>
+                    <option value="N">Nord (N)</option>
+                    <option value="NE">Nord-Est (NE)</option>
+                    <option value="E">Est (E)</option>
+                    <option value="SE">Sud-Est (SE)</option>
+                    <option value="S">Sud (S)</option>
+                    <option value="SW">Sud-Ouest (SO)</option>
+                    <option value="W">Ouest (O)</option>
+                    <option value="NW">Nord-Ouest (NO)</option>
                 </select>
             </div>
             <div>
@@ -197,8 +223,10 @@
                 <label for="sensorId">Identifiant unique Capteur (ID / MAC / Topic MQTT) :</label>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <input type="text" id="sensorId" placeholder="ex : shellyhtg3-e8e077678400 ou zigbee_0x00158d0001" style="flex:1; min-width:220px;">
+                    <button type="button" id="btnDiscoverSensors" style="background:#10B981; color:#022C22; border:none; border-radius:8px; padding:10px 14px; font-weight:800; font-size:0.84rem; cursor:pointer;">🔍 Capteurs en ligne</button>
                     <button type="button" id="btnTestSensor" style="background:#0EA5E9; color:#020617; border:none; border-radius:8px; padding:10px 14px; font-weight:800; font-size:0.84rem; cursor:pointer;">📡 Tester ce capteur</button>
                 </div>
+                <div id="discoveredSensorsPanel" style="display:none; margin-top:10px; padding:12px; border-radius:10px; background:rgba(2,6,23,0.88); border:1px solid #1E293B;"></div>
                 <div id="sensorTestResult" style="margin-top:6px; font-size:0.82rem; font-weight:700; color:#94A3B8;"></div>
             </div>
         </div>
@@ -251,6 +279,19 @@
         <div class="config-section">
             <h2>A. Géométrie, Structures & Isolations (Inertie Thermique)</h2>
             <div class="form-grid">
+                <div class="full-width" style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid #334155;">
+                    <label for="zoneEraOverride" style="font-weight:700; color:#FDE68A;">🏗️ Époque / Rénovation pour cette pièce :</label>
+                    <select id="zoneEraOverride" style="width:100%; margin-top:4px;">
+                        <option value="inherit">Identique au bâtiment (Personnalisé)</option>
+                        <option value="pre1948">Avant 1948 — Pierre / ancien non isolé</option>
+                        <option value="1948_1974">1948–1974 — Parpaing / brique non isolé</option>
+                        <option value="1975_1999">1975–1999 — ITI ancienne, double ancien</option>
+                        <option value="2000_2012">2000–2012 — RT2000/2005, ITI récente</option>
+                        <option value="post2012">Après 2012 — RT2012 / RE2020 performant</option>
+                        <option value="renov_ite">Rénové ITE — Forte inertie intérieure</option>
+                    </select>
+                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Modifiez ici si cette pièce a été rénovée ou appartient à une extension différente du reste du logement.</small>
+                </div>
                 <div>
                     <label for="roomArea">Surface utile (m²)</label>
                     <input type="number" id="roomArea" step="0.1" min="1" placeholder="ex : 45">
@@ -619,19 +660,24 @@
             </div>
         </div>
 
-        <div style="margin-top:30px; margin-bottom:20px;">
-            <button type="button" class="save-btn" id="saveConfigBtn" style="width:100%; padding:15px; background:#27ae60; color:white; font-size:1.1em; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">
+        <div style="margin-top:30px; margin-bottom:20px; display:flex; gap:12px; flex-wrap:wrap;">
+            <button type="button" class="save-btn" id="saveConfigBtn" style="flex:1; min-width:240px; padding:15px; background:#27ae60; color:white; font-size:1.05em; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
                 💾 SAUVEGARDER CETTE ZONE THERMIQUE
+            </button>
+            <button type="button" id="saveAndNextZoneBtn" style="flex:1; min-width:240px; padding:15px; background:#0284C7; color:white; font-size:1.05em; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
+                ⏭️ Sauvegarder &amp; Pièce suivante (copie)
             </button>
         </div>
     </form>
+
+    <section id="setup-readiness-checklist" class="config-card" style="margin-top:20px;"></section>
 
     <center style="margin-top:24px; margin-bottom:12px;">
         <a href="index.html" style="color:#94A3B8; font-weight:700;">← Retour à la Synthèse du bâtiment</a>
     </center>
     </main>
 
-    <script src="engine.js?v=7.46"></script>
+    <script src="engine.js?v=7.47"></script>
     <script>
         if (typeof SolsticeStore === 'undefined') {
             window.SolsticeStore = {
@@ -665,6 +711,112 @@
 
         let currentZoneId = null;
         let windowCounter = 0;
+        let sensorListenTimer = null;
+        let sensorListenTicks = 0;
+        let lastDiscoveredSensors = [];
+
+        const BUILDING_ERA_PRESETS = {
+            pre1948:   { wallMat: 'stone',       wallThick: 50, insulation: 'none',       ceilingMat: 'leger', ceilingInsulation: 'none',       floorMat: 'lourd', floorInsulation: 'none',       glass: 'single',          vmcType: 'none' },
+            '1948_1974': { wallMat: 'cinderblock', wallThick: 25, insulation: 'none',     ceilingMat: 'lourd', ceilingInsulation: 'none',       floorMat: 'lourd', floorInsulation: 'none',       glass: 'double_old',      vmcType: 'none' },
+            '1975_1999': { wallMat: 'cinderblock', wallThick: 28, insulation: 'iti_old',  ceilingMat: 'leger', ceilingInsulation: 'iti_old',    floorMat: 'lourd', floorInsulation: 'iti_old',    glass: 'double_old',      vmcType: 'sf_auto' },
+            '2000_2012': { wallMat: 'brick',       wallThick: 30, insulation: 'iti_recent', ceilingMat: 'leger', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'iti_recent', glass: 'double_standard', vmcType: 'sf_hygro' },
+            post2012:  { wallMat: 'brick',       wallThick: 35, insulation: 'iti_recent', ceilingMat: 'leger', ceilingInsulation: 'iti_recent', floorMat: 'lourd', floorInsulation: 'iti_recent', glass: 'double_recent',   vmcType: 'sf_hygro' },
+            renov_ite: { wallMat: 'concrete',    wallThick: 35, insulation: 'ite_heavy',  ceilingMat: 'lourd', ceilingInsulation: 'ite_heavy',  floorMat: 'lourd', floorInsulation: 'iti_recent', glass: 'double_recent',   vmcType: 'sf_hygro' }
+        };
+
+        const BUILDING_ERA_LABELS = {
+            pre1948: 'Avant 1948',
+            '1948_1974': '1948–1974',
+            '1975_1999': '1975–1999',
+            '2000_2012': '2000–2012',
+            post2012: 'Après 2012',
+            renov_ite: 'Rénové ITE'
+        };
+
+        const DIRS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const DIR_LABELS_FR = { N: 'N', NE: 'NE', E: 'E', SE: 'SE', S: 'S', SW: 'SO', W: 'O', NW: 'NO' };
+
+        function getRelativeFacadeOrientations(frontOrient) {
+            const idx = DIRS_8.indexOf(frontOrient);
+            if (idx === -1) return null;
+            return {
+                avant: DIRS_8[idx],
+                droite: DIRS_8[(idx + 2) % 8],
+                arriere: DIRS_8[(idx + 4) % 8],
+                gauche: DIRS_8[(idx + 6) % 8]
+            };
+        }
+
+        function getEffectiveEraKey(explicitKey) {
+            const k = explicitKey !== undefined ? explicitKey : (document.getElementById('zoneEraOverride')?.value || 'inherit');
+            if (k && k !== 'inherit' && BUILDING_ERA_PRESETS[k]) return k;
+            const globalEra = document.getElementById('buildingEra')?.value || '';
+            return (globalEra && BUILDING_ERA_PRESETS[globalEra]) ? globalEra : '';
+        }
+
+        function updateZoneEraInheritLabel() {
+            const sel = document.getElementById('zoneEraOverride');
+            if (!sel) return;
+            const inheritOpt = sel.querySelector('option[value="inherit"]');
+            if (!inheritOpt) return;
+            const gEra = document.getElementById('buildingEra')?.value || '';
+            inheritOpt.textContent = gEra && BUILDING_ERA_LABELS[gEra]
+                ? `Identique au bâtiment (${BUILDING_ERA_LABELS[gEra]})`
+                : 'Identique au bâtiment (Personnalisé)';
+        }
+
+        function applyEraPresetToForm(eraKey, options = {}) {
+            const effectiveKey = getEffectiveEraKey(eraKey);
+            const preset = BUILDING_ERA_PRESETS[effectiveKey];
+            if (!preset) return false;
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+            setVal('wallMaterial', preset.wallMat);
+            setVal('wallThickness', preset.wallThick);
+            setVal('zoneInsulation', preset.insulation);
+            setVal('ceilingMaterial', preset.ceilingMat);
+            setVal('ceilingInsulation', preset.ceilingInsulation);
+            setVal('floorMaterial', preset.floorMat);
+            setVal('floorInsulation', preset.floorInsulation);
+            setVal('vmcType', preset.vmcType);
+            if (options.updateWindowGlass !== false) {
+                document.querySelectorAll('.window-block .win-glass').forEach(sel => {
+                    sel.value = preset.glass;
+                });
+            }
+            return true;
+        }
+
+        function refreshAllWindowCompassBars() {
+            const front = document.getElementById('frontFacadeOrient')?.value || '';
+            const rel = getRelativeFacadeOrientations(front);
+            document.querySelectorAll('.window-block .win-compass-quick').forEach(bar => {
+                if (!rel) {
+                    bar.style.display = 'none';
+                    bar.innerHTML = '';
+                    return;
+                }
+                bar.style.display = 'flex';
+                const btns = [
+                    { key: 'avant', label: `Avant (${DIR_LABELS_FR[rel.avant]})`, val: rel.avant },
+                    { key: 'arriere', label: `Arrière (${DIR_LABELS_FR[rel.arriere]})`, val: rel.arriere },
+                    { key: 'droite', label: `Droite (${DIR_LABELS_FR[rel.droite]})`, val: rel.droite },
+                    { key: 'gauche', label: `Gauche (${DIR_LABELS_FR[rel.gauche]})`, val: rel.gauche }
+                ];
+                bar.innerHTML = btns.map(b =>
+                    `<button type="button" class="win-compass-btn" data-orient="${b.val}" style="background:#0F172A; color:#BAE6FD; border:1px solid #334155; border-radius:6px; padding:4px 8px; font-size:0.74rem; font-weight:700; cursor:pointer;">${b.label}</button>`
+                ).join('');
+                bar.querySelectorAll('.win-compass-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const block = bar.closest('.window-block');
+                        if (!block) return;
+                        const target = btn.getAttribute('data-orient');
+                        block.querySelectorAll('.win-orient-cb').forEach(cb => {
+                            cb.checked = (cb.value === target);
+                        });
+                    });
+                });
+            });
+        }
 
         const zoneNameInput = document.getElementById('zoneName');
         const sensorIdInput = document.getElementById('sensorId');
@@ -681,6 +833,7 @@
             refreshExistingZonesDropdown();
             loadUserProfile();
             initEventListeners();
+            renderSetupReadinessChecklist();
 
             // Deep-link depuis l'alerte capteur de l'accueil (?zone=<id> ou ?room=<nom>)
             try {
@@ -729,6 +882,13 @@
             if (occStatusEl) {
                 occStatusEl.value = globalCfg.occupancyStatus || localStorage.getItem('SOLSTICE_OCCUPANCY_STATUS') || 'owner';
             }
+
+            const bEraEl = document.getElementById('buildingEra');
+            if (bEraEl) bEraEl.value = globalCfg.buildingEra || '';
+            updateZoneEraInheritLabel();
+
+            const frontOrientEl = document.getElementById('frontFacadeOrient');
+            if (frontOrientEl) frontOrientEl.value = globalCfg.frontFacadeOrient || '';
 
             // Restauration du profil bâtiment, horaires & capteurs Shelly BLU
             const bNameEl = document.getElementById('buildingName');
@@ -788,8 +948,11 @@
             allConfig.global.directSensorsEndpoint = (document.getElementById('directSensorsEndpoint')?.value || '').trim();
             allConfig.global.directSensorsToken = (document.getElementById('directSensorsToken')?.value || '').trim();
             allConfig.global.weatherProxyUrl = (document.getElementById('weatherProxyUrl')?.value || '').trim();
+            allConfig.global.buildingEra = document.getElementById('buildingEra')?.value || '';
+            allConfig.global.frontFacadeOrient = document.getElementById('frontFacadeOrient')?.value || '';
             localStorage.setItem(SolsticeStore.STORAGE_KEY, JSON.stringify(allConfig));
             if (SolsticeStore.syncAllToCloud) SolsticeStore.syncAllToCloud();
+            renderSetupReadinessChecklist();
         }
 
         function initEventListeners() {
@@ -853,7 +1016,7 @@
             });
 
             // Écouteurs Phase 3 & 4 (Profil bâtiment, Shelly BLU, Proxy météo, SQL & reset IA)
-            ['buildingName', 'buildingType', 'buildingOccupancyStatus', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken', 'weatherProxyUrl'].forEach(elId => {
+            ['buildingName', 'buildingType', 'buildingOccupancyStatus', 'buildingEra', 'frontFacadeOrient', 'occDays', 'occStartHour', 'occEndHour', 'autoScanIntervalMin', 'sensorSource', 'shellyServerUri', 'shellyAuthKey', 'directSensorsEndpoint', 'directSensorsToken', 'weatherProxyUrl'].forEach(elId => {
                 const el = document.getElementById(elId);
                 if (!el) return;
                 el.addEventListener('change', () => {
@@ -870,9 +1033,27 @@
                             if (sEl) sEl.value = 8;
                             if (eEl) eEl.value = 18;
                         }
+                    } else if (elId === 'buildingEra') {
+                        updateZoneEraInheritLabel();
+                        const lbl = BUILDING_ERA_LABELS[el.value];
+                        if (lbl) {
+                            showSolsticeToast(`🏗️ Préréglage bâtiment « ${lbl} » activé pour les nouvelles pièces (modifiable pièce par pièce).`, 'success');
+                        }
+                    } else if (elId === 'frontFacadeOrient') {
+                        refreshAllWindowCompassBars();
                     }
                     saveBuildingGlobalProfile();
                 });
+            });
+
+            document.getElementById('zoneEraOverride')?.addEventListener('change', (e) => {
+                const val = e.target.value;
+                const applied = applyEraPresetToForm(val, { updateWindowGlass: true });
+                if (applied) {
+                    const effectiveKey = getEffectiveEraKey(val);
+                    const lbl = BUILDING_ERA_LABELS[effectiveKey] || effectiveKey;
+                    showSolsticeToast(`🏗️ Préréglage « ${lbl} » appliqué à cette pièce uniquement.`, 'success');
+                }
             });
 
             const btnCopySql = document.getElementById('btnCopyHistorySql');
@@ -945,6 +1126,16 @@
                 });
             }
 
+            document.getElementById('btnDiscoverSensors')?.addEventListener('click', () => {
+                const panel = document.getElementById('discoveredSensorsPanel');
+                if (panel && panel.style.display === 'block') {
+                    stopSensorListenLoop();
+                    panel.style.display = 'none';
+                    return;
+                }
+                discoverOnlineSensors({ autoListen: false });
+            });
+
             const btnTestSensor = document.getElementById('btnTestSensor');
             if (btnTestSensor) {
                 btnTestSensor.addEventListener('click', async () => {
@@ -1006,6 +1197,7 @@
                                 try { sessionStorage.setItem('SOLSTICE_DONNEES_HABITAT', serialized); } catch (e) {}
                                 window.SolsticeStore?.syncAllToCloud?.();
                                 if (out) { out.style.color = '#34D399'; out.textContent = `✅ Mesure actualisée et enregistrée : ${found.temperature}°C · ${found.humidity}% HR${batInfo} — l'alerte d'accueil est levée.`; }
+                                renderSetupReadinessChecklist();
                             } else {
                                 if (out) { out.style.color = '#34D399'; out.textContent = `✅ Réception OK${found.source ? ' (' + found.source + ')' : ''} : ${found.temperature}°C · ${found.humidity}% HR${batInfo}`; }
                             }
@@ -1135,6 +1327,7 @@
                     currentZoneId = null;
 
                     showSolsticeToast(`✅ La zone « ${zoneName} » a été supprimée avec succès.`, 'success');
+                    renderSetupReadinessChecklist();
                 }
             });
 
@@ -1148,6 +1341,256 @@
             });
 
             document.getElementById('saveConfigBtn').addEventListener('click', handleSave);
+            document.getElementById('saveAndNextZoneBtn')?.addEventListener('click', handleSaveAndNext);
+        }
+
+        function stopSensorListenLoop() {
+            if (sensorListenTimer) {
+                clearInterval(sensorListenTimer);
+                sensorListenTimer = null;
+            }
+            sensorListenTicks = 0;
+        }
+
+        function normSensorKey(raw) {
+            return String(raw || '').toLowerCase().replace(/[:\-\s]/g, '');
+        }
+
+        function escapeHtmlSimple(str) {
+            return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        async function fetchOnlineSensorsList() {
+            const cfg = SolsticeStore.getAllZones ? (SolsticeStore.getAllZones().global || {}) : {};
+            let list = [];
+            let sourceLabel = '';
+            try {
+                if (cfg.sensorSource === 'shelly_cloud' && cfg.shellyServerUri && cfg.shellyAuthKey) {
+                    sourceLabel = 'Shelly Cloud';
+                    const res = await fetch(`${cfg.shellyServerUri.replace(/\/+$/, '')}/device/all_status`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: `auth_key=${encodeURIComponent(cfg.shellyAuthKey)}`
+                    });
+                    if (res.ok) {
+                        const raw = await res.json();
+                        list = window.SolsticeEngine?.normalizeSensorPayload ? window.SolsticeEngine.normalizeSensorPayload(raw) : [];
+                    }
+                } else if (cfg.directSensorsEndpoint) {
+                    sourceLabel = 'Passerelle JSON';
+                    const opts = cfg.directSensorsToken ? { headers: { Authorization: `Bearer ${cfg.directSensorsToken}` } } : {};
+                    const res = await fetch(cfg.directSensorsEndpoint, opts);
+                    if (res.ok) {
+                        const raw = await res.json();
+                        list = window.SolsticeEngine?.normalizeSensorPayload ? window.SolsticeEngine.normalizeSensorPayload(raw) : [];
+                    }
+                }
+            } catch (e) {
+                console.warn('[Setup] Échec lecture capteurs distants :', e);
+            }
+
+            // Fallback local / Mode Démo si aucune source distante ou liste vide
+            if (!Array.isArray(list) || list.length === 0) {
+                let localScan = {};
+                try { localScan = JSON.parse(localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || '{}') || {}; } catch (e) {}
+                const allZones = SolsticeStore.getAllZones ? SolsticeStore.getAllZones() : {};
+                Object.entries(allZones).forEach(([zKey, zVal]) => {
+                    if (zKey === 'global' || !zVal || typeof zVal !== 'object') return;
+                    const sid = String(zVal.sensorId || '').trim();
+                    const rd = zVal.name ? localScan[zVal.name] : null;
+                    if (!sid && !rd) return;
+                    if (rd && typeof rd.ta === 'number') {
+                        list.push({
+                            id: sid || `local_${zKey}`,
+                            mac: sid || `local_${zKey}`,
+                            label: zVal.name || '',
+                            temperature: rd.ta,
+                            humidity: rd.rh,
+                            battery: typeof rd.battery === 'number' ? rd.battery : null,
+                            rssi: typeof rd.rssi === 'number' ? rd.rssi : null,
+                            lastSeenTs: typeof rd.lastSeenTs === 'number' ? rd.lastSeenTs : Date.now()
+                        });
+                    }
+                });
+                if (list.length > 0 && !sourceLabel) sourceLabel = 'mémoire locale / Démo';
+            }
+
+            // Déduplication par MAC normalisée en gardant la mesure la plus récente
+            const byKey = {};
+            list.forEach(s => {
+                const k = normSensorKey(s.mac || s.id);
+                if (!k) return;
+                const ts = typeof s.lastSeenTs === 'number' ? s.lastSeenTs : 0;
+                if (!byKey[k] || ts >= (byKey[k].lastSeenTs || 0)) {
+                    byKey[k] = { ...s, lastSeenTs: ts || Date.now() };
+                }
+            });
+            return { sensors: Object.values(byKey), sourceLabel: sourceLabel || 'source distante' };
+        }
+
+        function renderDiscoveredSensorsPanel(sensors, sourceLabel, isListening) {
+            const panel = document.getElementById('discoveredSensorsPanel');
+            if (!panel) return;
+            panel.style.display = 'block';
+            lastDiscoveredSensors = Array.isArray(sensors) ? sensors : [];
+
+            const allZones = SolsticeStore.getAllZones ? SolsticeStore.getAllZones() : {};
+            const linkedByMac = {};
+            Object.entries(allZones).forEach(([zKey, zVal]) => {
+                if (zKey === 'global' || !zVal || typeof zVal !== 'object') return;
+                const mk = normSensorKey(zVal.sensorId);
+                if (mk) linkedByMac[mk] = zVal.name || zKey;
+            });
+
+            const now = Date.now();
+            const enriched = lastDiscoveredSensors.map(s => {
+                const mk = normSensorKey(s.mac || s.id);
+                const linkedRoom = linkedByMac[mk] || null;
+                const ageSec = Math.max(0, Math.round((now - (s.lastSeenTs || now)) / 1000));
+                const isImmediate = ageSec <= 20;
+                return { ...s, linkedRoom, ageSec, isImmediate };
+            });
+
+            // Tri : Signal immédiat (< 20 s) -> Disponibles -> lastSeenTs décroissant
+            enriched.sort((a, b) => {
+                if (a.isImmediate !== b.isImmediate) return a.isImmediate ? -1 : 1;
+                if (Boolean(a.linkedRoom) !== Boolean(b.linkedRoom)) return a.linkedRoom ? 1 : -1;
+                return (b.lastSeenTs || 0) - (a.lastSeenTs || 0);
+            });
+
+            const listenLabel = isListening
+                ? `⏹️ Écoute active (${Math.max(0, 21 - sensorListenTicks * 3)} s)...`
+                : '⏱️ Écoute 20 s (appuyez sur le bouton du capteur)';
+
+            let html = `
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                    <div style="font-size:0.8rem; font-weight:800; color:#A7F3D0;">
+                        📡 ${enriched.length} capteur(s) détecté(s) <span style="color:#94A3B8; font-weight:600;">(${escapeHtmlSimple(sourceLabel)})</span>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" id="btnRefreshDiscovered" style="background:#1E293B; color:#E2E8F0; border:1px solid #334155; border-radius:6px; padding:5px 9px; font-size:0.74rem; font-weight:700; cursor:pointer;">↻ Rafraîchir</button>
+                        <button type="button" id="btnListenSensors20s" style="background:${isListening ? '#059669' : '#0F172A'}; color:${isListening ? '#ECFDF5' : '#6EE7B7'}; border:1px solid #10B981; border-radius:6px; padding:5px 9px; font-size:0.74rem; font-weight:700; cursor:pointer;">${listenLabel}</button>
+                        <button type="button" id="btnCloseDiscovered" style="background:transparent; color:#94A3B8; border:1px solid #334155; border-radius:6px; padding:5px 8px; font-size:0.74rem; font-weight:700; cursor:pointer;">✕</button>
+                    </div>
+                </div>`;
+
+            if (enriched.length === 0) {
+                html += `<div style="font-size:0.78rem; color:#FBBF24; padding:6px 0;">⚠️ Aucun capteur détecté pour le moment. Vérifiez votre passerelle Wi-Fi / configuration Shelly Cloud ou appuyez sur le bouton d'un capteur puis cliquez sur Rafraîchir.</div>`;
+            } else {
+                html += `<div style="display:grid; gap:7px; max-height:260px; overflow-y:auto;">`;
+                enriched.forEach((s, idx) => {
+                    const ageTxt = s.ageSec < 60 ? `il y a ${s.ageSec} s` : `il y a ${Math.round(s.ageSec / 60)} min`;
+                    const borderCol = s.isImmediate ? '#10B981' : (s.linkedRoom ? '#334155' : '#0EA5E9');
+                    const bgCol = s.isImmediate ? 'rgba(16,185,129,0.14)' : 'rgba(15,23,42,0.85)';
+                    const statusBadge = s.linkedRoom
+                        ? `<span style="color:#CBD5E1; background:#1E293B; padding:2px 6px; border-radius:99px; font-size:0.68rem; font-weight:700;">📌 Déjà lié : ${escapeHtmlSimple(s.linkedRoom)}</span>`
+                        : `<span style="color:#7DD3FC; background:rgba(14,165,233,0.18); padding:2px 6px; border-radius:99px; font-size:0.68rem; font-weight:700;">✨ Disponible</span>`;
+                    const immediateBadge = s.isImmediate
+                        ? `<span style="color:#34D399; font-weight:800; font-size:0.7rem;">🟢 Signal immédiat (${ageTxt}) — Bouton détecté !</span>`
+                        : `<span style="color:#94A3B8; font-size:0.7rem;">Vu ${ageTxt}</span>`;
+                    const batTxt = typeof s.battery === 'number' ? ` · 🔋 ${s.battery}%` : '';
+                    const rssiTxt = typeof s.rssi === 'number' ? ` · ${s.rssi} dBm` : '';
+                    const labelTxt = s.label ? ` <span style="color:#FDE68A;">(${escapeHtmlSimple(s.label)})</span>` : '';
+                    html += `
+                        <div class="discovered-sensor-row" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid ${borderCol}; background:${bgCol};">
+                            <div style="min-width:190px; flex:1;">
+                                <div style="font-size:0.78rem; color:#F8FAFC; font-weight:800; font-family:monospace;">${escapeHtmlSimple(s.mac || s.id)}${labelTxt}</div>
+                                <div style="font-size:0.74rem; color:#E2E8F0; margin-top:2px;">${typeof s.temperature === 'number' ? s.temperature.toFixed(1) + ' °C' : '—'} · ${typeof s.humidity === 'number' ? s.humidity + ' %' : '—'}${batTxt}${rssiTxt}</div>
+                                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px;">${statusBadge} ${immediateBadge}</div>
+                            </div>
+                            <button type="button" class="btn-assign-sensor" data-idx="${idx}" style="background:${s.isImmediate ? '#10B981' : '#0EA5E9'}; color:#020617; border:none; border-radius:7px; padding:7px 12px; font-size:0.76rem; font-weight:800; cursor:pointer;">Associer</button>
+                        </div>`;
+                });
+                html += `</div>`;
+            }
+            panel.innerHTML = html;
+
+            panel.querySelector('#btnRefreshDiscovered')?.addEventListener('click', () => discoverOnlineSensors({ autoListen: false }));
+            panel.querySelector('#btnCloseDiscovered')?.addEventListener('click', () => {
+                stopSensorListenLoop();
+                panel.style.display = 'none';
+            });
+            panel.querySelector('#btnListenSensors20s')?.addEventListener('click', () => {
+                if (sensorListenTimer) {
+                    stopSensorListenLoop();
+                    renderDiscoveredSensorsPanel(lastDiscoveredSensors, sourceLabel, false);
+                } else {
+                    discoverOnlineSensors({ autoListen: true });
+                }
+            });
+            panel.querySelectorAll('.btn-assign-sensor').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const s = enriched[Number(btn.getAttribute('data-idx'))];
+                    if (!s) return;
+                    assignDiscoveredSensor(s);
+                });
+            });
+        }
+
+        function assignDiscoveredSensor(s) {
+            if (!s) return;
+            stopSensorListenLoop();
+            const chosenId = s.mac || s.id;
+            if (sensorIdInput) sensorIdInput.value = chosenId;
+            const rName = (zoneNameInput?.value || '').trim();
+            if (rName && typeof s.temperature === 'number') {
+                let localScan = {};
+                try { localScan = JSON.parse(localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || '{}') || {}; } catch (e) {}
+                const prev = localScan[rName] || {};
+                localScan[rName] = {
+                    ...prev,
+                    ta: s.temperature,
+                    rh: typeof s.humidity === 'number' ? s.humidity : (prev.rh ?? null),
+                    battery: typeof s.battery === 'number' ? s.battery : (prev.battery ?? null),
+                    rssi: typeof s.rssi === 'number' ? s.rssi : (prev.rssi ?? null),
+                    lastSeenTs: s.lastSeenTs || Date.now()
+                };
+                const serialized = JSON.stringify(localScan);
+                localStorage.setItem('SOLSTICE_DONNEES_HABITAT', serialized);
+                try { sessionStorage.setItem('SOLSTICE_DONNEES_HABITAT', serialized); } catch (e) {}
+                window.SolsticeStore?.syncAllToCloud?.();
+            }
+            const out = document.getElementById('sensorTestResult');
+            if (out) {
+                out.style.color = '#34D399';
+                out.textContent = `✅ Capteur associé : ${chosenId}${typeof s.temperature === 'number' ? ` (${s.temperature.toFixed(1)}°C · ${s.humidity ?? '—'}% HR)` : ''}`;
+            }
+            const panel = document.getElementById('discoveredSensorsPanel');
+            if (panel) panel.style.display = 'none';
+            showSolsticeToast(`✅ Capteur ${chosenId} associé à la pièce.`, 'success');
+            renderSetupReadinessChecklist();
+        }
+
+        async function discoverOnlineSensors({ autoListen = false, injectedSensors = null } = {}) {
+            const panel = document.getElementById('discoveredSensorsPanel');
+            if (panel && panel.style.display !== 'block') {
+                panel.style.display = 'block';
+                panel.innerHTML = `<div style="font-size:0.8rem; color:#7DD3FC; font-weight:700;">⏳ Recherche des capteurs en ligne...</div>`;
+            }
+            if (Array.isArray(injectedSensors)) {
+                renderDiscoveredSensorsPanel(injectedSensors, 'injection test', autoListen);
+                return injectedSensors;
+            }
+            const { sensors, sourceLabel } = await fetchOnlineSensorsList();
+            if (autoListen) {
+                stopSensorListenLoop();
+                sensorListenTicks = 0;
+                renderDiscoveredSensorsPanel(sensors, sourceLabel, true);
+                sensorListenTimer = setInterval(async () => {
+                    sensorListenTicks++;
+                    if (sensorListenTicks >= 7) {
+                        stopSensorListenLoop();
+                        const finalRes = await fetchOnlineSensorsList();
+                        renderDiscoveredSensorsPanel(finalRes.sensors, finalRes.sourceLabel, false);
+                        return;
+                    }
+                    const res = await fetchOnlineSensorsList();
+                    renderDiscoveredSensorsPanel(res.sensors, res.sourceLabel, true);
+                }, 3000);
+            } else {
+                renderDiscoveredSensorsPanel(sensors, sourceLabel, false);
+            }
+            return sensors;
         }
 
         function toggleOutdoorMode() {
@@ -1172,6 +1615,8 @@
             div.style.cssText = "padding: 15px; margin-bottom: 15px; border-radius: 8px; position: relative;";
             
             const orients = Array.isArray(data?.orient) ? data.orient : (data?.orient ? [data.orient] : ['S']);
+            const eraPresetKey = getEffectiveEraKey();
+            const defaultGlass = (data && data.glass) ? data.glass : (eraPresetKey ? BUILDING_ERA_PRESETS[eraPresetKey].glass : 'double_recent');
 
             div.innerHTML = `
                 <h4 style="margin-top:0; color:#F8FAFC;">Menuiserie Vitrée #${windowCounter}</h4>
@@ -1183,6 +1628,7 @@
                     </div>
                     <div>
                         <label>Orientation(s) (8 directions, 2 max)</label>
+                        <div class="win-compass-quick" style="display:none; flex-wrap:wrap; gap:6px; margin-top:6px;"></div>
                         <div class="win-orient-group" style="display:grid; grid-template-columns:repeat(4, auto); gap:8px 12px; margin-top:8px;">
                             <label><input type="checkbox" class="win-orient-cb" value="N" ${orients.includes('N') ? 'checked' : ''}> N</label>
                             <label><input type="checkbox" class="win-orient-cb" value="NE" ${orients.includes('NE') ? 'checked' : ''}> NE</label>
@@ -1208,11 +1654,11 @@
                     <div>
                         <label>Type de Vitrage</label>
                         <select class="win-glass">
-                            <option value="double_recent" ${data && data.glass === 'double_recent' ? 'selected' : ''}>Double Récent (Argon + VIR, 18-22mm)</option>
-                            <option value="double_standard" ${data && data.glass === 'double_standard' ? 'selected' : ''}>Double Standard (Argon, 14-18mm)</option>
-                            <option value="double_old" ${data && data.glass === 'double_old' ? 'selected' : ''}>Double Ancien (Air, 2-12mm)</option>
-                            <option value="single" ${data && data.glass === 'single' ? 'selected' : ''}>Simple vitrage</option>
-                            <option value="triple" ${data && data.glass === 'triple' ? 'selected' : ''}>Triple vitrage haute performance</option>
+                            <option value="double_recent" ${defaultGlass === 'double_recent' ? 'selected' : ''}>Double Récent (Argon + VIR, 18-22mm)</option>
+                            <option value="double_standard" ${defaultGlass === 'double_standard' ? 'selected' : ''}>Double Standard (Argon, 14-18mm)</option>
+                            <option value="double_old" ${defaultGlass === 'double_old' ? 'selected' : ''}>Double Ancien (Air, 2-12mm)</option>
+                            <option value="single" ${defaultGlass === 'single' ? 'selected' : ''}>Simple vitrage</option>
+                            <option value="triple" ${defaultGlass === 'triple' ? 'selected' : ''}>Triple vitrage haute performance</option>
                         </select>
                     </div>
                     <div>
@@ -1258,6 +1704,7 @@
             });
 
             windowsContainer.appendChild(div);
+            refreshAllWindowCompassBars();
             updateWindowDistanceVisibility();
         }
 
@@ -1299,9 +1746,18 @@
         }
 
         function handleSave() {
+            const rawName = zoneNameInput.value.trim();
             if (!currentZoneId) {
-                showSolsticeToast("Erreur : Aucune zone n'est chargée.", 'error');
-                return;
+                if (rawName) {
+                    currentZoneId = 'zone_' + rawName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+                } else {
+                    showSolsticeToast("Erreur : Saisissez d'abord un nom de zone.", 'error');
+                    return { ok: false, savedConfig: null };
+                }
+            }
+            if (!rawName) {
+                showSolsticeToast("Erreur : Saisissez un nom de zone valide.", 'error');
+                return { ok: false, savedConfig: null };
             }
 
             const usagesCoches = Array.from(document.querySelectorAll('input[name="usage"]:checked')).map(cb => cb.value);
@@ -1361,6 +1817,7 @@
                 wallThick: isNaN(wallThicknessVal) ? 0 : wallThicknessVal,
                 
                 insulation: document.getElementById('zoneInsulation').value,
+                constructionEra: document.getElementById('zoneEraOverride')?.value || 'inherit',
                 ceilingMat: document.getElementById('ceilingMaterial').value,
                 ceilingInsulation: document.getElementById('ceilingInsulation').value,
                 floorMat: document.getElementById('floorMaterial').value,
@@ -1415,11 +1872,213 @@
             if (isSaved) {
                 refreshExistingZonesDropdown();
                 existingZonesSelect.value = currentZoneId;
+                renderSetupReadinessChecklist();
                 showSolsticeToast("✅ Paramétrage sauvegardé avec succès dans le stockage Solstice.", 'success');
+                return { ok: true, savedConfig: zoneConfig };
             } else {
                 showSolsticeToast("❌ Erreur lors de la sauvegarde du paramétrage.", 'error');
+                return { ok: false, savedConfig: null };
             }
         }
+
+        function handleSaveAndNext() {
+            const res = handleSave();
+            if (!res || !res.ok || !res.savedConfig) return;
+            const prev = res.savedConfig;
+            const wasOutdoor = Array.isArray(prev.usages) && prev.usages.includes('outdoor');
+
+            existingZonesSelect.value = '';
+            currentZoneId = null;
+            zoneNameInput.value = '';
+            sensorIdInput.value = '';
+            deleteZoneBtn.style.display = 'none';
+            const testOut = document.getElementById('sensorTestResult');
+            if (testOut) testOut.textContent = '';
+            document.querySelectorAll('input[name="usage"]').forEach(cb => { cb.checked = false; });
+
+            form.style.display = 'block';
+            if (wasOutdoor) {
+                clearCurrentForm();
+                toggleOutdoorMode();
+                statusBadge.textContent = `⏭️ Nouvelle zone prête (après « ${prev.name} ») — saisissez Nom, Capteur et Usages.`;
+                statusBadge.style.color = '#38BDF8';
+            } else {
+                const firstWin = Array.isArray(prev.windows) && prev.windows.length > 0 ? prev.windows[0] : null;
+                const template = JSON.parse(JSON.stringify(prev));
+                template.area = '';
+                template.uWall = '';
+                template.surfaceCalibration = {
+                    finish: prev.surfaceCalibration?.finish || 'plaster',
+                    tempOffsetC: 0,
+                    irMeasurements: {}
+                };
+                template.windows = [{
+                    area: '',
+                    orient: firstWin?.orient ? [...firstWin.orient] : ['S'],
+                    mask: 'none',
+                    glass: firstWin?.glass || (getEffectiveEraKey(prev.constructionEra) ? BUILDING_ERA_PRESETS[getEffectiveEraKey(prev.constructionEra)].glass : 'double_recent'),
+                    tilt: firstWin?.tilt || 'verticale',
+                    vent: firstWin?.vent || 'total',
+                    shutter: firstWin?.shutter || 'aucun'
+                }];
+                toggleOutdoorMode();
+                populateForm(template, true);
+                statusBadge.textContent = `⏭️ Pièce suivante prête (base copiée de « ${prev.name} ») — saisissez Nom, Capteur, Usages et Surface.`;
+                statusBadge.style.color = '#38BDF8';
+            }
+            statusBadge.style.display = 'block';
+            zoneNameInput.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            zoneNameInput.focus?.();
+        }
+
+        function renderSetupReadinessChecklist() {
+            const container = document.getElementById('setup-readiness-checklist');
+            if (!container) return;
+            const allZones = SolsticeStore.getAllZones ? SolsticeStore.getAllZones() : {};
+            const globalCfg = allZones.global || {};
+            const zoneEntries = Object.entries(allZones).filter(([k, v]) => k !== 'global' && v && typeof v === 'object');
+            let localScan = {};
+            try { localScan = JSON.parse(localStorage.getItem('SOLSTICE_DONNEES_HABITAT') || '{}') || {}; } catch (e) {}
+
+            // 1. Localisation météo
+            let hasEnv = false;
+            try {
+                const env = JSON.parse(localStorage.getItem('SOLSTICE_ENV_DATA') || 'null');
+                hasEnv = Boolean(env && (env.city || typeof env.t_ext === 'number'));
+            } catch (e) {}
+            const cityVal = (localStorage.getItem('SOLSTICE_CITY') || '').trim();
+            const hasLatLon = Boolean(localStorage.getItem('SOLSTICE_LAT') && localStorage.getItem('SOLSTICE_LON'));
+            const locOk = Boolean(cityVal || hasLatLon || hasEnv);
+
+            // 2. Remontée capteurs & collecte auto
+            const src = globalCfg.sensorSource || 'make_legacy';
+            const srcConfigured = (src === 'shelly_cloud' && Boolean(globalCfg.shellyServerUri && globalCfg.shellyAuthKey))
+                || (src === 'direct_json' && Boolean(globalCfg.directSensorsEndpoint))
+                || (src === 'make_legacy' && Boolean(localStorage.getItem('SOLSTICE_MAKE_WEBHOOK')));
+            const autoScanMin = Number(globalCfg.autoScanIntervalMin || 0);
+            const srcStatus = !srcConfigured ? 'error' : (autoScanMin === 0 ? 'warn' : 'ok');
+            const srcMsg = !srcConfigured
+                ? 'Source de remontée capteurs incomplète (vérifiez Serveur/Clé Shelly ou URL Passerelle).'
+                : (autoScanMin === 0 ? 'Source configurée, mais scan auto sur 0 min (recommandé : 15 min).' : `Source active (${src}) · scan auto toutes les ${autoScanMin} min.`);
+
+            // 3. Duo Extérieur (Ombre + Soleil)
+            const outdoorZones = zoneEntries.filter(([, z]) => Array.isArray(z.usages) && z.usages.includes('outdoor'));
+            const outdoorStatus = outdoorZones.length >= 2 ? 'ok' : (outdoorZones.length === 1 ? 'warn' : 'error');
+            const outdoorMsg = outdoorZones.length >= 2
+                ? `${outdoorZones.length} sondes extérieures configurées (duo Ombre/Soleil prêt).`
+                : (outdoorZones.length === 1
+                    ? '1 seule sonde extérieure : ajoutez une 2ᵉ sonde (ombre/soleil) pour la détection solaire réelle.'
+                    : 'Aucune sonde extérieure configurée.');
+
+            // 4. Association & réception capteurs
+            const missingSensor = [];
+            const missingReading = [];
+            zoneEntries.forEach(([k, z]) => {
+                if (!String(z.sensorId || '').trim()) missingSensor.push({ id: k, name: z.name || k });
+                else {
+                    const rd = localScan[z.name];
+                    if (!rd || typeof rd.ta !== 'number') missingReading.push({ id: k, name: z.name || k });
+                }
+            });
+            const sensorsStatus = zoneEntries.length === 0 ? 'error'
+                : (missingSensor.length > 0 ? 'error' : (missingReading.length > 0 ? 'warn' : 'ok'));
+            const sensorsMsg = zoneEntries.length === 0
+                ? 'Aucune zone créée pour le moment.'
+                : (missingSensor.length > 0
+                    ? `${missingSensor.length} zone(s) sans capteur associé.`
+                    : (missingReading.length > 0
+                        ? `${missingReading.length} capteur(s) pas encore testé(s) / sans mesure locale.`
+                        : `Tous les capteurs (${zoneEntries.length}/${zoneEntries.length}) sont associés et reçus.`));
+
+            // 5. Cohérence physique des pièces intérieures
+            const indoorZones = zoneEntries.filter(([, z]) => !(Array.isArray(z.usages) && z.usages.includes('outdoor')));
+            const physicsIssues = [];
+            indoorZones.forEach(([k, z]) => {
+                const nm = z.name || k;
+                const wins = Array.isArray(z.windows) ? z.windows : [];
+                const adj = z.adj || {};
+                const hasOutsideExposure = ['wall1', 'wall2', 'wall3', 'wall4'].some(w => adj[w] === 'outside')
+                    || (Array.isArray(adj.ceiling) && adj.ceiling.includes('outside'));
+                const isBuffer = Array.isArray(z.usages) && z.usages.includes('buffer');
+                if (!z.area || Number(z.area) <= 0) {
+                    physicsIssues.push({ id: k, name: nm, text: 'surface non renseignée (0 m²)' });
+                }
+                if (wins.length > 0 && !hasOutsideExposure) {
+                    physicsIssues.push({ id: k, name: nm, text: `${wins.length} fenêtre(s) mais aucune paroi ni plafond vers l'extérieur` });
+                }
+                if (/cave|garage|sous[\s-]?sol|cellier/i.test(nm) && !isBuffer) {
+                    physicsIssues.push({ id: k, name: nm, text: 'usage « Pièce tampon » non coché' });
+                }
+            });
+            const physicsStatus = indoorZones.length === 0 ? 'warn' : (physicsIssues.length === 0 ? 'ok' : 'warn');
+            const physicsMsg = indoorZones.length === 0
+                ? 'Ajoutez au moins une pièce intérieure.'
+                : (physicsIssues.length === 0
+                    ? `Cohérence physique validée sur ${indoorZones.length} pièce(s).`
+                    : `${physicsIssues.length} point(s) de cohérence à vérifier.`);
+
+            const checks = [
+                { key: 'location', label: 'Localisation météo', status: locOk ? 'ok' : 'error', msg: locOk ? `Ville / météo configurée${cityVal ? ' (' + cityVal + ')' : ''}.` : 'Renseignez la ville dans ⚙️ Paramètres → Localisation.' },
+                { key: 'source', label: 'Remontée capteurs & collecte auto', status: srcStatus, msg: srcMsg },
+                { key: 'outdoor', label: 'Duo Extérieur (Ombre + Soleil)', status: outdoorStatus, msg: outdoorMsg },
+                { key: 'sensors', label: 'Association & réception capteurs', status: sensorsStatus, msg: sensorsMsg, issues: [...missingSensor.map(x => ({ ...x, text: 'sans MAC/ID capteur' })), ...missingReading.map(x => ({ ...x, text: 'aucune mesure reçue' }))] },
+                { key: 'physics', label: 'Cohérence physique des pièces', status: physicsStatus, msg: physicsMsg, issues: physicsIssues }
+            ];
+
+            const okCount = checks.filter(c => c.status === 'ok').length;
+            const errCount = checks.filter(c => c.status === 'error').length;
+            const overallBadge = errCount === 0 && okCount === checks.length
+                ? { text: '🟢 Prêt à livrer', color: '#34D399', bg: 'rgba(16,185,129,0.16)' }
+                : (errCount === 0
+                    ? { text: '🟡 Presque prêt', color: '#FBBF24', bg: 'rgba(245,158,11,0.16)' }
+                    : { text: '🟠 Points à vérifier', color: '#FB923C', bg: 'rgba(249,115,22,0.16)' });
+
+            const iconFor = s => s === 'ok' ? '✅' : (s === 'warn' ? '⚠️' : '❌');
+            container.innerHTML = `
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+                    <h3 style="margin:0; font-size:1rem; color:#F8FAFC;">✅ Contrôle de cohérence chantier (avant départ)</h3>
+                    <span style="padding:4px 10px; border-radius:99px; font-size:0.78rem; font-weight:800; color:${overallBadge.color}; background:${overallBadge.bg};">${overallBadge.text} · ${okCount}/${checks.length} OK</span>
+                </div>
+                <div style="display:grid; gap:8px;">
+                    ${checks.map(c => `
+                        <div style="padding:8px 10px; border-radius:8px; background:rgba(15,23,42,0.75); border:1px solid ${c.status === 'ok' ? 'rgba(16,185,129,0.35)' : (c.status === 'warn' ? 'rgba(245,158,11,0.35)' : 'rgba(244,63,94,0.4)')};">
+                            <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">${iconFor(c.status)} ${escapeHtmlSimple(c.label)}</div>
+                            <div style="font-size:0.75rem; color:#CBD5E1; margin-top:2px;">${escapeHtmlSimple(c.msg)}</div>
+                            ${Array.isArray(c.issues) && c.issues.length > 0 ? `
+                                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+                                    ${c.issues.map(it => `
+                                        <span style="display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:6px; background:#020617; border:1px solid #334155; font-size:0.72rem; color:#FDE68A;">
+                                            <span>${escapeHtmlSimple(it.name)} : ${escapeHtmlSimple(it.text)}</span>
+                                            <button type="button" class="btn-checklist-open" data-zone-id="${escapeHtmlSimple(it.id)}" style="background:#0EA5E9; color:#020617; border:none; border-radius:4px; padding:2px 6px; font-size:0.68rem; font-weight:800; cursor:pointer;">Ouvrir</button>
+                                        </span>`).join('')}
+                                </div>` : ''}
+                        </div>`).join('')}
+                </div>`;
+
+            container.querySelectorAll('.btn-checklist-open').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const zid = btn.getAttribute('data-zone-id');
+                    if (zid && existingZonesSelect) {
+                        existingZonesSelect.value = zid;
+                        existingZonesSelect.dispatchEvent(new Event('change'));
+                        document.getElementById('loadZoneBtn')?.click();
+                        zoneNameInput?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                    }
+                });
+            });
+            return { okCount, total: checks.length, errCount, checks };
+        }
+
+        window.SolsticeSetupTools = {
+            BUILDING_ERA_PRESETS,
+            getRelativeFacadeOrientations,
+            applyEraPresetToForm,
+            refreshAllWindowCompassBars,
+            discoverOnlineSensors,
+            assignDiscoveredSensor,
+            handleSaveAndNext,
+            renderSetupReadinessChecklist
+        };
 
         function refreshExistingZonesDropdown() {
             existingZonesSelect.innerHTML = '<option value="">-- Créer une nouvelle zone --</option>';
@@ -1454,6 +2113,10 @@
             document.getElementById('wallMaterial').value = data.wallMat || 'cinderblock';
             document.getElementById('wallThickness').value = data.wallThick || '';
             document.getElementById('zoneInsulation').value = data.insulation || 'iti_recent';
+            if (document.getElementById('zoneEraOverride')) {
+                document.getElementById('zoneEraOverride').value = data.constructionEra || 'inherit';
+                updateZoneEraInheritLabel();
+            }
             if (document.getElementById('customWallU')) {
                 document.getElementById('customWallU').value = data.uWall || '';
             }
@@ -1540,6 +2203,11 @@
                 document.getElementById('defaultWindowDistanceM').value = '2';
             }
             document.getElementById('wallThickness').value = '';
+            if (document.getElementById('zoneEraOverride')) {
+                document.getElementById('zoneEraOverride').value = 'inherit';
+                updateZoneEraInheritLabel();
+            }
+            applyEraPresetToForm('inherit', { updateWindowGlass: true });
             if (document.getElementById('customWallU')) {
                 document.getElementById('customWallU').value = '';
             }
@@ -1594,9 +2262,6 @@
         }
 
         function showSolsticeToast(message, type = 'info', durationMs = 4500) {
-            if (typeof window !== 'undefined' && typeof window.showSolsticeToast === 'function') {
-                return window.showSolsticeToast(message, type, durationMs);
-            }
             if (!document.body) return;
             let container = document.getElementById('solstice-toast-container');
             if (!container) {

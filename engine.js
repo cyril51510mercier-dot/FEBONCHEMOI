@@ -5775,9 +5775,16 @@ function normalizeSensorPayload(rawData) {
             const bthSensors = Object.entries(dev).filter(([k]) => k.startsWith('bthomesensor:') || k.startsWith('bthomedevice:'));
             if (bthSensors.length > 0) {
                 const devAddrByIdx = {};
+                const devTsByIdx = {};
+                const devLabelByIdx = {};
                 bthSensors.forEach(([k, v]) => {
-                    if (k.startsWith('bthomedevice:') && v && typeof v === 'object' && (v.addr || v.mac)) {
-                        devAddrByIdx[k.split(':')[1]] = v.addr || v.mac;
+                    if (k.startsWith('bthomedevice:') && v && typeof v === 'object') {
+                        const idx = k.split(':')[1];
+                        if (v.addr || v.mac) devAddrByIdx[idx] = v.addr || v.mac;
+                        if (typeof v.last_updated_ts === 'number' && v.last_updated_ts > 0) {
+                            devTsByIdx[idx] = v.last_updated_ts > 1e12 ? v.last_updated_ts : v.last_updated_ts * 1000;
+                        }
+                        if (typeof v.name === 'string' && v.name.trim()) devLabelByIdx[idx] = v.name.trim();
                     }
                 });
 
@@ -5787,16 +5794,34 @@ function normalizeSensorPayload(rawData) {
                     if (!addr) return;
                     const keyAddr = normalizeSensorId(addr);
                     if (!bluByAddr[keyAddr]) {
-                        bluByAddr[keyAddr] = { id: addr, mac: addr, temperature: null, humidity: null, battery: null, rssi: null, lastSeenTs: Date.now() };
+                        bluByAddr[keyAddr] = {
+                            id: addr,
+                            mac: addr,
+                            label: devLabelByIdx[v.device_id] || (typeof dev.name === 'string' ? dev.name.trim() : ''),
+                            temperature: null,
+                            humidity: null,
+                            battery: null,
+                            rssi: null,
+                            lastSeenTs: devTsByIdx[v.device_id] || 0
+                        };
                     }
                     const rec = bluByAddr[keyAddr];
+                    if (!rec.label && (typeof v.name === 'string' && v.name.trim())) {
+                        rec.label = v.name.trim();
+                    } else if (!rec.label && devLabelByIdx[v.device_id]) {
+                        rec.label = devLabelByIdx[v.device_id];
+                    }
+                    if (devTsByIdx[v.device_id]) {
+                        rec.lastSeenTs = Math.max(rec.lastSeenTs || 0, devTsByIdx[v.device_id]);
+                    }
 
                     if (typeof v.temperature === 'number') rec.temperature = v.temperature;
                     if (typeof v.humidity === 'number') rec.humidity = v.humidity;
                     if (typeof v.battery === 'number') rec.battery = v.battery;
                     if (typeof v.rssi === 'number') rec.rssi = v.rssi;
                     if (typeof v.last_updated_ts === 'number' && v.last_updated_ts > 0) {
-                        rec.lastSeenTs = v.last_updated_ts * 1000;
+                        const tsMs = v.last_updated_ts > 1e12 ? v.last_updated_ts : v.last_updated_ts * 1000;
+                        rec.lastSeenTs = Math.max(rec.lastSeenTs || 0, tsMs);
                     }
                     if (typeof v.window === 'boolean') rec.actualWindowOpen = v.window;
 
@@ -5821,6 +5846,7 @@ function normalizeSensorPayload(rawData) {
         });
 
         Object.values(bluByAddr).forEach(rec => {
+            if (!rec.lastSeenTs || rec.lastSeenTs <= 0) rec.lastSeenTs = Date.now();
             if (typeof rec.temperature === 'number' || typeof rec.humidity === 'number') {
                 out.push(rec);
             }
@@ -5840,14 +5866,26 @@ function normalizeSensorPayload(rawData) {
             const temp = item.temperature ?? item.tC ?? item.temp ?? item.ta;
             const hum = item.humidity ?? item.rh ?? item.hum;
             if (!rawId || temp === undefined || temp === null || hum === undefined || hum === null) return;
+            let parsedTs = 0;
+            if (typeof item.lastSeenTs === 'number' && item.lastSeenTs > 0) {
+                parsedTs = item.lastSeenTs > 1e12 ? item.lastSeenTs : item.lastSeenTs * 1000;
+            } else if (typeof item.last_updated_ts === 'number' && item.last_updated_ts > 0) {
+                parsedTs = item.last_updated_ts > 1e12 ? item.last_updated_ts : item.last_updated_ts * 1000;
+            } else if (typeof item.ts === 'number' && item.ts > 0) {
+                parsedTs = item.ts > 1e12 ? item.ts : item.ts * 1000;
+            } else if (item.updated_at || item.timestamp) {
+                const d = Date.parse(item.updated_at || item.timestamp);
+                if (!isNaN(d) && d > 0) parsedTs = d;
+            }
             const entry = {
                 id: String(rawId),
                 mac: String(item.mac || item.addr || item.address || rawId),
+                label: String(item.name || item.label || '').trim(),
                 temperature: parseFloat(temp),
                 humidity: parseFloat(hum),
                 battery: (typeof item.battery === 'number') ? item.battery : (typeof item.bat === 'number' ? item.bat : null),
                 rssi: (typeof item.rssi === 'number') ? item.rssi : null,
-                lastSeenTs: item.lastSeenTs || (typeof item.ts === 'number' ? (item.ts > 1e12 ? item.ts : item.ts * 1000) : Date.now())
+                lastSeenTs: parsedTs > 0 ? parsedTs : Date.now()
             };
             if (typeof item.actualWindowOpen === 'boolean') entry.actualWindowOpen = item.actualWindowOpen;
             else if (typeof item.window === 'boolean') entry.actualWindowOpen = item.window;
