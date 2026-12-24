@@ -4493,8 +4493,16 @@ serve(async (req) => {
     function getRoomPrefs(roomName) {
         const map = safeJsonGet(STORAGE_ROOM_PREFS, {}) || {};
         const p = map[roomName] || {};
+        let expertDist = 2;
+        if (typeof p.windowDistanceM !== 'number') {
+            const cfg = safeJsonGet('HOUSE_CONFIG', {}) || {};
+            const zone = Object.values(cfg).find(z => z && typeof z === 'object' && z.name === roomName);
+            if (zone && typeof zone.defaultWindowDistanceM === 'number' && !isNaN(zone.defaultWindowDistanceM)) {
+                expertDist = zone.defaultWindowDistanceM;
+            }
+        }
         return {
-            windowDistanceM: (typeof p.windowDistanceM === 'number') ? p.windowDistanceM : 2,
+            windowDistanceM: (typeof p.windowDistanceM === 'number') ? p.windowDistanceM : expertDist,
             cloPreset: (typeof p.cloPreset === 'number') ? p.cloPreset : 1.0,
             airFlow: p.airFlow === 'fan' ? 'fan' : 'calm'
         };
@@ -5351,7 +5359,7 @@ serve(async (req) => {
             ? eng.calculateAdaptiveComfortEN16798(tOp, tExt, { hasActiveCooling, airVelocity: vel })
             : { applicable: false, tRm: tExt, tOptimal: 24, category: 'Hors plage', statusLabel: '' };
         const adaptivePillHtml = (adaptive.applicable && !hasActiveCooling && (tOp >= 23.5 || adaptive.tRm >= 15))
-            ? `<div class="rounded-xl bg-emerald-950/40 border border-emerald-500/35 px-3.5 py-2 text-xs text-emerald-100">🌿 <strong>Confort adaptatif d'été (EN 16798) :</strong> ${adaptive.category} · ${adaptive.statusLabel} (idéal ${adaptive.tOptimal} °C${adaptive.fanOffsetC > 0 ? `, bonus brassage d'air +${adaptive.fanOffsetC} °C` : ''}).</div>`
+            ? `<div class="rounded-xl bg-emerald-950/40 border border-emerald-500/35 px-3.5 py-2 text-xs text-emerald-100">🌿 <strong>Confort d'été :</strong> ${adaptive.friendlyLabel || adaptive.statusLabel} (idéal autour de ${adaptive.tOptimal} °C${adaptive.fanOffsetC > 0 ? `, bonus ventilateur +${adaptive.fanOffsetC} °C` : ''}).</div>`
             : '';
         const tmrPillTxt = (asym.solarCalDeltaTmr >= 0.3)
             ? `🧱 Parois + Soleil : ${tmr.toFixed(1)} °C (+${asym.solarCalDeltaTmr.toFixed(1)}°)`

@@ -1074,14 +1074,16 @@ function getDailyOutdoorTemp() {
     return outdoorTemp;
 }
 
-function getBaseCloAndMet(zoneConfig) {
+function getBaseCloAndMet(zoneConfig, nowMsOpt = null) {
     let met = 1.2;
     const bProfile = window.SolsticeInsights?.getBuildingProfile ? window.SolsticeInsights.getBuildingProfile(GLOBAL_HOUSE_CONFIG) : null;
     if (bProfile && bProfile.buildingType === 'ecole') met = 1.25;
     else if (bProfile && bProfile.buildingType === 'bureau') met = 1.15;
 
-    const currentHour = new Date().getHours();
-    
+    const refDate = (typeof nowMsOpt === 'number' && !isNaN(nowMsOpt)) ? new Date(nowMsOpt) : new Date();
+    const currentHour = refDate.getHours();
+    const currentMonth = refDate.getMonth();
+
     let tRefClo = outdoorTemp;
     if (currentHour >= 11 && currentHour < 18) {
         if (Array.isArray(window.hourlyExtForecast) && window.hourlyExtForecast.length > 0) {
@@ -1092,12 +1094,24 @@ function getBaseCloAndMet(zoneConfig) {
     let baseClo = Math.max(0.35, Math.min(1.30, 1.20 - 0.035 * (tRefClo - 5)));
 
     if (zoneConfig && Array.isArray(zoneConfig.usages)) {
-        if (zoneConfig.usages.includes('kitchen')) met = 1.6;
-        else if (zoneConfig.usages.includes('office')) met = 1.1;
+        const hasBed = zoneConfig.usages.includes('bedroom');
+        const hasOffice = zoneConfig.usages.includes('office');
+        if (hasBed && hasOffice) {
+            // Double usage chambre d'enfant (Sommeil + Bureau/Devoirs) :
+            // en journée (08h–21h), posture assise sans couette ; la nuit (21h–08h), sous couette.
+            if (currentHour >= 8 && currentHour < 21) {
+                met = 1.1;
+            } else {
+                met = 0.9;
+                if ([11, 0, 1].includes(currentMonth)) baseClo = 1.8;
+                else if ([5, 6, 7].includes(currentMonth)) baseClo = 0.5;
+                else baseClo = 1.1;
+            }
+        } else if (zoneConfig.usages.includes('kitchen')) met = 1.6;
+        else if (hasOffice) met = 1.1;
         else if (zoneConfig.usages.includes('bathroom') || zoneConfig.usages.includes('bath')) met = 1.3;
-        else if (zoneConfig.usages.includes('bedroom')) {
+        else if (hasBed) {
             met = 0.9;
-            const currentMonth = new Date().getMonth();
             if ([11, 0, 1].includes(currentMonth)) baseClo = 1.8;
             else if ([5, 6, 7].includes(currentMonth)) baseClo = 0.5;
             else baseClo = 1.1;
@@ -1170,6 +1184,72 @@ function calculateSolAirTemp(tExt, irradianceWm2 = 0, surfaceType = 'wall', alph
     return parseFloat(tSolAir.toFixed(1));
 }
 
+function isRoomShutterAssumedClosed(zone, nowMsOpt = null) {
+    const rName = zone?.name || '';
+    const rData = rName ? DONNEES_HABITAT?.[rName] : null;
+    // 1. Capteur magnétique réel prioritaire
+    if (rData && typeof rData.actualShutterClosed === 'boolean') {
+        return rData.actualShutterClosed;
+    }
+
+    const nowMs = (typeof nowMsOpt === 'number' && !isNaN(nowMsOpt)) ? nowMsOpt : Date.now();
+    const refDate = new Date(nowMs);
+    const nowFloat = refDate.getHours() + (refDate.getMinutes() / 60);
+    const sunriseH = window.solsticeEphemeris?.sunriseHour ?? 7.5;
+    const sunsetH = window.solsticeEphemeris?.sunsetHour ?? 17.5;
+
+    // 2. Dernier geste validé (Actions) ou détecté/confirmé (Lot 3)
+    const closeKeys = new Set(['shutter_close', 'shutter_close_night', 'thermal_curtain', 'anticipate_sun']);
+    const openKeys = new Set(['sun_heat', 'shutter_reopen_shade', 'shutter_open_night']);
+    let latestState = null;
+    let latestTs = 0;
+
+    try {
+        const rawLc = localStorage.getItem('SOLSTICE_RECO_LIFECYCLE');
+        if (rawLc) {
+            const lc = JSON.parse(rawLc);
+            const todayKey = refDate.toISOString().slice(0, 10);
+            if ((!lc.lastDate || lc.lastDate === todayKey) && lc.recos) {
+                Object.values(lc.recos).forEach(it => {
+                    if (!it || it.status !== 'completed') return;
+                    const sameRoom = (rName && it.zoneName === rName) || (zone?.id && it.zoneId === zone.id);
+                    if (!sameRoom) return;
+                    if (['shutter_close_night', 'thermal_curtain'].includes(it.actionKey) && (it.level === 2 || it.timing === 'anticipated') && nowFloat < (sunsetH - 0.5)) {
+                        return;
+                    }
+                    const ts = it.completedAt || 0;
+                    if (ts < latestTs) return;
+                    if (closeKeys.has(it.actionKey)) { latestState = true; latestTs = ts; }
+                    else if (openKeys.has(it.actionKey)) { latestState = false; latestTs = ts; }
+                });
+            }
+        }
+    } catch (e) {}
+
+    try {
+        const rawGest = localStorage.getItem('SOLSTICE_GESTURE_EVENTS');
+        if (rawGest && rName) {
+            const list = JSON.parse(rawGest);
+            if (Array.isArray(list)) {
+                list.forEach(ev => {
+                    if (!ev || ev.roomName !== rName || ev.gesture !== 'shutter_close') return;
+                    if (ev.status !== 'auto_detected' && ev.status !== 'confirmed') return;
+                    const ts = ev.ts || 0;
+                    if ((nowMs - ts) < 6 * 3600000 && ts >= latestTs) {
+                        latestState = true;
+                        latestTs = ts;
+                    }
+                });
+            }
+        }
+    } catch (e) {}
+
+    if (latestState !== null) return latestState;
+
+    // 3. Horaire solaire par défaut : ouverts en journée (sunrise+1h → sunset), fermés la nuit
+    return (nowFloat >= sunsetH || nowFloat < (sunriseH + 1));
+}
+
 function calculateSolarCalDeltaTmr(zone, envData = {}, options = {}) {
     if (!zone || !Array.isArray(zone.windows) || zone.windows.length === 0) {
         return { deltaTmr: 0, iDirMax: 0, fBes: 0, gEff: 0, tauShutter: 0 };
@@ -1205,13 +1285,16 @@ function calculateSolarCalDeltaTmr(zone, envData = {}, options = {}) {
         : (650 * sunFactor);
 
     let bestDelta = 0, iDirMax = 0, gBest = 0, tauBest = 0;
+    const shutterClosed = (typeof options.assumedShutterClosed === 'boolean')
+        ? options.assumedShutterClosed
+        : isRoomShutterAssumedClosed(zone, options.nowMs);
     zone.windows.forEach(win => {
         if (!win) return;
         const maskFactor = (typeof getWindowMaskFactor === 'function') ? getWindowMaskFactor(win.mask) : (win.mask === 'heavy' ? 0.0 : 1.0);
         if (maskFactor <= 0.05) return;
         const g = gByGlass[win.glass] ?? 0.60;
-        const shKey = (options.assumedShutterClosed === true) ? (win.shutter && win.shutter !== 'aucun' ? win.shutter : 'roulant_pvc') : (win.shutter || 'aucun');
-        const tauSh = tauByShutter[shKey] ?? 1.0;
+        // Volet ouvert par défaut en journée (100 % transmis) ; ne filtre que s'il est fermé (validé/détecté/nuit).
+        const tauSh = shutterClosed ? (tauByShutter[win.shutter] ?? 1.0) : 1.0;
         const orientArr = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
         const oFactor = orientArr.reduce((s, o) => s + (orientIrrScale[String(o).toUpperCase()] ?? 0.6), 0) / Math.max(1, orientArr.length);
         const iDir = baseIDir * oFactor * maskFactor;
@@ -1257,6 +1340,9 @@ function calculateRadiativeAsymmetry(zone, t_air, t_ext, windowDistanceM = 2.0, 
     let tWinMin = 999;
     let tWinMax = -999;
     let fViewTotal = 0;
+    const shutterClosed = (typeof options.assumedShutterClosed === 'boolean')
+        ? options.assumedShutterClosed
+        : isRoomShutterAssumedClosed(zone, options.nowMs);
 
     zone.windows.forEach(win => {
         if (!win) return;
@@ -1267,7 +1353,7 @@ function calculateRadiativeAsymmetry(zone, t_air, t_ext, windowDistanceM = 2.0, 
         let tWin = tAir - (u / hi) * (tAir - tExt);
         if (tWin < tWinMin) tWinMin = tWin;
         const maskFactor = (typeof getWindowMaskFactor === 'function') ? getWindowMaskFactor(win.mask) : 1.0;
-        const shF = shutterFactorMap[win.shutter] ?? 1.0;
+        const shF = shutterClosed ? (shutterFactorMap[win.shutter] ?? 1.0) : 1.0;
         if (isDay && sunMod >= 0.2 && maskFactor > 0.1) {
             tWin += g * 2.5 * maskFactor * shF * 5.0 * sunMod;
         }
@@ -1275,7 +1361,7 @@ function calculateRadiativeAsymmetry(zone, t_air, t_ext, windowDistanceM = 2.0, 
     });
 
     fViewTotal = Math.min(0.45, parseFloat(fViewTotal.toFixed(4)));
-    const sc = calculateSolarCalDeltaTmr(zone, options.envData || {}, { ...options, windowDistanceM: d, isDay, sunFactor: sunMod });
+    const sc = calculateSolarCalDeltaTmr(zone, options.envData || {}, { ...options, windowDistanceM: d, isDay, sunFactor: sunMod, assumedShutterClosed: shutterClosed });
 
     let hasAlert = false, kind = null, deltaT = 0, tSurfWin = tWinMin;
     if (d <= 1.5) {
@@ -1336,11 +1422,12 @@ function calculateAdaptiveComfortEN16798(tOp, tExtNow, options = {}) {
 
     let category = 'Hors plage';
     let statusLabel = 'Inconfort';
-    if (op >= cat1[0] && op <= cat1[1]) { category = 'Catégorie I'; statusLabel = 'Confort élevé'; }
-    else if (op >= cat2[0] && op <= cat2[1]) { category = 'Catégorie II'; statusLabel = 'Confort normal'; }
-    else if (op >= cat3[0] && op <= cat3[1]) { category = 'Catégorie III'; statusLabel = 'Acceptable'; }
-    else if (op < cat3[0]) { statusLabel = 'Trop frais'; }
-    else { statusLabel = 'Trop chaud'; }
+    let friendlyLabel = 'Trop chaud';
+    if (op >= cat1[0] && op <= cat1[1]) { category = 'Catégorie I'; statusLabel = 'Confort élevé'; friendlyLabel = "Confort d'été idéal"; }
+    else if (op >= cat2[0] && op <= cat2[1]) { category = 'Catégorie II'; statusLabel = 'Confort normal'; friendlyLabel = 'Confortable'; }
+    else if (op >= cat3[0] && op <= cat3[1]) { category = 'Catégorie III'; statusLabel = 'Acceptable'; friendlyLabel = 'Chaleur acceptable'; }
+    else if (op < cat3[0]) { statusLabel = 'Trop frais'; friendlyLabel = 'Un peu frais'; }
+    else { statusLabel = 'Trop chaud'; friendlyLabel = 'Trop chaud'; }
 
     return {
         applicable,
@@ -1351,6 +1438,7 @@ function calculateAdaptiveComfortEN16798(tOp, tExtNow, options = {}) {
         cat3,
         category,
         statusLabel,
+        friendlyLabel,
         deltaFromOptimal: parseFloat((op - tOptimal).toFixed(1)),
         fanOffsetC
     };
@@ -1391,8 +1479,13 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null, options = {})
         let tExtEquivalent = tExtNow;
         if (adj === 'outside' && isRoofSurface && tExtNow >= 20 && sunModGlobal >= 0.35 && effOutdoor.isDay !== false) {
             tExtEquivalent = calculateSolAirTemp(tExtNow, 650 * sunModGlobal, 'roof');
+        } else if (adj === 'unheated' && isRoofSurface && tExtNow >= 20 && sunModGlobal >= 0.35 && effOutdoor.isDay !== false) {
+            // Combles perdus sous tuiles en été : température à mi-chemin entre air extérieur et toiture chauffée au soleil
+            const tSolAirRoof = calculateSolAirTemp(tExtNow, 650 * sunModGlobal, 'roof');
+            tExtEquivalent = (tExtNow + tSolAirRoof) * 0.5;
+        } else if (adj === 'unheated') {
+            tExtEquivalent = (t_air + tExtNow) / 2;
         }
-        if (adj === 'unheated') tExtEquivalent = (t_air + tExtNow) / 2;
         if (adj === 'ground') tExtEquivalent = 12.0; 
         return t_air - (U / hi) * (t_air - tExtEquivalent);
     }
@@ -1418,7 +1511,13 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null, options = {})
     let sumWindowTempArea = 0;
     let sumFpw = 0;
     let sumFpwTemp = 0;
-    const useViewFactor = (typeof options.windowDistanceM === 'number' && !isNaN(options.windowDistanceM));
+    const effWindowDistM = (typeof options.windowDistanceM === 'number' && !isNaN(options.windowDistanceM))
+        ? options.windowDistanceM
+        : ((typeof zone.defaultWindowDistanceM === 'number' && zone.defaultWindowDistanceM !== 2) ? zone.defaultWindowDistanceM : null);
+    const useViewFactor = (effWindowDistM !== null);
+    const shutterClosedMrt = (typeof options.assumedShutterClosed === 'boolean')
+        ? options.assumedShutterClosed
+        : isRoomShutterAssumedClosed(zone, options.nowMs);
 
     if (Array.isArray(zone.windows) && zone.windows.length > 0) {
         const isSunny = effOutdoor.hasDiffuseSun || (sunshineStatus || '').toLowerCase().includes('clear') || (sunshineStatus || '').toLowerCase().includes('sun');
@@ -1440,10 +1539,10 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null, options = {})
             // Le vitrage n'a aucune inertie : sa surface intérieure réagit instantanément à (T_air - T_ext) et au rayonnement solaire
             let tWin = getStaticSurfaceTemp('outside', spec.U);
             const maskFactor = getWindowMaskFactor(win.mask);
-            const shutterFactor = {
+            const shutterFactor = shutterClosedMrt ? ({
                 'aucun': 1.0, 'store_banne': 0.25, 'store_interieur': 0.75, 'rideau_interieur': 0.80,
                 'roulant_pvc': 0.10, 'roulant_metal': 0.15, 'battant_bois': 0.10, 'persienne': 0.30
-            }[win.shutter] ?? 1.0;
+            }[win.shutter] ?? 1.0) : 1.0;
 
             if (isSunny && maskFactor > 0.1 && sunMod > 0) {
                 const orientArr = Array.isArray(win.orient) ? win.orient : [win.orient || 'S'];
@@ -1459,7 +1558,7 @@ function calculateMeanRadiantTemp(zone, t_air, t_masse_opt = null, options = {})
             sumWindowTempArea += (tWin * wArea);
             if (useViewFactor) {
                 const dims = getWindowDimensions(win);
-                const fpw = calculateSphereRectangleViewFactor(dims.widthM, dims.heightM, options.windowDistanceM);
+                const fpw = calculateSphereRectangleViewFactor(dims.widthM, dims.heightM, effWindowDistM);
                 sumFpw += fpw;
                 sumFpwTemp += (fpw * tWin);
             }
@@ -5891,6 +5990,7 @@ window.SolsticeEngine = {
     calculateSphereRectangleViewFactor: typeof calculateSphereRectangleViewFactor !== 'undefined' ? calculateSphereRectangleViewFactor : null,
     calculateSolAirTemp: typeof calculateSolAirTemp !== 'undefined' ? calculateSolAirTemp : null,
     calculateSolarCalDeltaTmr: typeof calculateSolarCalDeltaTmr !== 'undefined' ? calculateSolarCalDeltaTmr : null,
+    isRoomShutterAssumedClosed: typeof isRoomShutterAssumedClosed !== 'undefined' ? isRoomShutterAssumedClosed : null,
     calculateRadiativeAsymmetry: typeof calculateRadiativeAsymmetry !== 'undefined' ? calculateRadiativeAsymmetry : null,
     calculateAdaptiveComfortEN16798: typeof calculateAdaptiveComfortEN16798 !== 'undefined' ? calculateAdaptiveComfortEN16798 : null,
     calculateAirVelocity: typeof calculateAirVelocity !== 'undefined' ? calculateAirVelocity : null,

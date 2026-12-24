@@ -27,8 +27,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
-    <link rel="stylesheet" href="style.css?v=7.42">
-    <script src="insights.js?v=7.42"></script>
+    <link rel="stylesheet" href="style.css?v=7.43">
+    <script src="insights.js?v=7.43"></script>
 </head>
 <body class="solstice-dark-page solstice-setup-page">
 
@@ -217,12 +217,15 @@
             <label><input type="checkbox" name="usage" value="kitchen"> 🍳 Cuisine</label>
             <label><input type="checkbox" name="usage" value="bedroom"> 🛏️ Sommeil</label>
             <label><input type="checkbox" name="usage" value="bath"> 🚿 Salle d'eau</label>
-            <label><input type="checkbox" name="usage" value="office"> 💻 Bureau / Actif</label>
+            <label><input type="checkbox" name="usage" value="office"> 💻 Bureau / Devoirs</label>
             <label><input type="checkbox" name="usage" value="veranda"> ☀️ Véranda</label>
             <label><input type="checkbox" name="usage" value="loggia"> 🪟 Loggia fermée</label>
             <label><input type="checkbox" name="usage" value="buffer"> 🧱 Pièce tampon</label>
             <label><input type="checkbox" name="usage" value="outdoor" id="usageOutdoor"> 🌳 Extérieur</label>
         </div>
+        <small style="display:block; color:#94A3B8; font-size:0.76rem; margin:-12px 0 16px 0;">
+            💡 Astuce chambre d'enfant : cocher <strong>🛏️ Sommeil</strong> + <strong>💻 Bureau / Devoirs</strong> active automatiquement le ressenti <em>assis sans couette</em> en journée (08h–21h) et <em>sous couette</em> la nuit (21h–08h).
+        </small>
 
         <div style="display:flex; gap:10px;">
             <button type="button" class="btn-load" id="loadZoneBtn" style="flex:2;">Charger / Éditer cette Zone ↓</button>
@@ -249,6 +252,15 @@
                 <div>
                     <label for="ceilingHeight">Hauteur moyenne sous plafond (m)</label>
                     <input type="number" id="ceilingHeight" step="0.05" min="1" value="2.5">
+                </div>
+                <div class="full-width">
+                    <label for="defaultWindowDistanceM">Position habituelle par rapport aux fenêtres (Paramétrage Expert)</label>
+                    <select id="defaultWindowDistanceM">
+                        <option value="1">1 m — Près de la fenêtre (bureau ou devoirs sous fenêtre, canapé contre baie vitrée, table / lit collé)</option>
+                        <option value="2" selected>2 m — Milieu de pièce (défaut standard)</option>
+                        <option value="3">3 m — Éloigné de la fenêtre (fond de pièce, mur opposé)</option>
+                    </select>
+                    <small style="display:block; color:#94A3B8; font-size:0.74rem; margin-top:4px;">Exemples utiles : coin lecture / fauteuil près d'une baie, plan de travail cuisine devant fenêtre, douche/lavabo sous fenêtre. L'habitant peut aussi tester 1 m / 2 m / 3 m+ en 1 clic dans la Fiche Pièce.</small>
                 </div>
 
                 <div class="full-width" style="margin-top:10px;"><strong style="color:#F8FAFC;">Structure des Parois :</strong></div>
@@ -573,7 +585,7 @@
     </center>
     </main>
 
-    <script src="engine.js?v=7.42"></script>
+    <script src="engine.js?v=7.43"></script>
     <script>
         if (typeof SolsticeStore === 'undefined') {
             window.SolsticeStore = {
@@ -1185,6 +1197,7 @@
                 usages: usagesCoches,
                 area: isNaN(roomAreaVal) ? 0 : roomAreaVal,
                 height: isNaN(ceilingHeightVal) ? 2.5 : ceilingHeightVal,
+                defaultWindowDistanceM: parseFloat(document.getElementById('defaultWindowDistanceM')?.value) || 2,
                 wallMat: document.getElementById('wallMaterial').value,
                 wallThick: isNaN(wallThicknessVal) ? 0 : wallThicknessVal,
                 
@@ -1267,6 +1280,10 @@
 
             document.getElementById('roomArea').value = data.area || '';
             document.getElementById('ceilingHeight').value = data.height || 2.5;
+            if (document.getElementById('defaultWindowDistanceM')) {
+                const distVal = (typeof data.defaultWindowDistanceM === 'number' && [1, 2, 3].includes(data.defaultWindowDistanceM)) ? String(data.defaultWindowDistanceM) : '2';
+                document.getElementById('defaultWindowDistanceM').value = distVal;
+            }
             document.getElementById('wallMaterial').value = data.wallMat || 'cinderblock';
             document.getElementById('wallThickness').value = data.wallThick || '';
             document.getElementById('zoneInsulation').value = data.insulation || 'iti_recent';
@@ -1338,6 +1355,9 @@
         function clearCurrentForm() {
             document.getElementById('roomArea').value = '';
             document.getElementById('ceilingHeight').value = '2.5';
+            if (document.getElementById('defaultWindowDistanceM')) {
+                document.getElementById('defaultWindowDistanceM').value = '2';
+            }
             document.getElementById('wallThickness').value = '';
             if (document.getElementById('customWallU')) {
                 document.getElementById('customWallU').value = '';

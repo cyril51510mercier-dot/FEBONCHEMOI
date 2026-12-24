@@ -2,6 +2,7 @@
 
 ## 1. Identité du projet
 - **Nom** : SOLSTICE — Diagnostic & Suivi Thermo-Aéraulique de l'Habitat (PWA).
+- **URL de production** : https://cyril51510mercier-dot.github.io/FEBONCHEMOI/login.html
 - **Objectif** : Modéliser dynamiquement le comportement thermique d'un logement (jumeau numérique), diagnostiquer le confort (PMV) et guider l'habitant via des actions concrètes sur les équipements de chaque pièce pour améliorer son confort et réduire ses dépenses de chauffage/refroidissement.
 - **Stack technique** : HTML5, CSS (`style.css` + Tailwind CSS sans preflight sur `index.html` et `pieces.html`), JavaScript vanilla, authentification et synchronisation temps réel via Supabase, PWA (`manifest.json`, `sw.js`).
 - **Évolution future envisagée (en attente)** : Déploiement sur d'autres types de bâtiments (écoles, bureaux, etc.).
@@ -29,7 +30,7 @@
 - **`engine.js`** : Moteur physique unifié **2R2C** (nœud Air $T_a$ + nœud Masse Parois $T_m$, calibré par l'IA hybride $\ge 25\,\%$), solveur horaire 2R2C par pièce (`simulateRoomTargetHour2R2C` pour 04h/07h), PMV Fanger ISO 7730, **$T_{mr}$ Lot 4** (`calculateSphereRectangleViewFactor` $F_{p-w}$, `calculateSolAirTemp`, `calculateSolarCalDeltaTmr`, `calculateRadiativeAsymmetry`, `calculateAdaptiveComfortEN16798`), EN 16798-7, ISO 6946, éphéméride solaire, calques météo SVG, helpers énergétiques unifiés, **toasts non bloquants**, proxy météo, **supervision multi-maisons Expert/Client & Parc**, **parseur Shelly BLU BTHome / Cloud API**, synchro Supabase.
 - **`setup.html`** : Console de configuration BEM sombre — sélecteur multi-maisons + accès `🏘️ Parc`, **testeur live de capteur** (`#btnTestSensor`), profil bâtiment (`Nom`, `Type`, occupation), source capteurs (`Shelly BLU / Cloud API`, `Passerelle JSON`, `Make`), proxy météo (`#weatherProxyUrl`), scripts SQL / Shelly BLU Gateway / **Edge Function Collecte 24h/24 (`pg_cron`)** / Proxy Météo.
 - **`vitrine.html`** : Page vitrine publique autonome (sans authentification requise) recentrée sur l'usage des conditions extérieures pour le confort et la compréhension du comportement de la maison, présentant 4 séquences physiques interactives SVG (Batterie thermique 2R2C, Humidité Absolue vs Relative, Point de Rosée ISO 13788, Effet Venturi), le simulateur de projection personnalisée (`computeSavingsProjection` avec chaudières gaz condensation / basse temp / classique), le générateur de parrainage (`generateReferralCode` + schéma SQL `solstice_referrals`), les défis mensuels & retours d'expérience, et l'accès direct au Mode Démo.
-- **`login.html`, `style.css`, `manifest.json`, `icon.svg`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? », **bouton « Essayer la Démo interactive »** et lien vers `vitrine.html`), styles globaux (`.solstice-dark-page`, `.solstice-setup-page`, `.solstice-app-header`, `.solstice-settings-*`, `.solstice-toast*`, `.expert-only`, animations météo CAD, cartes mobiles 2 colonnes compactes avec **Séchage Linge** visible), icône vectorielle locale `icon.svg` embarquée hors ligne et service worker PWA (`solstice-v7.42` avec `cache: 'no-cache'`, incluant `./analyse.html`, `./login.html`, `./vitrine.html` et `./icon.svg`).
+- **`login.html`, `style.css`, `manifest.json`, `icon.svg`, `sw.js`** : Authentification Supabase (avec « Mot de passe oublié ? », **bouton « Essayer la Démo interactive »** et lien vers `vitrine.html`), styles globaux (`.solstice-dark-page`, `.solstice-setup-page`, `.solstice-app-header`, `.solstice-settings-*`, `.solstice-toast*`, `.expert-only`, animations météo CAD, cartes mobiles 2 colonnes compactes avec **Séchage Linge** visible), icône vectorielle locale `icon.svg` embarquée hors ligne et service worker PWA (`solstice-v7.43` avec `cache: 'no-cache'`, incluant `./analyse.html`, `./login.html`, `./vitrine.html` et `./icon.svg`).
 
 ---
 
@@ -201,6 +202,13 @@
   - **Intégration Fiche Pièce 3 Strates (`insights.js`)** : `renderRoomDetailHtml` intègre $F_{p-w}$ selon la pastille distance fenêtre (`1 m` / `2 m` / `3 m+`), SolarCal (`Parois + Soleil`), alertes asymétrie froid/chaud, pilule **Confort adaptatif d'été EN 16798** (logements sans clim), et 3 tuiles techniques dans la Strate 3.
   - **Clôture de la feuille de route 4 lots (Section 9)** : Lots 1 à 4 intégralement livrés et vérifiés.
   - **SW** : `sw.js` passé à `solstice-v7.42`, cache-busting `?v=7.42`.
+- **2026-12-24 (`solstice-v7.43` — Distance fenêtre Expert, Chambre/Devoirs, Volets dynamiques, Combles perdus été & Confort d'été simple)** :
+  - **Paramétrage Expert distance fenêtre (`setup.html`, `insights.js`, `engine.js`)** : ajout de `#defaultWindowDistanceM` (`1 m` / `2 m` / `3 m`) avec exemples concrets (bureau/devoirs sous fenêtre, canapé contre baie, coin lecture, plan de travail), hérité automatiquement par `getRoomPrefs` et `calculateMeanRadiantTemp` (surchargé par le test 1-tap occupant).
+  - **Double usage Chambre d'enfant (`bedroom` + `office`)** : case renommée `💻 Bureau / Devoirs` dans `setup.html` ; `getBaseCloAndMet` applique automatiquement le mode *Devoirs assis sans couette* (`met = 1.1`) en journée (`08h–21h`) et *Sommeil sous couette* (`met = 0.9`, `clo = 1.8` hiver) la nuit (`21h–08h`).
+  - **Volets ouverts par défaut en journée (`isRoomShutterAssumedClosed`)** : `SolarCal`, `calculateRadiativeAsymmetry` et `calculateMeanRadiantTemp` ne filtrent plus le soleil tant que le volet n'est pas fermé (capteur magnétique, geste validé `SOLSTICE_RECO_LIFECYCLE`, détection Lot 3 `SOLSTICE_GESTURE_EVENTS` ou nuit).
+  - **Combles perdus été (`engine.js`)** : température équivalente à mi-chemin `(tExt + tSolAirRoof) / 2` pour les plafonds `unheated` en journée chaude ensoleillée.
+  - **Confort d'été en langage simple (`engine.js`, `insights.js`)** : ajout de `friendlyLabel` (*Confort d'été idéal* / *Confortable* / *Chaleur acceptable* / *Un peu frais* / *Trop chaud*) en Strate 1 ; `Cat. I/II/III (EN 16798)` conservé dans l'accordéon Strate 3.
+  - **URL prod & SW** : URL `https://cyril51510mercier-dot.github.io/FEBONCHEMOI/login.html` ajoutée en Section 1 de `GEMINI.md` ; `sw.js` passé à `solstice-v7.43` (`?v=7.43`).
 
 ---
 
