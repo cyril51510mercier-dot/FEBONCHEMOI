@@ -139,15 +139,18 @@ function renderHouseSwitcher(houses, activeHouseId) {
 
     if (!Array.isArray(houses) || houses.length <= 1) {
         wrap.style.display = 'none';
+        window.SolsticeInsights?.renderUnifiedContextSubbar?.();
         return;
     }
 
     sel.innerHTML = '';
-    const hasExpertRole = houses.some(h => h.role === 'admin' || h.role === 'expert');
+    const expertRoles = new Set(['admin', 'expert', 'installateur', 'installer', 'owner', 'superadmin']);
+    const hasExpertRole = houses.length > 1 || houses.some(h => expertRoles.has(String(h?.role || '').trim().toLowerCase()));
     houses.forEach(h => {
         const opt = document.createElement('option');
         opt.value = h.house_id;
-        const roleTag = (h.role === 'admin' || h.role === 'expert') ? ' (Expert)' : '';
+        const normRole = String(h?.role || '').trim().toLowerCase();
+        const roleTag = (normRole === 'admin' || normRole === 'expert') ? ' (Expert)' : '';
         opt.textContent = `🏠 ${h.name || h.house_id}${roleTag}`;
         if (h.house_id === activeHouseId) opt.selected = true;
         sel.appendChild(opt);
@@ -169,6 +172,7 @@ function renderHouseSwitcher(houses, activeHouseId) {
         fleetBtn.style.display = 'none';
     }
     wrap.style.display = 'inline-flex';
+    window.SolsticeInsights?.renderUnifiedContextSubbar?.();
 }
 
 window.switchActiveHouse = function(newHouseId) {
@@ -199,7 +203,14 @@ async function getUserAccessibleHouses() {
             .eq('user_id', session.user.id);
 
         if (error || !Array.isArray(memberships) || memberships.length === 0) {
-            return [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+            const fallbackHouses = [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+            window.__SOLSTICE_USER_HOUSES__ = fallbackHouses;
+            try {
+                localStorage.setItem('SOLSTICE_USER_IS_EXPERT', '1');
+                localStorage.setItem('SOLSTICE_ACTIVE_ROLE', 'owner');
+            } catch (e) {}
+            window.SolsticeInsights?.syncSettingsModalVisibility?.();
+            return fallbackHouses;
         }
 
         const houseIds = memberships.map(m => m.house_id).filter(Boolean);
@@ -220,20 +231,32 @@ async function getUserAccessibleHouses() {
 
         const enriched = memberships.map(m => ({
             house_id: m.house_id,
-            role: m.role || 'member',
+            role: String(m.role || 'member').trim().toLowerCase(),
             name: namesMap[m.house_id] || m.house_id
         }));
         window.__SOLSTICE_USER_HOUSES__ = enriched;
-        const hasExpertRole = enriched.some(h => h.role === 'admin' || h.role === 'expert');
+        const expertRoles = new Set(['admin', 'expert', 'installateur', 'installer', 'owner', 'superadmin']);
+        const clientOnlyRoles = new Set(['member', 'client', 'habitant', 'viewer', 'user', 'guest']);
+        const hasExpertRole = enriched.length > 1
+            || enriched.some(h => expertRoles.has(h.role))
+            || !enriched.every(h => clientOnlyRoles.has(h.role));
         const activeIdPref = localStorage.getItem(STORAGE_ACTIVE_HOUSE_ID) || enriched[0]?.house_id;
         const activeEntry = enriched.find(h => h.house_id === activeIdPref) || enriched[0];
         try {
             localStorage.setItem('SOLSTICE_USER_IS_EXPERT', hasExpertRole ? '1' : '0');
             localStorage.setItem('SOLSTICE_ACTIVE_ROLE', activeEntry?.role || 'member');
         } catch (e) {}
+        window.SolsticeInsights?.syncSettingsModalVisibility?.();
         return enriched;
     } catch (e) {
-        return [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+        const fallbackHouses = [{ house_id: 'foyer_principal', role: 'owner', name: 'Habitat principal' }];
+        window.__SOLSTICE_USER_HOUSES__ = fallbackHouses;
+        try {
+            localStorage.setItem('SOLSTICE_USER_IS_EXPERT', '1');
+            localStorage.setItem('SOLSTICE_ACTIVE_ROLE', 'owner');
+        } catch (e2) {}
+        window.SolsticeInsights?.syncSettingsModalVisibility?.();
+        return fallbackHouses;
     }
 }
 
@@ -784,9 +807,15 @@ window.addEventListener('load', async () => {
         try { SELECTION_PIECES = JSON.parse(savedSelection); } catch(e) {}
     }
     const validRoomNames = Object.keys(capteursMaison);
-    SELECTION_PIECES = (Array.isArray(SELECTION_PIECES) ? SELECTION_PIECES : []).filter(p => validRoomNames.includes(p));
-    if (SELECTION_PIECES.length === 0) {
+    const hasRoomCheckboxes = (typeof document !== 'undefined' && Boolean(document.getElementById('room-checkboxes')));
+    if (!hasRoomCheckboxes) {
+        // Sur les pages sans cases à cocher (ex. pieces.html piloté par filtres rapides), toutes les pièces sont incluses.
         SELECTION_PIECES = validRoomNames;
+    } else {
+        SELECTION_PIECES = (Array.isArray(SELECTION_PIECES) ? SELECTION_PIECES : []).filter(p => validRoomNames.includes(p));
+        if (SELECTION_PIECES.length === 0) {
+            SELECTION_PIECES = validRoomNames;
+        }
     }
     localStorage.setItem('SOLSTICE_SELECTION_PIECES', JSON.stringify(SELECTION_PIECES));
 
@@ -5812,9 +5841,13 @@ window.synchroniserTouteLaMaison = async function(event) {
     }
 
     const btn = document.getElementById('btn-sync-all');
+    const prevBtnHtml = btn ? btn.innerHTML : '';
+    const prevBtnBg = btn ? btn.style.backgroundColor : '';
     if (btn) {
-        btn.innerHTML = "⏳ Scan...";
+        const isCompactBtn = prevBtnHtml.trim() === '↻';
+        btn.innerHTML = isCompactBtn ? "⏳" : "⏳ Scan...";
         btn.style.backgroundColor = "#475569";
+        btn.disabled = true;
     }
 
     try {
@@ -5959,8 +5992,9 @@ window.synchroniserTouteLaMaison = async function(event) {
         window.showSolsticeToast?.("❌ Erreur lors du scan des capteurs : " + (error.message || error), 'error'); 
     } finally {
         if (btn) {
-            btn.innerHTML = "⚡ Super Scan";
-            btn.style.backgroundColor = "";
+            btn.innerHTML = prevBtnHtml;
+            btn.style.backgroundColor = prevBtnBg || "";
+            btn.disabled = false;
         }
     }
 };

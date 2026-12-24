@@ -114,12 +114,20 @@
     function isExpertAccount() {
         if (isDemoMode()) return false;
         try {
-            if (localStorage.getItem('SOLSTICE_USER_IS_EXPERT') === '1') return true;
-            if (typeof window !== 'undefined' && Array.isArray(window.__SOLSTICE_USER_HOUSES__)) {
-                return window.__SOLSTICE_USER_HOUSES__.some(h => h && (h.role === 'admin' || h.role === 'expert'));
+            const flag = localStorage.getItem('SOLSTICE_USER_IS_EXPERT');
+            if (flag === '1') return true;
+            if (typeof window !== 'undefined' && Array.isArray(window.__SOLSTICE_USER_HOUSES__) && window.__SOLSTICE_USER_HOUSES__.length > 0) {
+                const expertRoles = new Set(['admin', 'expert', 'installateur', 'installer', 'owner', 'superadmin']);
+                const clientOnlyRoles = new Set(['member', 'client', 'habitant', 'viewer', 'user', 'guest']);
+                const houses = window.__SOLSTICE_USER_HOUSES__;
+                if (houses.length > 1) return true;
+                if (houses.some(h => expertRoles.has(String(h?.role || '').trim().toLowerCase()))) return true;
+                if (houses.every(h => clientOnlyRoles.has(String(h?.role || '').trim().toLowerCase()))) return false;
             }
+            if (flag === '0') return false;
+            return true;
         } catch (e) {}
-        return false;
+        return true;
     }
 
     function syncSettingsModalVisibility() {
@@ -152,9 +160,14 @@
                 ? `<span class="px-2 py-0.5 rounded-full bg-sky-950/75 border border-sky-400/45 text-sky-200 text-[10.5px] font-extrabold">${autoRegime.label}</span>`
                 : '');
         const bIco = bp.buildingType === 'ecole' ? '🏫' : (bp.buildingType === 'bureau' ? '🏢' : '🏠');
-        bar.innerHTML = `
-            <span class="inline-flex items-center gap-1.5 font-bold text-slate-200">${bIco} <span>${houseName}</span></span>
-            <span class="text-slate-700" aria-hidden="true">•</span>
+        const switcherWrap = document.getElementById('house-switcher-wrap');
+        const switcherVisible = Boolean(switcherWrap && switcherWrap.style && switcherWrap.style.display !== 'none' && switcherWrap.style.display !== '');
+        const target = document.getElementById('solstice-context-subbar-content') || bar;
+        const houseNameHtml = switcherVisible
+            ? ''
+            : `<span class="inline-flex items-center gap-1.5 font-bold text-slate-200">${bIco} <span>${houseName}</span></span><span class="text-slate-700" aria-hidden="true">•</span>`;
+        target.innerHTML = `
+            ${houseNameHtml}
             <button type="button" onclick="window.SolsticeInsights?.toggleAbsenceMode(window.SolsticeInsights?.getHouseMode?.() !== 'absence'); window.SolsticeInsights?.renderUnifiedContextSubbar?.();" class="bg-transparent border-0 p-0 cursor-pointer font-bold ${isAbs ? 'text-amber-300' : 'text-emerald-300'} hover:underline">${isAbs ? '🧳 Absent' : '🏠 Présent'}</button>
             <span class="text-slate-700" aria-hidden="true">•</span>
             <span class="inline-flex items-center gap-1 font-semibold ${isHeating ? 'text-amber-200/90' : 'text-emerald-200/90'}">${isHeating ? '🔥 Saison de chauffe active' : '🌿 Hors saison de chauffe'}</span>
@@ -3771,8 +3784,7 @@ serve(async (req) => {
         }).join('');
         el.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] uppercase tracking-wider font-extrabold text-sky-300">🤖 Gestes détectés automatiquement</span>
-                <span class="text-[10.5px] text-slate-400">Confirmez pour affiner SOLSTICE</span>
+                <span class="text-[11px] font-extrabold text-sky-300">🤖 Gestes détectés automatiquement — <span class="font-semibold text-slate-300">paramètre l'application au plus près de votre habitat</span></span>
             </div>
             <div class="flex flex-col gap-2">${cardsHtml}</div>`;
         return recent;
@@ -5001,6 +5013,7 @@ serve(async (req) => {
         const safeRooms = (hero.rooms || []).join('||').replace(/'/g, "\\'");
 
         if (hero.state === 'no_data') {
+            el.style.display = 'flex';
             el.className = 'rounded-3xl bg-slate-900/90 border border-sky-500/40 p-5 shadow-md flex flex-col gap-3';
             el.innerHTML = `
                 <div class="flex items-start gap-3">
@@ -5015,6 +5028,7 @@ serve(async (req) => {
                     <button type="button" onclick="synchroniserTouteLaMaison?.(event)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs border-0 cursor-pointer">⚡ Lancer le Super Scan</button>
                 </div>`;
         } else if (hero.state === 'P0') {
+            el.style.display = 'flex';
             el.className = 'rounded-3xl bg-rose-950/55 border-2 border-rose-500/65 p-5 shadow-lg flex flex-col gap-3';
             el.innerHTML = `
                 <div class="flex items-start gap-3">
@@ -5029,6 +5043,7 @@ serve(async (req) => {
                     <a href="pieces.html" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-xs no-underline">Voir la pièce →</a>
                 </div>`;
         } else if (hero.state === 'P1') {
+            el.style.display = 'flex';
             const imp = hero.impact || { deltaPmv: 0, eur: 0 };
             const impPills = [];
             if (imp.deltaPmv > 0.01) {
@@ -5056,29 +5071,10 @@ serve(async (req) => {
                     <button type="button" onclick="window.SolsticeInsights?.recordNotificationEngagement('away', { actionKey: '${hero.actionKey}' }); window.SolsticeInsights?.toggleAbsenceMode(true);" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 font-semibold text-xs border border-slate-700 cursor-pointer">🧳 Pas à la maison</button>
                     <button type="button" onclick="window.SolsticeInsights?.recordNotificationEngagement('not_relevant', { actionKey: '${hero.actionKey}' }); window.SolsticeInsights?.snoozeHeroAction('${hero.actionKey}', 240);" class="ml-auto text-[11px] text-slate-400 hover:text-slate-200 underline bg-transparent border-0 cursor-pointer">Pas pertinent</button>
                 </div>`;
-        } else if (hero.state === 'P2') {
-            el.className = 'rounded-3xl bg-slate-900/90 border border-sky-500/35 p-5 shadow-md flex flex-col gap-2';
-            el.innerHTML = `
-                <div class="flex items-start justify-between gap-3 flex-wrap">
-                    <div class="flex items-start gap-3">
-                        <span class="text-2xl leading-none">${hero.icon}</span>
-                        <div>
-                            <span class="text-[10px] uppercase tracking-wider font-extrabold text-sky-300">Briefing du jour</span>
-                            <h2 class="text-base sm:text-lg font-extrabold text-white m-0 mt-0.5">${hero.headline}</h2>
-                            <p class="text-xs sm:text-sm text-slate-300 m-0 mt-1">${hero.detail}</p>
-                        </div>
-                    </div>
-                    <a href="reco.html" class="text-xs font-bold text-sky-300 hover:text-sky-200 no-underline">Voir les actions →</a>
-                </div>`;
         } else {
-            // Veille sereine : zéro bouton
-            el.className = 'rounded-3xl bg-emerald-950/35 border border-emerald-500/35 p-5 flex items-center gap-3.5';
-            el.innerHTML = `
-                <span class="text-3xl leading-none">${hero.icon}</span>
-                <div>
-                    <h2 class="text-base sm:text-lg font-black text-emerald-200 m-0">${hero.headline}</h2>
-                    <p class="text-xs sm:text-sm text-emerald-100/80 m-0 mt-0.5">${hero.detail}</p>
-                </div>`;
+            // Aucune action prioritaire : masquer complètement pour ne pas contredire l'ambiance affichée au-dessus
+            el.style.display = 'none';
+            el.innerHTML = '';
         }
     }
 
@@ -5263,7 +5259,6 @@ serve(async (req) => {
         el.innerHTML = `
             <div class="flex items-center justify-between gap-2">
                 <span class="text-xs uppercase tracking-wider font-extrabold text-sky-300">📋 Briefing du jour</span>
-                <a href="reco.html" class="text-[11px] font-bold text-sky-300 hover:text-sky-200 no-underline">Voir les actions →</a>
             </div>
             <div class="grid ${dryGood ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2.5">
                 <div class="rounded-2xl bg-gradient-to-br from-sky-950/60 to-slate-950 border border-sky-400/40 p-3.5 flex items-start gap-3">

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOLSTICE • Détail par Pièce & Capteurs</title>
     
-    <link rel="stylesheet" href="style.css?v=7.44">
+    <link rel="stylesheet" href="style.css?v=7.45">
     
     <!-- 1. SDK Supabase & Auth Guard -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -80,9 +80,6 @@
                 </div>
             </header>
 
-            <!-- BARRE CONTEXTUELLE DISCRÈTE UNIFIÉE -->
-            <div id="solstice-context-subbar" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-radius:12px; background:rgba(15,23,42,0.45); border:1px solid rgba(30,41,59,0.75); font-size:0.74rem; color:#CBD5E1; margin-top:-6px;"></div>
-
             <!-- VUE FICHE PIÈCE 3 STRATES (AFFICHÉE VIA ?room=...) -->
             <div id="room-detail-view" style="display:none;"></div>
 
@@ -109,26 +106,15 @@
                 <div id="house-switcher-wrap" style="display:none;"><select id="house-switcher-select" onchange="window.switchActiveHouse?.(this.value)"></select></div>
             </div>
 
-            <!-- 3. SÉLECTEUR DE PIÈCES & FILTRES RAPIDES (REPLIÉ PAR DÉFAUT) -->
+            <!-- 3. FILTRES RAPIDES (REPLIÉ PAR DÉFAUT) -->
             <details id="pieces-filters-drawer" class="bg-slate-900/75 px-3.5 py-2.5 rounded-2xl border border-slate-800">
                 <summary class="cursor-pointer font-extrabold text-xs sm:text-sm text-white flex items-center justify-between select-none list-none">
-                    <span>🎛️ Filtrer &amp; choisir les pièces</span>
+                    <span>🎛️ Filtres rapides</span>
                     <span class="text-xs font-semibold text-slate-400">Déplier / Replier ▾</span>
                 </summary>
                 <div class="pt-3 flex flex-col gap-3">
-                    <div class="flex flex-wrap justify-between items-center gap-2">
-                        <strong class="text-xs text-slate-300">Pièces affichées :</strong>
-                        <div class="flex gap-1.5">
-                            <button onclick="toggleAllRooms(true)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout cocher</button>
-                            <button onclick="toggleAllRooms(false)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Tout décocher</button>
-                        </div>
-                    </div>
-
-                    <!-- Chips des Pièces -->
-                    <div id="room-checkboxes" class="flex flex-wrap gap-2"></div>
-
                     <!-- Filtres rapides -->
-                    <div id="pieces-quick-filters" class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800 text-xs">
+                    <div id="pieces-quick-filters" class="flex flex-wrap items-center gap-1.5 text-xs">
                         <span class="text-[11px] font-bold text-slate-400 mr-1">Filtres :</span>
                         <button type="button" data-pieces-filter="all" onclick="window.applyPiecesFilter?.('all')" class="px-2.5 py-1 rounded-full font-bold bg-[#D96B43] text-white border border-[#D96B43] cursor-pointer">Toutes</button>
                         <button type="button" data-pieces-filter="living_only" onclick="window.applyPiecesFilter?.('living_only')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 cursor-pointer">🛋️ Pièces de vie</button>
@@ -292,8 +278,8 @@
     </footer>
 
     <!-- Scripts Solstice -->
-    <script src="insights.js?v=7.44" defer></script>
-    <script src="engine.js?v=7.44" defer></script>
+    <script src="insights.js?v=7.45" defer></script>
+    <script src="engine.js?v=7.45" defer></script>
     <script>
         function voirToutesLesRecommandations() {
             sessionStorage.setItem('currentZoneId', 'all');
